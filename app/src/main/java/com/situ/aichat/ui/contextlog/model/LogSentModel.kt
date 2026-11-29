@@ -5,6 +5,7 @@ import com.situ.aichat.data.remote.llm.ChatRequestDto
 import com.situ.aichat.data.remote.llm.ProviderMessageAdapter
 import com.situ.aichat.diagnostics.LogContextFormat
 import com.situ.aichat.prompt.HistoryTimeDivider
+import com.situ.aichat.prompt.MessageTimestampTag
 import kotlinx.serialization.json.Json
 
 enum class LogSentRole { SYSTEM, USER, ASSISTANT, TOOL, OTHER }
@@ -41,7 +42,7 @@ fun sentFromRequest(json: Json, requestJson: String, asIs: Boolean): LogSentView
         request.messages.mapIndexed { i, m ->
             val body = m.content ?: m.contentParts?.filterIsInstance<ChatContentPart.Text>()?.joinToString("\n") { it.text }.orEmpty()
             val role = roleOf(m.role)
-            val pieces = when {
+            val basePieces = when {
                 asIs && i >= 1 && role == LogSentRole.SYSTEM -> listOf(added(body))
                 asIs -> listOf(LogSentPiece.Text(body))
                 role == LogSentRole.USER -> splitFrames(body)
@@ -53,6 +54,7 @@ fun sentFromRequest(json: Json, requestJson: String, asIs: Boolean): LogSentView
                 )
                 else -> listOf(LogSentPiece.Text(body))
             }
+            val pieces = if (role == LogSentRole.USER) splitTrailingTimeTags(basePieces) else basePieces
             LogSentMessage(i + 1, role, body.length, pieces, m.role, raw = body)
         },
     )
@@ -71,7 +73,8 @@ fun sentFromRendered(fullContext: String): LogSentView? {
                 "tool" -> LogSentRole.TOOL // 渲染时 tool 没有中文标签、表头写原 role（复核 R1：两种视图同叫「工具」）
                 else -> LogSentRole.OTHER
             }
-            val pieces = if (i >= 1 && role == LogSentRole.SYSTEM) listOf(added(m.body)) else listOf(LogSentPiece.Text(m.body))
+            val basePieces = if (i >= 1 && role == LogSentRole.SYSTEM) listOf(added(m.body)) else listOf(LogSentPiece.Text(m.body))
+            val pieces = if (role == LogSentRole.USER) splitTrailingTimeTags(basePieces) else basePieces
             LogSentMessage(i + 1, role, m.body.length, pieces, m.label, raw = m.body)
         },
     )
@@ -104,6 +107,32 @@ private fun splitFrames(body: String): List<LogSentPiece> {
         from = m.range.last + 1
     }
     outside(body.length)
+    return out
+}
+
+/** 卷二 §3.5：把用户消息里的 `<time>...</time>` 尾标拆为 [LogAddedKind.TIME_MARKER] 片段，共用 [MessageTimestampTag.ECHO_STRIP_REGEX]。 */
+internal fun splitTrailingTimeTags(pieces: List<LogSentPiece>): List<LogSentPiece> {
+    val out = ArrayList<LogSentPiece>(pieces.size)
+    for (piece in pieces) {
+        if (piece !is LogSentPiece.Text) {
+            out += piece
+            continue
+        }
+        val matches = MessageTimestampTag.ECHO_STRIP_REGEX.findAll(piece.text).toList()
+        if (matches.isEmpty()) {
+            out += piece
+            continue
+        }
+        var from = 0
+        for (m in matches) {
+            val before = piece.text.substring(from, m.range.first).trim('\n')
+            if (before.isNotBlank()) out += LogSentPiece.Text(before)
+            out += LogSentPiece.Added(LogAddedKind.TIME_MARKER, m.value)
+            from = m.range.last + 1
+        }
+        val after = piece.text.substring(from).trim('\n')
+        if (after.isNotBlank()) out += LogSentPiece.Text(after)
+    }
     return out
 }
 

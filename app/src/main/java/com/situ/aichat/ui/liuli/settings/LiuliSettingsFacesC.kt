@@ -10,6 +10,8 @@ import com.situ.aichat.ui.settings.ApiConfigEditScreen
 import com.situ.aichat.ui.settings.ApiConfigScreen
 import com.situ.aichat.ui.settings.ApiFunctionAssignmentScreen
 import com.situ.aichat.ui.settings.BackgroundReliabilityScreen
+import com.situ.aichat.ui.settings.CompanionSettingsScreen
+import com.situ.aichat.ui.settings.DiaryAndMomentSettingsScreen
 import com.situ.aichat.ui.settings.KernelObservatoryScreen
 import com.situ.aichat.ui.settings.PetSettingsScreen
 import com.situ.aichat.ui.settings.QrScanScreen
@@ -242,4 +244,22 @@ fun SkinnedAdvancedSettingsScreen(
         onOpenContextLog = onOpenContextLog,
         onOpenPerfCollect = onOpenPerfCollect,
     )
+}
+
+@Composable
+fun SkinnedCompanionSettingsScreen(onBack: () -> Unit, onOpenObservatory: () -> Unit = {}) {
+    if (LocalAppSkin.current == AppSkin.LIULI) {
+        LiuliCompanionSettingsScreen(onBack = onBack, onOpenObservatory = onOpenObservatory)
+        return
+    }
+    CompanionSettingsScreen(onBack = onBack, onOpenObservatory = onOpenObservatory)
+}
+
+@Composable
+fun SkinnedDiaryAndMomentSettingsScreen(onBack: () -> Unit, onOpenWritingRules: () -> Unit) {
+    if (LocalAppSkin.current == AppSkin.LIULI) {
+        LiuliDiaryAndMomentSettingsScreen(onBack = onBack, onOpenWritingRules = onOpenWritingRules)
+        return
+    }
+    DiaryAndMomentSettingsScreen(onBack = onBack, onOpenWritingRules = onOpenWritingRules)
 }

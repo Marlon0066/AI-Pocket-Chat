@@ -120,13 +120,8 @@ fun PromptModuleSettingsScreen(
 
     val openEdit: (PromptModule) -> Unit = { editing = it; editingIsNew = false }
 
-    fun visible(position: PromptModulePosition): List<PromptModule> = modules
-        .filter { it.position == position }
-        // 忙碌延迟回复功能已删除（2026-07-11）：其专属指令模块从列表隐藏（仅显示层过滤;
-        // 持久化 JSON/枚举保留=与 iOS 备份线格式兼容,该模块场景永不触发=天然惰性）。
-        .filterNot { it.systemModuleType == SystemModuleType.BUSY_REPLY_INSTRUCTION }
-        .filter { m -> sceneFilter?.let { (m.enabledScenes ?: PromptScene.entries.toSet()).contains(it) } ?: true }
-        .sortedBy { it.sortOrder }
+    fun visible(position: PromptModulePosition): List<PromptModule> =
+        filterVisiblePromptModules(modules, position, sceneFilter)
 
     val listState = rememberLazyListState()
 
@@ -451,3 +446,20 @@ private fun NarrativePresetCard(levelRaw: String, onClick: () -> Unit) {
         }
     }
 }
+
+/**
+ * 提示词模块列表显示过滤（暖陶与琉璃共用单源）：仅显示层隐藏已退役的忙碌延迟回复与在线情绪表达模块，
+ * 持久化 JSON 与枚举原样保留以兼容老备份与历史迁移。
+ */
+internal fun filterVisiblePromptModules(
+    modules: List<PromptModule>,
+    position: PromptModulePosition,
+    sceneFilter: PromptScene?,
+): List<PromptModule> = modules
+    .filter { it.position == position }
+    .filterNot {
+        it.systemModuleType == SystemModuleType.BUSY_REPLY_INSTRUCTION ||
+            it.systemModuleType == SystemModuleType.MOOD_EXPRESSION
+    }
+    .filter { m -> sceneFilter?.let { (m.enabledScenes ?: PromptScene.entries.toSet()).contains(it) } ?: true }
+    .sortedBy { it.sortOrder }

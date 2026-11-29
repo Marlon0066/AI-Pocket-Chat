@@ -243,7 +243,7 @@ internal fun buildCharacterMemoryContent(ctx: PromptBuilder.BuildContext): Strin
  * 记忆改造四期·§3.6-②注入兜底：选注入前先 [OpenLoopScanService.excludeLedgerEchoes] 剔除与约定注入候选
  * （ctx.promises = open + 7 天已结·两态都已在【我们的约定】块呈现）去空白等值的 loop（账本优先·防一事双呈现）。
  */
-private fun buildOpenLoopInjectionBlock(ctx: PromptBuilder.BuildContext): String {
+internal fun buildOpenLoopInjectionBlock(ctx: PromptBuilder.BuildContext): String {
     val loops = ctx.openLoops
     if (loops.isEmpty()) return ""
     val selected = OpenLoopScanService.selectLoopsForInjection(

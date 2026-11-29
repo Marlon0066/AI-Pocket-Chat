@@ -39,13 +39,13 @@ object MeetingTimelineAnnotation {
             .takeLast(MAX_ANNOTATIONS)
 
     /**
-     * 注记整行（图纸 §3.1-D·锁定逐字）：
-     * `【时间 · {formatLabel(startedAtMillis)} · 这中间你们线下见了一面：{location|某地}{，activity}】`
-     * 示例：`【时间 · 7月3日 周四 19:20 · 这中间你们线下见了一面：江边，散步】`。
-     * 复用 [HistoryTimeDivider.formatLabel]（同包 internal）+ OPEN/CLOSE 前后缀 → 继承三重安全设施（见类 KDoc）。
+     * 注记整行（卷二绝对日期化）：
+     * `【时间 · {MessageTimestampTag.formatShort(startedAtMillis)} · 这中间你们线下见了一面：{location|某地}{，activity}】`
+     * 示例：`【时间 · 2026-07-03 周五 19:20 · 这中间你们线下见了一面：江边，散步】`。
+     * 复用 [MessageTimestampTag.formatShort] + [HistoryTimeDivider.OPEN]/[HistoryTimeDivider.CLOSE] → 跨午夜不变字并继承三重安全设施。
      */
     fun lineFor(row: OfflineMeetingMemoryEntity, now: Instant, zone: ZoneId): String {
-        val label = HistoryTimeDivider.formatLabel(row.startedAtMillis, now, zone)
+        val label = MessageTimestampTag.formatShort(row.startedAtMillis, zone)
         val place = row.location.ifEmpty { "某地" }
         val activitySuffix = if (row.activity.isNotEmpty()) "，${row.activity}" else ""
         return "${HistoryTimeDivider.OPEN}$label · 这中间你们线下见了一面：$place$activitySuffix${HistoryTimeDivider.CLOSE}"

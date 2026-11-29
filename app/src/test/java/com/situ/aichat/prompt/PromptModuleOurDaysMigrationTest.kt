@@ -180,9 +180,10 @@ class PromptModuleOurDaysMigrationTest {
         val reordered = PromptModuleService.loadGlobalModules(result.first!!)
         assertEquals(23, reordered.size)
         reordered.assertOurDaysRightAfterMeetingMemory()
-        // 老默认序：见面记忆 6 → 我们的日子 7 → 日历感知 8（原 7 +1）。
+        // 卷二默认序：见面记忆 6 → 我们的日子 7 → 表情包 8 → 日历感知 9。
         assertEquals(7, reordered.orderOf(SystemModuleType.OUR_DAYS))
-        assertEquals(8, reordered.orderOf(SystemModuleType.CALENDAR_AWARENESS))
+        assertEquals(8, reordered.orderOf(SystemModuleType.STICKER_LIBRARY))
+        assertEquals(9, reordered.orderOf(SystemModuleType.CALENDAR_AWARENESS))
     }
 
     @Test fun wrapper_emptyGlobal_staleChar_reordersCharOnly() {

@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -178,7 +176,7 @@ private fun ReliabilityGroup(
                     if (statusLabel != null) {
                         val color = if (statusOk) colors.status.onSuccess else colors.status.onError
                         Icon(
-                            imageVector = if (statusOk) Icons.Filled.CheckCircle else AppActionIcons.Warning,
+                            imageVector = if (statusOk) AppActionIcons.Check else AppActionIcons.Warning,
                             contentDescription = null,
                             tint = color,
                             modifier = Modifier.size(STATUS_ICON),

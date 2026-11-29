@@ -36,9 +36,9 @@ class AppearanceSettingsViewModel @Inject constructor(
     val useDynamicColor: StateFlow<Boolean> = settings.useDynamicColor
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
-    /** 悬浮底栏背景不透明度（过渡丝滑化·A1）；默认 0.88，用户拖动滑块调节（0.5–1.0）。 */
+    /** 悬浮底栏背景不透明度（黄金默认值 0.90，UI 滑杆已退役）。 */
     val bottomNavOpacity: StateFlow<Float> = settings.bottomNavOpacity
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0.88f)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsPreferences.DEFAULT_BOTTOM_NAV_OPACITY)
 
     fun setMode(mode: AppearanceMode) {
         viewModelScope.launch { settings.setAppearanceMode(mode) }

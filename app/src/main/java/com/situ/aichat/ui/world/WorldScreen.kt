@@ -1,6 +1,5 @@
 package com.situ.aichat.ui.world
 
-import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,13 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -49,6 +45,7 @@ import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.ui.designsystem.AppButton
 import com.situ.aichat.ui.designsystem.AppButtonStyle
 import com.situ.aichat.ui.designsystem.AppDialog
+import com.situ.aichat.ui.navigation.DarkImmersiveSystemBarsEffect
 import com.situ.aichat.ui.world.eggnest.EggNestSheet
 import com.situ.aichat.ui.world.eggnest.EggNestViewModel
 import com.situ.aichat.ui.world.onboarding.WorldOnboardingOverlay
@@ -142,22 +139,8 @@ fun WorldScreen(
         }
     }
 
-    // 状态栏/导航栏浅色图标（世界屏恒暗·同 9a e936c41b 机制）：进屏强制浅、退屏恢复原样。
-    val view = LocalView.current
-    DisposableEffect(view) {
-        val window = (view.context as? Activity)?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        val prevStatus = controller?.isAppearanceLightStatusBars
-        val prevNav = controller?.isAppearanceLightNavigationBars
-        controller?.isAppearanceLightStatusBars = false
-        controller?.isAppearanceLightNavigationBars = false
-        onDispose {
-            if (controller != null) {
-                if (prevStatus != null) controller.isAppearanceLightStatusBars = prevStatus
-                if (prevNav != null) controller.isAppearanceLightNavigationBars = prevNav
-            }
-        }
-    }
+    // 状态栏/导航栏浅色图标（世界屏恒暗·接入预测返回 35% 阈值状态栏同步）。
+    DarkImmersiveSystemBarsEffect()
 
     val coverAlpha by animateFloatAsState(
         targetValue = if (ui.ready && !transitions.glFailed) 0f else 1f,

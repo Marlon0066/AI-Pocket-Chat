@@ -30,6 +30,7 @@ enum class SystemModuleType {
     // = 新用户默认序；老用户持久化 JSON 由 SettingsRepository.migratePromptModuleOurDaysOnce 一次性归位到见面记忆正后
     // （用户手动挪过不动）。@SerialName 线格式自此冻结。
     @SerialName("ourDays") OUR_DAYS,
+    @SerialName("stickerLibrary") STICKER_LIBRARY,
     @SerialName("calendarAwareness") CALENDAR_AWARENESS,
     @SerialName("scheduleAwareness") SCHEDULE_AWARENESS,
     @SerialName("momentsContext") MOMENTS_CONTEXT,
@@ -38,7 +39,6 @@ enum class SystemModuleType {
     @SerialName("qualityControl") QUALITY_CONTROL,
     @SerialName("moodExpression") MOOD_EXPRESSION,
     @SerialName("generalInstructions") GENERAL_INSTRUCTIONS,
-    @SerialName("stickerLibrary") STICKER_LIBRARY,
     @SerialName("petStatus") PET_STATUS,
     @SerialName("giftHistory") GIFT_HISTORY,
     @SerialName("characterEconomicState") CHARACTER_ECONOMIC_STATE,

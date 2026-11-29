@@ -7,15 +7,21 @@ import com.situ.aichat.prompt.TokenEstimator
 import java.time.LocalDate
 
 /**
- * 省钱模式的纯函数件（时间感知四期·图纸二 §3.2 ①）：叙述句改写 + 挪位块插入点 + 挪位分段。
+ * 智能缓存优化的纯函数件（卷二 §3.3）：叙述句改写 + P4 挪位块插入点 + 挪位分段 + 新旧分段名兼容。
  *
  * 只做字符串 / 消息列表变换，不读设置、不查库；挪什么由 [com.situ.aichat.prompt.buildSystemPromptWithSuffixes]
- * 决定，插在哪只在 [PromptBuilder.buildMessages] 一处调用。形状照实验台实测（`tools/prompt-ab-bench/ctxexp_routes.py`
- * 的 `narrativize` / `narr_layout`）：挪走的块成为一条 system，插在最新一条用户消息之前。
+ * 决定，插在哪只在 [PromptBuilder.buildMessages] 一处调用。卷二起挪位块统一落在 **P4**（全部历史与最新
+ * 用户消息之后、后置模块之前），既保障突发话题切换回复率又让最新用户消息留在下轮缓存前缀内。
  */
 internal object CacheSaverLayout {
-    /** 挪位块在上下文日志里的分段名（锁定·图纸三 / 四按此名识别）。 */
-    const val SEGMENT_NAME = "每轮会变的内容（省钱模式）"
+    /** 挪位块在上下文日志里的新分段名（卷二 §3.3 / §9 锁定）。 */
+    const val SEGMENT_NAME = "每轮会变的内容（智能缓存）"
+
+    /** 升级前老日志的分段名（保留供 [isSavedBlockSegmentName] 向后兼容）。 */
+    const val LEGACY_SEGMENT_NAME = "每轮会变的内容（省钱模式）"
+
+    /** 新旧挪位块分段名唯一识别入口（[com.situ.aichat.diagnostics.CacheBreakAnalyzer] 与 `LogMapModel` 共用）。 */
+    fun isSavedBlockSegmentName(name: String): Boolean = name == SEGMENT_NAME || name == LEGACY_SEGMENT_NAME
 
     /** 聊天片段：`[yyyy-MM-dd HH:mm] 说话人：内容`（整条匹配，内容可含换行）。见面 / 档案 / 日子片段的方括号里有「 · 」，天然不匹配。 */
     private val CHAT_SNIPPET = Regex("""\[(\d{4})-(\d{2})-(\d{2}) \d{2}:\d{2}\] ([^：\n]+)：([\s\S]*)""")
@@ -29,23 +35,8 @@ internal object CacheSaverLayout {
         return "$date，${who}说过：「$body」"
     }
 
-    /**
-     * 插入点：从末尾往回找 [historyStart] 起最后一条非 system；它不是 user → 它的下标 + 1；它是 user → 继续往回越过
-     * 同一段连续的 user（夹在中间的 system 如时间标记一并越过），取这段 user 第一条的下标——一轮里的多条用户消息
-     * （图片 + 文字、语音、跨停顿连发各自成条）不被挪位块拆开（复核 R1 🟡-2）；找不到 → [messages].size。
-     */
-    fun insertIndex(messages: List<ChatMessageDto>, historyStart: Int): Int {
-        var firstUser = -1
-        for (i in messages.indices.reversed()) {
-            if (i < historyStart) break
-            when (messages[i].role) {
-                PromptBuilder.ROLE_SYSTEM -> continue
-                PromptBuilder.ROLE_USER -> firstUser = i
-                else -> return if (firstUser >= 0) firstUser else i + 1
-            }
-        }
-        return if (firstUser >= 0) firstUser else messages.size
-    }
+    /** P4 插入点（卷二 §3.3 锁定）：恒返回 [messages].size（位于全部对话历史与 `@depth` 桶之后、后置模块之前）。 */
+    fun insertIndex(messages: List<ChatMessageDto>, historyStart: Int): Int = messages.size
 
     /** 把 [block] 作为一条 system 插到 [insertIndex]，并往 [segmentSink] 记一段（name = [SEGMENT_NAME]、systemModuleType = null、position = POSITION_HISTORY、字符数 / TokenEstimator.estimate(block)、指纹 = 这条消息的 messageFingerprintOf·复核 R1）。 */
     fun insertBlock(messages: MutableList<ChatMessageDto>, historyStart: Int, block: String, segmentSink: MutableList<ContextSegment>?) {

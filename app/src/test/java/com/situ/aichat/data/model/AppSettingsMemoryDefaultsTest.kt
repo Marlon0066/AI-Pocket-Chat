@@ -35,4 +35,29 @@ class AppSettingsMemoryDefaultsTest {
         assertEquals(30, AppSettings().memorySummaryCooldownMinutes)
         assertEquals(AppSettings.DEFAULT_MEMORY_SUMMARY_COOLDOWN_MINUTES, AppSettings().memorySummaryCooldownMinutes)
     }
+
+    @Test
+    fun `卷二黄金默认值与单源常量一致`() {
+        val s = AppSettings()
+        assertEquals(true, s.progressiveCompressionEnabled)
+        assertEquals(AppSettings.DEFAULT_PROGRESSIVE_COMPRESSION, s.progressiveCompressionEnabled)
+        assertEquals(1500, s.meetingMemoryMaxLength)
+        assertEquals(AppSettings.DEFAULT_MEETING_MEMORY_MAX_LENGTH, s.meetingMemoryMaxLength)
+        assertEquals(25, s.growthAnalysisInterval)
+        assertEquals(AppSettings.DEFAULT_GROWTH_ANALYSIS_INTERVAL, s.growthAnalysisInterval)
+        assertEquals(150, s.growthLogMaxCount)
+        assertEquals(AppSettings.DEFAULT_GROWTH_LOG_MAX_COUNT, s.growthLogMaxCount)
+        assertEquals(21, s.interestCooldownDays)
+        assertEquals(AppSettings.DEFAULT_INTEREST_COOLDOWN_DAYS, s.interestCooldownDays)
+        assertEquals(200, s.moodHistoryMaxCount)
+        assertEquals(AppSettings.DEFAULT_MOOD_HISTORY_MAX_COUNT, s.moodHistoryMaxCount)
+        assertEquals(2, s.diaryCommentDelay)
+        assertEquals(AppSettings.DEFAULT_DIARY_COMMENT_DELAY, s.diaryCommentDelay)
+        assertEquals(true, s.momentAutoLikeEnabled)
+        assertEquals(AppSettings.DEFAULT_MOMENT_AUTO_LIKE, s.momentAutoLikeEnabled)
+        assertEquals(1, s.momentCommentDelay)
+        assertEquals(AppSettings.DEFAULT_MOMENT_COMMENT_DELAY, s.momentCommentDelay)
+        assertEquals(true, s.cacheSaverEnabled)
+        assertEquals(AppSettings.DEFAULT_CACHE_SAVER, s.cacheSaverEnabled)
+    }
 }

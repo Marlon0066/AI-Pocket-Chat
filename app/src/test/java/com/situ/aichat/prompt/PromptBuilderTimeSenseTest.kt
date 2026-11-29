@@ -67,14 +67,16 @@ class PromptBuilderTimeSenseTest {
     ).filter { it.role == "system" }.joinToString("\n\n") { it.content.orEmpty() }
 
     @Test
-    fun `在线聊天_现在卡含日子行_新间隔行_两句附言_不含旧行`() {
+    fun `在线聊天_现在卡含日子行与五档提醒_不含gapLine与降温句`() {
         val text = systemText()
         val expectedCard = "<time_context>\n现在：2026-09-26 周六 21:40（晚上）\n今天：中秋节假期第 2 天（9月25日–9月27日）\n" +
-            "这条消息距离上条过去了约 3 小时\n</time_context>\n" +
-            "↑ 以上是此刻的真实时间，以它为准。几分钟到半小时的停顿是正常聊天节奏，一般不用特意提。节日、生日这类日子自然提一次就够，别每条都提。" +
+            "</time_context>\n" +
+            "↑ 以上是此刻的真实时间，以它为准。节日、生日这类日子自然提一次就够，别每条都提。" +
             "这几个小时你在过自己的生活，现在才重新拿起手机。前面聊的还算近，接得上就自然接。" +
             "前面聊到的长期、持续的事，本来就会延续——具体哪些还算数、此刻你是什么状态，你按现在的时间自己判断。"
         assertTrue("现在卡整张按规格：\n$text", text.contains(expectedCard))
+        assertFalse(text.contains("这条消息距离上条"))
+        assertFalse(text.contains("几分钟到半小时的停顿"))
         assertFalse(text.contains("隔了约"))
         assertFalse(text.contains("这次从"))
         assertFalse(text.contains("聊到现在"))

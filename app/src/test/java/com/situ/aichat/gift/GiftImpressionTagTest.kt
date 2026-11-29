@@ -110,6 +110,39 @@ class GiftImpressionTagTest {
         assertTrue(fires(GiftImpressionTag.ATTUNED, listOf(rec("gift_cake_slice", 0)), mood = mood))
     }
 
+    @Test fun attuned_single_affect_red_snapshot_within_24h_fires_E8() {
+        val snapshot = MoodHistoryEntry(
+            id = "affect:${now - 3600_000L}",
+            timestamp = now - 3600_000L,
+            emoji = "😔",
+            colorName = "red",
+            text = "情绪低落",
+        )
+        assertTrue(fires(GiftImpressionTag.ATTUNED, listOf(rec("gift_cake_slice", 0)), mood = listOf(snapshot)))
+        // 刚好 24h 闭区间端点也命中
+        val at24h = snapshot.copy(timestamp = now - 24L * 3600_000L)
+        assertTrue(fires(GiftImpressionTag.ATTUNED, listOf(rec("gift_cake_slice", 0)), mood = listOf(at24h)))
+    }
+
+    @Test fun attuned_affect_snapshot_outside_window_or_non_red_does_not_fire_E8() {
+        val gift = listOf(rec("gift_cake_slice", 0))
+        // 早于送礼 >24h → 不触发
+        val tooOld = MoodHistoryEntry(id = "affect:old", timestamp = now - 24L * 3600_000L - 1L, colorName = "red")
+        assertFalse(fires(GiftImpressionTag.ATTUNED, gift, mood = listOf(tooOld)))
+        // 晚于送礼时刻 → 不触发
+        val afterGift = MoodHistoryEntry(id = "affect:after", timestamp = now + 1_000L, colorName = "red")
+        assertFalse(fires(GiftImpressionTag.ATTUNED, gift, mood = listOf(afterGift)))
+        // 24h 内但非红色（yellow/green）→ 不触发
+        val yellow = MoodHistoryEntry(id = "affect:y", timestamp = now - 3600_000L, colorName = "yellow")
+        assertFalse(fires(GiftImpressionTag.ATTUNED, gift, mood = listOf(yellow)))
+        // 旧格式 2 条红不足 3 条 → 仍不触发
+        val legacyTwo = listOf(
+            MoodHistoryEntry(id = "legacy-1", timestamp = now - 1800_000L, colorName = "red"),
+            MoodHistoryEntry(id = "legacy-2", timestamp = now - 3600_000L, colorName = "red"),
+        )
+        assertFalse(fires(GiftImpressionTag.ATTUNED, gift, mood = legacyTwo))
+    }
+
     @Test fun remembering_birthday_gift_fires() {
         // 生日 6-15，送礼也在 6-15（now）
         assertTrue(fires(GiftImpressionTag.REMEMBERING, listOf(rec("gift_cake_slice", 0)), birthday = birthdayMillis(6, 15)))

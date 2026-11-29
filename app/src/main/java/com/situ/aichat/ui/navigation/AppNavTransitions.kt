@@ -3,70 +3,128 @@ package com.situ.aichat.ui.navigation
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.navigation.NavBackStackEntry
+import com.situ.aichat.ui.components.AppMotion
+import kotlin.math.roundToInt
 
 /*
- * NavHost 的四个常规转场（push / 非手势 pop）。2026-09-24 自 AIChatApp.kt 原样搬出（只搬不改·给 ⛔ 大户减行·
- * 图纸 docs/handoff/2026-09-24-预测性返回原生卡片.md §4.7）；边缘手势返回不走这里，见 PredictiveBackCard.kt。
- *
- * 13.3 / nav-shell-1：详情页 push/pop 从右滑入 / 滑出（带视差，≈ iOS NavigationStack）；底部 tab 之间切换不横滑、
- * 只交叉淡入（≈ iOS TabView）。
- * 聊天页转场（2026-07-06 拍板·取代旧「壁纸沉浸重构①整页 fade」）：回归 iOS 式 push——聊天页从右整页
- * 滑入、底页 1/4 视差左推、返回镜像。与其他详情页唯一差别是**不掺 fade**：聊天页全屏不透明（壁纸或底色），
- * 掺 fade 会让壁纸半透明透出底页（=旧「横滑割裂」真凶）；壁纸铺满含状态栏后、是页面一部分，随整页同步滑。
- * 冷加载晚到的壁纸淡入兜底在 ChatScreen 壁纸层。
+ * NavHost 四个非手势常规转场（图纸 docs/handoff/2026-11-27-页面返回与全局转场丝滑化.md §3.1 / §3.2 / §4.2 / §4.4）：
+ * 1. TabCrossfade：主栏互切 160ms 交叉淡入淡出；
+ * 2. LateralParallax：主干详情页推入 300ms / 按钮返回 260ms，纯视差（-28%）+ AppMotion.EaseOutQuint，零 fade 消除文字重影；
+ * 3. VerticalSheet：10 条便签创作/工具页自下而上托起（300ms）/ 关闭向下收落（260ms），底页 0.965 微缩；
+ * 4. TheaterVeil：3 条 3D 世界/剧场页微缩柔和淡入（280ms）/ 退出（260ms），零横滑防撕裂。
  */
 
-private val navSlide = 300
-private val navFade = 160
-
-private fun isChatRoute(route: String?) = route?.startsWith("chat/") == true
-
-internal fun AnimatedContentTransitionScope<NavBackStackEntry>.appEnterTransition(topLevelRoutes: Set<String>): EnterTransition {
+internal fun AnimatedContentTransitionScope<NavBackStackEntry>.appEnterTransition(
+    topLevelRoutes: Set<String>,
+    motion: PredictiveBackMotion? = null,
+): EnterTransition {
+    if (motion?.reduceMotion == true) return EnterTransition.None
     val from = initialState.destination.route
     val to = targetState.destination.route
-    val tab = (from ?: "") in topLevelRoutes && (to ?: "") in topLevelRoutes
-    return when {
-        isChatRoute(from) || isChatRoute(to) -> slideInHorizontally(tween(navSlide)) { it }
-        tab -> fadeIn(tween(navFade))
-        else -> slideInHorizontally(tween(navSlide)) { it } + fadeIn(tween(navSlide))
+    val family = resolveTransitionFamily(from, to, isPop = false, isGesture = false, topRoutes = topLevelRoutes)
+    if (family != NavTransitionFamily.TabCrossfade) {
+        val dur = if (family == NavTransitionFamily.TheaterVeil) BackCardSpec.THEATER_ENTER_MS else BackCardSpec.PUSH_MS
+        motion?.onRegularTransition(upper = targetState, lower = initialState, family = family, isPop = false, durationMs = dur)
+    }
+    return when (family) {
+        NavTransitionFamily.TabCrossfade -> fadeIn(tween(BackCardSpec.TAB_FADE_MS))
+        NavTransitionFamily.LateralParallax ->
+            slideInHorizontally(tween(BackCardSpec.PUSH_MS, easing = AppMotion.EaseOutQuint)) { it }
+        NavTransitionFamily.VerticalSheet ->
+            slideInVertically(tween(BackCardSpec.PUSH_MS, easing = AppMotion.EaseOutQuint)) { it }
+        NavTransitionFamily.TheaterVeil -> {
+            val spec = tween<Float>(BackCardSpec.THEATER_ENTER_MS, easing = AppMotion.EaseOutQuint)
+            scaleIn(spec, initialScale = BackCardSpec.THEATER_ENTER_SCALE) + fadeIn(spec)
+        }
     }
 }
 
-internal fun AnimatedContentTransitionScope<NavBackStackEntry>.appExitTransition(topLevelRoutes: Set<String>): ExitTransition {
-    val from = initialState.destination.route
-    val to = targetState.destination.route
-    val tab = (from ?: "") in topLevelRoutes && (to ?: "") in topLevelRoutes
-    return when {
-        isChatRoute(from) || isChatRoute(to) -> slideOutHorizontally(tween(navSlide)) { -it / 4 }
-        tab -> fadeOut(tween(navFade))
-        else -> slideOutHorizontally(tween(navSlide)) { -it / 4 } + fadeOut(tween(navSlide))
+internal fun AnimatedContentTransitionScope<NavBackStackEntry>.appExitTransition(
+    topLevelRoutes: Set<String>,
+    motion: PredictiveBackMotion? = null,
+): ExitTransition {
+    if (motion?.reduceMotion == true) return ExitTransition.None
+    val family = resolveTransitionFamily(
+        fromRoute = initialState.destination.route,
+        toRoute = targetState.destination.route,
+        isPop = false,
+        isGesture = false,
+        topRoutes = topLevelRoutes,
+    )
+    return when (family) {
+        NavTransitionFamily.TabCrossfade -> fadeOut(tween(BackCardSpec.TAB_FADE_MS))
+        NavTransitionFamily.LateralParallax ->
+            slideOutHorizontally(tween(BackCardSpec.PUSH_MS, easing = AppMotion.EaseOutQuint)) {
+                -(it * BackCardSpec.PARALLAX_FACTOR).roundToInt()
+            }
+        NavTransitionFamily.VerticalSheet ->
+            fadeOut(tween(BackCardSpec.PUSH_MS, easing = LinearEasing), targetAlpha = BackCardSpec.HOLD_EXIT_ALPHA)
+        NavTransitionFamily.TheaterVeil ->
+            fadeOut(tween(BackCardSpec.THEATER_ENTER_MS, easing = LinearEasing), targetAlpha = BackCardSpec.HOLD_EXIT_ALPHA)
     }
 }
 
-internal fun AnimatedContentTransitionScope<NavBackStackEntry>.appPopEnterTransition(topLevelRoutes: Set<String>): EnterTransition {
-    val from = initialState.destination.route
-    val to = targetState.destination.route
-    val tab = (from ?: "") in topLevelRoutes && (to ?: "") in topLevelRoutes
-    return when {
-        isChatRoute(from) || isChatRoute(to) -> slideInHorizontally(tween(navSlide)) { -it / 4 }
-        tab -> fadeIn(tween(navFade))
-        else -> slideInHorizontally(tween(navSlide)) { -it / 4 } + fadeIn(tween(navSlide))
+internal fun AnimatedContentTransitionScope<NavBackStackEntry>.appPopEnterTransition(
+    topLevelRoutes: Set<String>,
+    motion: PredictiveBackMotion? = null,
+): EnterTransition {
+    if (motion?.reduceMotion == true) return EnterTransition.None
+    val family = resolveTransitionFamily(
+        fromRoute = initialState.destination.route,
+        toRoute = targetState.destination.route,
+        isPop = true,
+        isGesture = false,
+        topRoutes = topLevelRoutes,
+    )
+    return when (family) {
+        NavTransitionFamily.TabCrossfade -> fadeIn(tween(BackCardSpec.TAB_FADE_MS))
+        NavTransitionFamily.LateralParallax ->
+            slideInHorizontally(tween(BackCardSpec.BASE_COMMIT_MS, easing = AppMotion.EaseOutQuint)) {
+                -(it * BackCardSpec.PARALLAX_FACTOR).roundToInt()
+            }
+        NavTransitionFamily.VerticalSheet,
+        NavTransitionFamily.TheaterVeil ->
+            fadeIn(tween(BackCardSpec.BASE_COMMIT_MS, easing = LinearEasing), initialAlpha = 1f)
     }
 }
 
-internal fun AnimatedContentTransitionScope<NavBackStackEntry>.appPopExitTransition(topLevelRoutes: Set<String>): ExitTransition {
+internal fun AnimatedContentTransitionScope<NavBackStackEntry>.appPopExitTransition(
+    topLevelRoutes: Set<String>,
+    motion: PredictiveBackMotion? = null,
+): ExitTransition {
+    if (motion?.reduceMotion == true) return ExitTransition.None
     val from = initialState.destination.route
     val to = targetState.destination.route
-    val tab = (from ?: "") in topLevelRoutes && (to ?: "") in topLevelRoutes
-    return when {
-        isChatRoute(from) || isChatRoute(to) -> slideOutHorizontally(tween(navSlide)) { it }
-        tab -> fadeOut(tween(navFade))
-        else -> slideOutHorizontally(tween(navSlide)) { it } + fadeOut(tween(navSlide))
+    val family = resolveTransitionFamily(from, to, isPop = true, isGesture = false, topRoutes = topLevelRoutes)
+    if (family != NavTransitionFamily.TabCrossfade) {
+        motion?.onRegularTransition(
+            upper = initialState,
+            lower = targetState,
+            family = family,
+            isPop = true,
+            durationMs = BackCardSpec.BASE_COMMIT_MS,
+        )
+    }
+    return when (family) {
+        NavTransitionFamily.TabCrossfade -> fadeOut(tween(BackCardSpec.TAB_FADE_MS))
+        NavTransitionFamily.LateralParallax ->
+            slideOutHorizontally(tween(BackCardSpec.BASE_COMMIT_MS, easing = AppMotion.EaseOutQuint)) { it }
+        NavTransitionFamily.VerticalSheet ->
+            slideOutVertically(tween(BackCardSpec.BASE_COMMIT_MS, easing = AppMotion.EaseOutQuint)) { it }
+        NavTransitionFamily.TheaterVeil -> {
+            val spec = tween<Float>(BackCardSpec.BASE_COMMIT_MS, easing = AppMotion.EaseOutQuint)
+            scaleOut(spec, targetScale = BackCardSpec.THEATER_EXIT_SCALE) + fadeOut(spec)
+        }
     }
 }

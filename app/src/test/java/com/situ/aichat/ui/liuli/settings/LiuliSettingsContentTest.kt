@@ -19,6 +19,8 @@ import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.data.model.AppearanceMode
 import com.situ.aichat.ui.components.AppHaptics
 import com.situ.aichat.ui.components.LocalAppHaptics
+import com.situ.aichat.ui.settings.MemoryPreset
+import com.situ.aichat.ui.settings.OfflineAtmospherePreset
 import com.situ.aichat.ui.settings.hub.SettingsHubEntry
 import com.situ.aichat.ui.settings.hub.SettingsHubSnapshot
 import com.situ.aichat.ui.theme.AIPocketChatTheme
@@ -31,9 +33,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * T2：设置主页内容层（设置全面重构卷一）：
- * 钉：五组自上而下顺序；全部 22 个非语言入口点一次恰回调对应 [SettingsHubEntry] 且不误触返回；
- * 大卡与行尾当前值回显；行级搜索按标题与关键词过滤并支持清除恢复；语言行开弹窗回调。
+ * T2-5：设置主页内容层（卷二 §4.2 / E9）：
+ * 4 组顺序锁定；全部 15 个入口（2 大卡 + 11 核心 + 2 页脚含居中「关于」）各点一次精准回调；
+ * 后台未豁免时通知行显示「建议开启省电白名单」；归并关键词搜索命中正确。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "zh-rCN-w411dp-h891dp")
@@ -43,9 +45,9 @@ class LiuliSettingsContentTest {
     val compose = createComposeRule()
 
     private val opened = mutableMapOf<SettingsHubEntry, Int>()
-    private var pickedLang: String? = null
     private var backTaps = 0
     private val configured = mutableStateOf(false)
+    private val batteryExempt = mutableStateOf(true)
 
     private fun show() {
         compose.setContent {
@@ -57,16 +59,17 @@ class LiuliSettingsContentTest {
                             appSkin = AppSkin.LIULI,
                             appearanceMode = AppearanceMode.SYSTEM,
                             ttsProviderName = "火山引擎",
-                            notificationsEnabled = true,
-                            shortTermMemoryLength = 30,
+                            offlineAtmosphere = OfflineAtmospherePreset.STARS,
+                            memoryPreset = MemoryPreset.BALANCED,
                             enabledWorldBookCount = 2,
+                            companionActiveCount = 4,
+                            notificationsEnabled = true,
+                            activeNotifCategoryCount = 8,
                         ),
-                        isBatteryExempt = true,
-                        currentLangTag = "zh-CN",
-                        versionName = "1.2.3",
+                        isBatteryExempt = batteryExempt.value,
+                        versionName = "1.8.0",
                         onBack = { backTaps++ },
                         onOpenEntry = { e -> opened[e] = (opened[e] ?: 0) + 1 },
-                        onSelectLanguage = { pickedLang = it },
                     )
                 }
             }
@@ -74,7 +77,7 @@ class LiuliSettingsContentTest {
         compose.waitForIdle()
     }
 
-    private fun row(text: String) = compose.onNode(hasText(text) and hasClickAction())
+    private fun row(text: String) = compose.onNode(hasText(text, substring = true) and hasClickAction())
     private fun header(text: String) = compose.onNode(hasText(text) and isHeading())
     private fun searchField() = compose.onNode(hasSetTextAction())
 
@@ -83,9 +86,9 @@ class LiuliSettingsContentTest {
         compose.waitForIdle()
     }
 
-    @Test fun 五组按新骨架自上而下排列() {
+    @Test fun 四组按新骨架自上而下排列() {
         show()
-        val headers = listOf("聊天", "记忆", "TA 们的生活", "TA 写的东西", "系统")
+        val headers = listOf("互动与陪伴", "记忆与设定", "生活与创作", "系统与数据")
         headers.forEach { text -> header(text).performScrollTo().assertExists() }
         headers.zipWithNext().forEach { (a, b) ->
             header(b).performScrollTo()
@@ -95,33 +98,26 @@ class LiuliSettingsContentTest {
         }
     }
 
-    @Test fun 全部二十二个导航入口各点一次且恰回调对应枚举() {
+    @Test fun 全部十五个入口各点一次且恰回调对应枚举() {
         show()
         val expected = listOf(
             "AI 服务" to SettingsHubEntry.AI_SERVICE,
-            "外观" to SettingsHubEntry.APPEARANCE,
-            "回复规则" to SettingsHubEntry.REPLY,
-            "语音" to SettingsHubEntry.VOICE,
+            "外观与语言" to SettingsHubEntry.APPEARANCE,
+            "聊天与表情" to SettingsHubEntry.CHAT_AND_STICKERS,
+            "语音与通话" to SettingsHubEntry.VOICE,
             "线下见面" to SettingsHubEntry.OFFLINE_MEETING,
-            "表情包管理" to SettingsHubEntry.STICKERS,
             "记忆" to SettingsHubEntry.MEMORY,
             "设定集" to SettingsHubEntry.WORLDBOOKS,
-            "日程与来往" to SettingsHubEntry.SCHEDULE,
-            "成长与关系" to SettingsHubEntry.GROWTH,
-            "宠物" to SettingsHubEntry.PET,
-            "钱包与礼物" to SettingsHubEntry.WALLET,
-            "世界设置" to SettingsHubEntry.WORLD,
-            "日记设置" to SettingsHubEntry.DIARY,
-            "朋友圈设置" to SettingsHubEntry.MOMENTS,
+            "日常陪伴" to SettingsHubEntry.COMPANION,
+            "世界" to SettingsHubEntry.WORLD,
+            "日记与朋友圈" to SettingsHubEntry.DIARY_MOMENTS,
             "故事创作" to SettingsHubEntry.STORY,
-            "通知设置" to SettingsHubEntry.NOTIFICATIONS,
-            "日历感知" to SettingsHubEntry.CALENDAR,
-            "后台运行保障" to SettingsHubEntry.BACKGROUND_RELIABILITY,
+            "通知与后台保障" to SettingsHubEntry.NOTIFICATIONS,
             "备份与恢复" to SettingsHubEntry.BACKUP,
-            "高级" to SettingsHubEntry.ADVANCED,
-            "关于" to SettingsHubEntry.ABOUT,
+            "高级调优与诊断" to SettingsHubEntry.ADVANCED,
+            "AI Pocket Chat v1.8.0 · 关于与协议 ›" to SettingsHubEntry.ABOUT,
         )
-        assertEquals(22, expected.size)
+        assertEquals(15, expected.size)
         expected.forEach { (title, _) -> clickRow(title) }
         expected.forEach { (title, entry) ->
             assertEquals("「$title」应恰回调一次", 1, opened[entry] ?: 0)
@@ -129,53 +125,50 @@ class LiuliSettingsContentTest {
         assertEquals("点行不该误触返回", 0, backTaps)
     }
 
-    @Test fun 大卡与行尾当前值回显() {
+    @Test fun 大卡与行尾当前值回显含后台未豁免警示() {
+        batteryExempt.value = false
         show()
         listOf(
             "AI 服务" to "未配置，点此添加",
-            "外观" to "琉璃 · 跟随系统",
-            "语音" to "火山引擎",
-            "记忆" to "记住近 30 轮",
+            "外观与语言" to "琉璃 · 跟随系统",
+            "语音与通话" to "火山引擎",
+            "记忆" to "均衡推荐",
             "设定集" to "2 本启用",
-            "后台运行保障" to "已设好",
-            "关于" to "1.2.3",
-            "语言" to "简体中文",
+            "日常陪伴" to "4 项开启",
+            "通知与后台保障" to "建议开启省电白名单",
         ).forEach { (title, value) ->
-            row(title).performScrollTo().assert(hasText(value))
+            row(title).performScrollTo().assert(hasText(value, substring = true))
         }
-    }
 
-    @Test fun 配好AI服务后大卡显示服务商与模型() {
-        configured.value = true
-        show()
-        compose.onNodeWithText("未配置，点此添加").assertDoesNotExist()
-        row("AI 服务").performScrollTo().assert(hasText("深度求索 · deepseek-chat"))
-    }
-
-    @Test fun 行级搜索命中关键词并支持清空恢复() {
-        show()
-        searchField().performTextInput("TTS")
+        compose.runOnIdle { batteryExempt.value = true; configured.value = true }
         compose.waitForIdle()
-        row("语音").assertExists()
-        compose.onNodeWithText("匹配：TTS").assertExists()
-        row("外观").assertDoesNotExist()
+        row("AI 服务").performScrollTo().assert(hasText("深度求索 · deepseek-chat", substring = true))
+        row("通知与后台保障").performScrollTo().assert(hasText("已开启 8 类", substring = true))
+    }
+
+    @Test fun 归并关键词搜索全部准确命中并支持清空恢复() {
+        show()
+        val cases = listOf(
+            "宠物" to "日常陪伴",
+            "钱包" to "日常陪伴",
+            "日历" to "日常陪伴",
+            "English" to "外观与语言",
+            "表情包" to "聊天与表情",
+            "自启动" to "通知与后台保障",
+            "朋友圈" to "日记与朋友圈",
+        )
+        cases.forEach { (kw, targetTitle) ->
+            searchField().performTextReplacement(kw)
+            compose.waitForIdle()
+            row(targetTitle).assertExists()
+        }
 
         searchField().performTextReplacement("zzz没有这一项")
         compose.waitForIdle()
-        row("语音").assertDoesNotExist()
         compose.onNodeWithText("没有找到相关设置").assertExists()
 
         compose.onNodeWithContentDescription("清除搜索").performClick()
         compose.waitForIdle()
-        header("聊天").performScrollTo().assertExists()
-    }
-
-    @Test fun 语言行开弹窗选中即回调() {
-        show()
-        clickRow("语言")
-        compose.onNodeWithText("English").performClick()
-        compose.waitForIdle()
-        assertEquals("en", pickedLang)
-        compose.onNodeWithText("English").assertDoesNotExist()
+        header("互动与陪伴").performScrollTo().assertExists()
     }
 }

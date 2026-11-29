@@ -189,13 +189,33 @@ class ChatReplyDelivererTest {
     }
 
     @Test
-    fun 含情绪标签_记录心情到会话和角色() = runBlocking {
+    fun 含情绪标签_仅被动剥离正文_不写旧心情且emotionTag为空() = runBlocking {
+        val slot = mutableListOf<MessageEntity>()
         deliverer.deliverAssistantReply(
-            "你好呀[情绪:😊|yellow|开心]", character, settings(), dotsAppearMillis = 0L, immediate = false, voicePlan = null,
+            "[mood:😊|green|开心] 哈哈", character, settings(), dotsAppearMillis = 0L, immediate = false, voicePlan = null,
         )
-        coVerify { conversationRepo.recordMood("conv-1", "😊", "开心", any()) }
-        coVerify { characterRepo.updateMood("c1", "😊", "开心", any()) }
-        coVerify { characterRepo.appendMoodHistory("c1", any(), 200) } // moodHistoryMaxCount 默认 200
+        coVerify { messageRepo.upsert(capture(slot)) }
+        assertEquals(1, slot.size)
+        assertEquals("哈哈", slot[0].content)
+        assertNull(slot[0].emotionTag)
+        coVerify(exactly = 0) { conversationRepo.recordMood(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { characterRepo.updateMood(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { characterRepo.appendMoodHistory(any(), any(), any()) }
+    }
+
+    @Test
+    fun 含中文或裸情绪标签_同样剥离且不落库不写旧心情() = runBlocking {
+        val slot = mutableListOf<MessageEntity>()
+        deliverer.deliverAssistantReply(
+            "你好呀[情绪:😊|yellow|开心]\nmood:🥺|yellow|难过", character, settings(), dotsAppearMillis = 0L, immediate = false, voicePlan = null,
+        )
+        coVerify { messageRepo.upsert(capture(slot)) }
+        val joined = slot.joinToString("") { it.content }
+        assertEquals("你好呀", joined)
+        slot.forEach { assertNull(it.emotionTag) }
+        coVerify(exactly = 0) { conversationRepo.recordMood(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { characterRepo.updateMood(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { characterRepo.appendMoodHistory(any(), any(), any()) }
     }
 
     @Test
@@ -211,12 +231,14 @@ class ChatReplyDelivererTest {
             coEvery { AudioStore.durationSeconds(any()) } returns 3.0
             val slot = mutableListOf<MessageEntity>()
             deliverer.deliverAssistantReply(
-                "用语音说句话", character, settings(), dotsAppearMillis = 0L, immediate = false, voicePlan = voicePlan(isVoice = true),
+                "[mood:😊|green|开心] 用语音说句话", character, settings(), dotsAppearMillis = 0L, immediate = false, voicePlan = voicePlan(isVoice = true),
             )
             coVerify { messageRepo.upsert(capture(slot)) }
             val voiceMsg = slot.first { it.isVoiceMessage }
             assertEquals("audio/x.mp3", voiceMsg.audioRelativePath)
             assertEquals(3.0, voiceMsg.audioDuration!!, 0.0001)
+            assertNull(voiceMsg.emotionTag)
+            coVerify { ttsService.synthesize(any(), any(), any(), any(), null) }
             coVerify { conversationRepo.updateVoiceRounds("conv-1", 0, any()) } // 语音发出 → 轮次清 0
             assertNull(pendingAssistantSlot.value) // E5：语音末条落地即清槽（开槽见用例首行，非假绿）
             assertNotNull(deliverer.lastOutputJob) // J8 第 2 记账点：语音路同样记「已产出」

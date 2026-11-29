@@ -50,6 +50,8 @@ object LiuliShapes {
     val sheetFloating = RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp, bottomEnd = 32.dp, bottomStart = 32.dp)
     /** 收起态悬浮胶囊顶栏（卷二 §4.8-1）。 */
     val compactPill = RoundedCornerShape(22.dp)
+    /** 底栏同心内囊（60dp 外胶囊半径 30dp − 4dp 内距 = 26dp）。 */
+    val tabInnerPill = RoundedCornerShape(26.dp)
 }
 
 /**

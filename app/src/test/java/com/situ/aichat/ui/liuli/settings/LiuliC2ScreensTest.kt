@@ -86,7 +86,7 @@ internal class LiuliApiFunctionAssignmentContentTest : LiuliScreenTestBase() {
     )
 
     private fun show(
-        assignments: Map<ApiFunction, String?> = emptyMap(),
+        assignments: Map<ApiFunction, String> = emptyMap(),
         chatHint: FunctionVisionHint = FunctionVisionHint.NO_CONFIG,
         imageHint: FunctionVisionHint = FunctionVisionHint.NO_CONFIG,
     ) = host {
@@ -101,26 +101,33 @@ internal class LiuliApiFunctionAssignmentContentTest : LiuliScreenTestBase() {
         )
     }
 
-    @Test fun 每个功能各出一行() {
+    private fun expandFineList() {
+        compose.onNodeWithText("按单个子功能精细指定（15 项）").performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    @Test fun 展开精细表后每个功能各出一行() {
         show()
-        // 三个类别下的每一个功能都要有自己那一行——漏一行 = 那个功能永远指派不了。
+        expandFineList()
         ApiFunctionCategory.entries.flatMap { it.functions }.forEach { fn ->
-            assertEquals("功能「${'$'}{fn.displayName}」应恰出现一行", 1, countText(fn.displayName))
+            assertEquals("功能「${fn.displayName}」应恰出现一行", 1, countText(fn.displayName))
         }
     }
 
-    @Test fun 未指派时右值是跟随当前启用() {
+    @Test fun 未指派时右值是跟随主力() {
         show(assignments = emptyMap())
-        assertTrue(countText("默认（DeepSeek deepseek-chat）") >= 1)
+        assertTrue(countText("跟随主力（DeepSeek deepseek-chat）") >= 1)
     }
 
     @Test fun 已指派时右值换成服务商加模型() {
         show(assignments = mapOf(ApiFunction.CHAT to "u1"))
+        expandFineList()
         assertTrue(countText("DeepSeek deepseek-chat") >= 1)
     }
 
     @Test fun 点菜单项恰写一次() {
         show(assignments = emptyMap())
+        expandFineList()
         compose.onNodeWithText(ApiFunction.CHAT.displayName).performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("DeepSeek deepseek-chat").assertIsDisplayed()

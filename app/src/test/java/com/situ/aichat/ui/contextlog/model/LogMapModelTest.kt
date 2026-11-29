@@ -145,6 +145,36 @@ class LogMapModelTest {
     }
 
     @Test
+    fun savedBlock_p4AfterLastUser_andLegacyNameCompatible() {
+        // 卷二 P4：挪位块在最后一条 user（下标 3）之后的下标 4，下标 5 为末尾现在卡。
+        val p4Shape = shape("suauass", listOf(100, 50, 50, 40, 30, 20, 10), fps = listOf("S", "U1", "A1", "U2", "A2", "SAVED_P4", "NOW"))
+        val p4Segs = listOf(
+            seg("人设", 100, "p"),
+            seg("每轮会变的内容（智能缓存）", 20, "SAVED_P4", ContextSegment.POSITION_HISTORY),
+            seg("时间感知", 10, "t", ContextSegment.POSITION_SUFFIX),
+        )
+        val map = buildContextMap(p4Shape, p4Segs, cmp(CacheBreakKind.SAVED_BLOCK), false)
+        val items = map.items
+        val history = items.filterIsInstance<LogMapHistory>().single()
+        assertEquals("历史区不含 P4 与末尾卡", 170, history.tokens)
+        assertEquals(4, history.messageCount)
+        val saved = items.filterIsInstance<LogMapBlock>().single { it.savedBlock }
+        assertEquals(listOf("每轮会变的内容（智能缓存）"), saved.names)
+        assertEquals(20, saved.tokens)
+        assertTrue("红框在 P4 挪位块之前", items[items.indexOf(saved) - 1] is LogMapCut)
+        val tailBlocks = items.filterIsInstance<LogMapBlock>().filter { it.zone == LogMapZone.TAIL }
+        assertEquals("末尾区只算后置段，不重复计 P4", 10, tailBlocks.sumOf { it.tokens })
+
+        // 老日志（旧名 + P0）向后兼容
+        val legacyShape = shape("suasu", listOf(100, 50, 50, 30, 50), fps = listOf("S", "U1", "A1", "SAVED_P0", "U2"))
+        val legacySegs = listOf(seg("人设", 100, "p"), seg("每轮会变的内容（省钱模式）", 30, "SAVED_P0", ContextSegment.POSITION_HISTORY))
+        val legacyMap = buildContextMap(legacyShape, legacySegs, cmp(CacheBreakKind.SAVED_BLOCK), false)
+        val legacySaved = legacyMap.items.filterIsInstance<LogMapBlock>().single { it.savedBlock }
+        assertEquals(listOf("每轮会变的内容（省钱模式）"), legacySaved.names)
+        assertEquals(30, legacySaved.tokens)
+    }
+
+    @Test
     fun markers_lastSixAndMore_ticksByTokens() {
         val roles = "su" + "s".repeat(8) + "u"
         val markers = (2..9).map { LogTimeMarker(it, "【时间 · M$it】") }

@@ -50,6 +50,7 @@ class LiuliAppearanceContentTest {
                         onSetSkin = { calls["skin"] = it },
                         onSetGlassTier = { calls["tier"] = it },
                         onSetMode = { calls["mode"] = it },
+                        onSelectLanguage = { calls["lang"] = it },
                         onBack = {},
                         hazeSupported = hazeSupported,
                     )
@@ -113,5 +114,16 @@ class LiuliAppearanceContentTest {
     @Test fun 底栏不透明度节琉璃不做() {
         show()
         compose.onNodeWithText("底部导航栏").assertDoesNotExist()
+    }
+
+    @Test fun 顶部实时橱窗与底部语言切换入口齐备() {
+        show()
+        compose.onNodeWithText("实时效果橱窗").assertExists()
+        compose.onNodeWithText("琉璃 · 通透").assertExists()
+        compose.onNodeWithText("简体中文").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("English").performClick()
+        compose.waitForIdle()
+        assertEquals("en", calls["lang"])
     }
 }

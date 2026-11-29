@@ -2,7 +2,6 @@ package com.situ.aichat.prompt
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -45,12 +44,12 @@ class PromptQuoteLineTest {
         zone = zone,
     )
 
-    // ---- §3.2 四形态（逐字） ----
+    // ---- §3.2 四形态（逐字·卷二改为绝对日期 yyyy-MM-dd 周X HH:mm） ----
 
     @Test
     fun `有锚 · 引用角色的话`() {
         assertEquals(
-            "【司徒在回复你 今天 09:12 说的这句：「晚上七点老地方」】",
+            "【司徒在回复你 2026-08-17 周一 09:12 说的这句：「晚上七点老地方」】",
             line(senderRole = "assistant"),
         )
     }
@@ -58,7 +57,7 @@ class PromptQuoteLineTest {
     @Test
     fun `有锚 · 引用自己的话`() {
         assertEquals(
-            "【司徒在回复自己 今天 09:12 说的这句：「晚上七点老地方」】",
+            "【司徒在回复自己 2026-08-17 周一 09:12 说的这句：「晚上七点老地方」】",
             line(senderRole = "user"),
         )
     }
@@ -85,34 +84,17 @@ class PromptQuoteLineTest {
         assertTrue(line(senderRole = null).contains("在回复你"))
     }
 
-    // ---- 锚三档（借 HistoryTimeDivider.formatLabel·与历史分割线同款） ----
+    // ---- 卷二：跨午夜与跨多日均恒定绝对日期（永不翻字炸缓存） ----
 
     @Test
-    fun `锚三档 · 今天 昨天 更早`() {
-        assertEquals(
-            "【司徒在回复你 今天 09:12 说的这句：「晚上七点老地方」】",
-            line(now = inst(2026, 8, 17, 21, 0)),
-        )
-        assertEquals(
-            "【司徒在回复你 昨天 09:12 说的这句：「晚上七点老地方」】",
-            line(now = inst(2026, 8, 18, 21, 0)),
-        )
-        assertEquals(
-            "【司徒在回复你 8月17日 周一 09:12 说的这句：「晚上七点老地方」】",
-            line(now = inst(2026, 8, 20, 21, 0)),
-        )
-    }
-
-    @Test
-    fun `同一时间戳配不同 now 必产出不同锚（钉死「不许发送时冻结」）`() {
-        val sameDay = line(now = inst(2026, 8, 17, 21, 0))
-        val nextDay = line(now = inst(2026, 8, 18, 21, 0))
+    fun `跨午夜与多日配不同 now 恒产出完全一致的绝对日期锚`() {
+        val sameDay = line(now = inst(2026, 8, 17, 23, 59))
+        val nextDay = line(now = inst(2026, 8, 18, 0, 1))
         val muchLater = line(now = inst(2026, 8, 20, 21, 0))
-        assertNotEquals("发送当天与次日必须说法不同", sameDay, nextDay)
-        assertNotEquals(nextDay, muchLater)
-        assertTrue(sameDay.contains("今天 09:12"))
-        assertTrue(nextDay.contains("昨天 09:12"))
-        assertTrue(muchLater.contains("8月17日 周一 09:12"))
+        val expected = "【司徒在回复你 2026-08-17 周一 09:12 说的这句：「晚上七点老地方」】"
+        assertEquals(expected, sameDay)
+        assertEquals(expected, nextDay)
+        assertEquals(expected, muchLater)
     }
 
     // ---- 空昵称回退 ----
@@ -122,7 +104,7 @@ class PromptQuoteLineTest {
         // 回退解析归调用方（`PromptBuilderHistory` 的 resolvedUserName ← R.string.pb_user_fallback），
         // 本函数只负责把拿到的名字放对位置；端到端那一跳由 PromptBuilderQuoteLineTest 钉。
         assertEquals(
-            "【用户在回复你 今天 09:12 说的这句：「晚上七点老地方」】",
+            "【用户在回复你 2026-08-17 周一 09:12 说的这句：「晚上七点老地方」】",
             line(userName = "用户"),
         )
     }
@@ -142,20 +124,15 @@ class PromptQuoteLineTest {
         val content = "甲".repeat(200) + "乙".repeat(171)
         val out = line(content = content)
         val expected = "甲".repeat(160) + "…（中间略）…" + "乙".repeat(100)
-        assertEquals("【司徒在回复你 今天 09:12 说的这句：「$expected」】", out)
+        assertEquals("【司徒在回复你 2026-08-17 周一 09:12 说的这句：「$expected」】", out)
     }
 
     @Test
     fun `截断处残留半截 sticker 标签时只切标签_尾段照留`() {
-        // 151 个「甲」+ 20 字标签 + 200 个「乙」= 371 字：take(160) 恰好切在 `[sticker:` 之后，
-        // 半截标签必须切掉，绝不能把 `[sticker:` 漏给模型。
-        // **复核 R1 🟡 修订**：原图纸 §3.4 字面写「从那个 `[` 处切掉」，作用在拼好的整串上 → 连
-        // 省略标记与整个尾段（100 字真内容）一起被丢。守卫的用意只是「别漏半截标签」，不是「丢掉尾段」，
-        // 故改为头尾各自守卫：头段切到标签前，`…（中间略）…` 与尾段照常保留。
         val content = "甲".repeat(151) + "[sticker:abcdefghij]" + "乙".repeat(200)
         val out = line(content = content)
         assertEquals(
-            "【司徒在回复你 今天 09:12 说的这句：「${"甲".repeat(151)}…（中间略）…${"乙".repeat(100)}」】",
+            "【司徒在回复你 2026-08-17 周一 09:12 说的这句：「${"甲".repeat(151)}…（中间略）…${"乙".repeat(100)}」】",
             out,
         )
         assertFalse("半截标签绝不许漏出", out.contains("[sticker"))

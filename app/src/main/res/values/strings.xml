@@ -7,23 +7,12 @@
     <string name="tab_moments">Moments</string>
     <string name="tab_profile">Me</string>
     <!-- Settings home grouped-section card titles (P15·P0-3) -->
-    <string name="settings_group_api">API &amp; Models</string>
-    <string name="settings_group_personalize">Personalization</string>
     <string name="settings_group_chat_behavior">Chat behavior</string>
-    <string name="settings_group_memory_lore">Memory &amp; Lore</string>
-    <string name="settings_group_system">System &amp; Notifications</string>
-    <string name="settings_group_voice">Voice</string>
     <string name="settings_group_automation">Automation</string>
     <string name="settings_group_content">My Content</string>
-    <string name="settings_group_about">About</string>
     <!-- Advanced mode (SETTINGS_REORG D4: gate covers only prompt modules + context log; switch row lives in the About group) -->
-    <string name="settings_advanced_toggle_title">Advanced features</string>
-    <string name="settings_advanced_toggle_subtitle">Show two power tools: Prompt modules and Context log. Turning this off does not affect how existing settings run.</string>
-    <string name="settings_advanced_badge">Advanced</string>
     <string name="settings_state_on">On</string>
     <string name="settings_state_off">Off</string>
-    <string name="settings_sticker_title">Sticker management</string>
-    <string name="settings_tts_row_title">Voice / TTS</string>
     <string name="settings_context_log_title">Context log</string>
     <string name="placeholder_coming_soon">Coming soon</string>
 
@@ -208,7 +197,6 @@
         <item>Come see this!</item>
     </string-array>
     <string name="action_cancel">Cancel</string>
-    <string name="settings_api_config">API Configuration</string>
     <string name="settings_api_not_configured">Not configured — tap to add</string>
 
     <!-- User agreement (verbatim from iOS Localizable.xcstrings, en) -->
@@ -473,8 +461,6 @@
     <!-- Prompt module editor (P2.5) -->
     <string name="pm_title">Prompt Modules</string>
     <string name="pm_entry_subtitle">Customize how the AI prompt is built</string>
-    <string name="chat_effect_emotion_title">Message emotion animation</string>
-    <string name="chat_effect_emotion_subtitle">Play an emotion animation when character messages appear</string>
     <!-- Liveness phase 1: natural texting tone toggle (settings home · chat behavior group) -->
     <string name="settings_texting_tone_title">Natural texting tone</string>
     <string name="settings_texting_tone_desc">Characters text like real people; turn off for formal-style characters</string>
@@ -552,9 +538,9 @@
     <string name="scene_busy_reply">Busy reply</string>
     <string name="pm_now_card_hint">Sits last by default (closest to generation, best time awareness); feel free to move it up</string>
     <!-- Cost saver card (time awareness phase 4 · blueprint 2 §4.4) -->
-    <string name="pm_saver_title">Cost saver</string>
-    <string name="pm_saver_subtitle">Raises cache hits so repeated content is billed at the cached rate</string>
-    <string name="pm_saver_no_cache_hint">Your current provider won’t save money this way</string>
+    <string name="pm_saver_title">Smart Cache Optimization</string>
+    <string name="pm_saver_subtitle">Reorders dynamic context to boost cache hits, speed and savings</string>
+    <string name="pm_saver_no_cache_hint">This direct endpoint does not support automatic or explicit caching</string>
     <string name="pm_saver_recent_label">Last %1$d chats · cache hits</string>
     <string name="pm_saver_recent_percent">%1$d%%</string>
     <string name="pm_saver_recent_unknown">—</string>
@@ -562,20 +548,19 @@
     <string name="pm_saver_open_log">View log ›</string>
     <string name="pm_saver_open_log_a11y">Open context log</string>
     <string name="pm_saver_note_1a">"When on, "</string>
-    <string name="pm_saver_note_1b">memory content that changes every turn</string>
-    <string name="pm_saver_note_1c">" (related old chats, mentioned dates, world book entries) moves right before your latest message, so the unchanged part in front can be cached by the provider."</string>
-    <string name="pm_saver_note_2b">Trade-off</string>
-    <string name="pm_saver_note_2c">: in testing reply quality didn’t change, but in a few scenes the character updates its mood slightly more or less often.</string>
-    <string name="pm_saver_note_3b">Only works with providers that cache automatically</string>
-    <string name="pm_saver_note_3c">, such as DeepSeek, GLM and Grok; not Claude and the like.</string>
-    <string name="pm_saver_module_hint">Cost saver: its “related old chats” now sit right before the latest message, rewritten as narration like “On June 14, you said: …”</string>
+    <string name="pm_saver_note_1b">static rules move forward to stay cached, while per-turn dynamic context</string>
+    <string name="pm_saver_note_1c">" (recalled chats, triggered world book entries, world context, open loops and our days) moves after your latest message so the prefix and history hit cache."</string>
+    <string name="pm_saver_note_2b">Benefit</string>
+    <string name="pm_saver_note_2c">: keeps reply quality intact while cutting repeat input costs, speeding up first-token latency, and trimming old turns in batches.</string>
+    <string name="pm_saver_note_3b">Works across major caching providers</string>
+    <string name="pm_saver_note_3c">: DeepSeek, OpenAI, Gemini, GLM, Grok, Kimi, and Claude via OpenRouter.</string>
+    <string name="pm_saver_module_hint">Smart Cache Optimization: recalled chats, world context and open loops move after the latest message while static memory stays cached.</string>
 
     <!-- Backup / restore (P2.6) -->
     <string name="backup_title">Backup &amp; Restore</string>
     <string name="backup_entry_subtitle">Export / import characters and chats</string>
     <string name="backup_desc">Export bundles every character with their chats, memory, pet, wallet, moments, diaries, stories, stickers and settings — plus media (avatars / images / voice) — into one zip backup. On import you can preview each character and choose how to handle it (overwrite / duplicate / skip).</string>
     <string name="backup_export">Export all characters</string>
-    <string name="backup_export_include_media">Include chat images and voice</string>
     <string name="backup_export_include_media_desc">Turn off to greatly reduce file size</string>
     <string name="backup_import">Import backup</string>
     <string name="backup_busy">Working…</string>
@@ -1024,16 +1009,24 @@
 
     <!-- Per-function API assignment (P3.5) -->
     <string name="api_fn_assign_title">Per-function API</string>
-    <string name="api_fn_assign_subtitle">Assign a different API config to each function</string>
-    <string name="api_fn_default">Default</string>
-    <string name="api_fn_default_named">Default (%1$s)</string>
+    <string name="api_fn_quick_section_title">Models by Scenario</string>
+    <string name="api_fn_group_conv_title">Main Chat &amp; Story Writing</string>
+    <string name="api_fn_group_conv_sub">Chat · Voice Call · Story · Persona Compile</string>
+    <string name="api_fn_group_bg_title">Background Memory &amp; Daily</string>
+    <string name="api_fn_group_bg_sub">Summary · Growth · Diary · Moments · Schedule · World</string>
+    <string name="api_fn_group_vision_title">Photo &amp; Vision</string>
+    <string name="api_fn_group_vision_sub">Generate memory descriptions for photos</string>
+    <string name="api_fn_follow_active_named">Follow primary (%1$s)</string>
+    <string name="api_fn_follow_active">Follow primary</string>
+    <string name="api_fn_mixed_label">Customized per function</string>
+    <string name="api_fn_fine_expand_title">Customize per sub-function (15 items)</string>
+    <string name="api_fn_open_full_table">Open full table</string>
     <string name="api_fn_cat_conversation">Conversation</string>
     <string name="api_fn_cat_background">Background</string>
     <string name="api_fn_cat_content">Content generation</string>
 
     <!-- Background reliability (P5.0) -->
     <string name="bg_title">Background reliability</string>
-    <string name="bg_entry_subtitle">Keep background tasks alive for timely reminders</string>
     <string name="bg_intro">China-market phones (e.g. Xiaomi HyperOS) hibernate or kill background apps to save power, which can make schedule generation and timed reminders late or skipped. The two settings below only need to be enabled once per device.</string>
     <string name="bg_battery_title">Ignore battery optimization</string>
     <string name="bg_battery_desc">Let the app keep running in the background without being frozen by power-saving.</string>
@@ -1104,16 +1097,22 @@
 
 	<!-- Notification settings (P6.1c) -->
 	<string name="notif_settings_title">Notifications</string>
+	<string name="notif_bg_page_title">Notifications &amp; Background</string>
+	<string name="notif_bg_ready_title">Background reliability is ready</string>
+	<string name="notif_bg_ready_sub">Battery exemption active — proactive messages and alarms arrive on time</string>
+	<string name="notif_bg_warn_title">Enable battery exemption</string>
+	<string name="notif_bg_warn_sub">Keep the system from killing the app so proactive messages and alarms arrive on time</string>
+	<string name="notif_bg_exempt_action">Exempt</string>
+	<string name="notif_bg_autostart_action">Auto-start</string>
 	<string name="notif_settings_entry_subtitle">Proactive message timing &amp; per-character toggles</string>
 	<string name="notif_settings_intro">Characters send you proactive messages at fitting times based on their schedule and your streak.</string>
 	<string name="notif_perm_denied">Notification permission not granted</string>
 	<string name="notif_perm_grant_action">Grant notification permission</string>
 	<string name="notif_perm_settings_action">Open system settings</string>
-	<string name="notif_global_label">Proactive notifications</string>
-	<string name="notif_global_desc">When off, no proactive messages are scheduled for any character</string>
-	<string name="notif_quiet_hours_header">Quiet hours</string>
-	<string name="notif_quiet_hours_label">Do not disturb at night</string>
+	<string name="notif_quiet_hours_label">Quiet hours</string>
 	<string name="notif_quiet_hours_desc">No proactive messages during this window — as if the character is asleep too</string>
+	<string name="notif_quiet_hours_closed">Off</string>
+	<string name="notif_quiet_hours_short_range">%1$s – %2$s</string>
 	<string name="notif_quiet_hours_range">%1$s – %2$s next day</string>
 	<string name="notif_quiet_hours_start_label">Start %1$s</string>
 	<string name="notif_quiet_hours_end_label">End %1$s</string>
@@ -1122,20 +1121,18 @@
 
 	<!-- Calendar reminders (P6.3, Android-only toggle, decision②) -->
 	<string name="notif_calendar_header">Calendar reminders</string>
-	<string name="notif_calendar_intro">Events the AI saves to your calendar can remind you before they start.</string>
-	<string name="notif_calendar_both_label">Both (recommended)</string>
+	<string name="notif_calendar_both_label">Both</string>
 	<string name="notif_calendar_both_desc">A system reminder 15 minutes before + a character-voiced message 30 minutes before (also added to chat).</string>
-	<string name="notif_calendar_system_label">System reminder only</string>
+	<string name="notif_calendar_system_label">System</string>
 	<string name="notif_calendar_system_desc">Only the system calendar reminder (15 minutes before); no extra character message.</string>
-	<string name="notif_calendar_character_label">Character reminder only</string>
+	<string name="notif_calendar_character_label">Character</string>
 	<string name="notif_calendar_character_desc">No system reminder; the character reminds you 30 minutes before in their own voice, added to chat.</string>
 
 	<!-- Character economy notifications (P1-40) -->
-	<string name="notif_economy_header">Character economy updates</string>
-	<string name="notif_economy_intro">Summary notification for salary, rent, bonus and other economy events (silent, reviewable). The wallet card "New" highlight is not affected by this setting.</string>
-	<string name="notif_economy_detailed_label">Detailed</string>
+	<string name="notif_economy_header">Wallet &amp; red packets</string>
+	<string name="notif_economy_detailed_label">Amounts</string>
 	<string name="notif_economy_detailed_desc">One line per character, with amounts.</string>
-	<string name="notif_economy_brief_label">Brief (default)</string>
+	<string name="notif_economy_brief_label">Brief</string>
 	<string name="notif_economy_brief_desc">Only the number of characters with changes, no amounts.</string>
 	<string name="notif_economy_off_label">Off</string>
 	<string name="notif_economy_off_desc">No notification; only the wallet card highlight.</string>
@@ -2098,7 +2095,6 @@
 	<!-- Story phase 2, volume 4: App-settings "Stories" group + global craft screen + creation-flow chips (blueprint §4.5) -->
 	<string name="settings_group_story">Stories</string>
 	<string name="story_global_settings_title">Story writing</string>
-	<string name="story_global_settings_subtitle">Temperature · global taste, beats &amp; profile</string>
 	<string name="story_global_beats_title">Global scene beats</string>
 	<string name="story_global_taste_title">Global taste profile</string>
 	<string name="story_global_row_banned">Global word taste</string>
@@ -2177,8 +2173,6 @@
 	<string name="moment_settings_auto_comment">Auto Comments</string>
 	<string name="moment_settings_comment_delay">Comment Delay</string>
 	<string name="moment_settings_auto_like">Auto Likes</string>
-	<string name="moment_settings_new_post_notif">New Post Notifications</string>
-	<string name="moment_settings_new_post_notif_desc">Notify you when friends post in the background (at most one per friend per day, merged for multiple)</string>
 	<string name="moment_settings_off">Off</string>
 	<string name="moment_settings_posts_unit">%1$d/character</string>
 	<string name="moment_settings_comments_unit">max %1$d</string>
@@ -2224,7 +2218,6 @@
 	<string name="pb_voice_tags_bad_example">Bad example: “(laughs)(sighs)(breath) 你好啊” — too many tags at the start, robotic.</string>
 
 	<!-- 11.4a Appearance (light/dark mode + Material You dynamic color) -->
-	<string name="appearance_title">Appearance</string>
 	<string name="appearance_entry_subtitle">Theme color, light/dark mode, dynamic color</string>
 	<string name="appearance_palette_section">Theme color</string>
 	<string name="appearance_palette_clay">Clay</string>
@@ -2239,11 +2232,12 @@
 	<string name="appearance_mode_system">Follow system</string>
 	<string name="appearance_mode_light">Light</string>
 	<string name="appearance_mode_dark">Dark</string>
-	<string name="appearance_dynamic_color_title">Dynamic color</string>
-	<string name="appearance_dynamic_color_subtitle">Generate theme colors from your system wallpaper (Android 12+)</string>
-	<string name="appearance_bottom_nav_section">Bottom navigation bar</string>
-	<string name="appearance_bottom_nav_opacity_title">Bar opacity</string>
-	<string name="appearance_bottom_nav_opacity_desc">Lower values let content show faintly through the floating bar. 100% keeps it solid.</string>
+	<string name="appearance_lang_title">Appearance &amp; Language</string>
+	<string name="appearance_preview_title">Live preview</string>
+	<string name="appearance_preview_liuli_badge">Liuli · %1$s</string>
+	<string name="appearance_preview_clay_badge">Warm Clay</string>
+	<string name="appearance_preview_ai_msg">Changed into a new look, like it?</string>
+	<string name="appearance_preview_user_msg">So crisp and cozy!</string>
 
 	<!-- 11.4b Onboarding (mirrors iOS OnboardingView information architecture) -->
 	<string name="onboarding_welcome_subtitle">Your AI Companion</string>
@@ -2276,7 +2270,7 @@
 	<string name="onboarding_reliability_title">Let them reach you on time</string>
 	<string name="onboarding_reliability_subtitle">China-market phones kill background apps to save power, so reminders and messages may arrive late or never. A one-time setup fixes it.</string>
 	<string name="onboarding_reliability_later">Maybe later</string>
-	<string name="onboarding_reliability_footnote">One-time setup per device — adjustable anytime in Me → Background reliability</string>
+	<string name="onboarding_reliability_footnote">One-time setup per device — adjustable anytime in Me → Settings → Notifications &amp; Background</string>
 
 	<!-- 11.3 Home-screen widget (pet status; mirrors iOS PetWidget moodText) -->
 	<string name="pet_achievement_unlock_single">Achievement unlocked: %1$s</string>
@@ -2312,7 +2306,21 @@
 	<string name="settings_manual_input_title">Manual Input</string>
 	<string name="settings_manual_input_message">Enter the value for %1$s (can exceed the slider maximum)</string>
 	<string name="mem_settings_title">Memory</string>
-	<string name="mem_settings_entry_subtitle">Retention · vector threshold · memory prompts</string>
+	<string name="mem_preset_lite_title">Light &amp; Lean</string>
+	<string name="mem_preset_lite_desc">20-round window · 3000-char cap · token-light</string>
+	<string name="mem_preset_balanced_title">Balanced</string>
+	<string name="mem_preset_balanced_badge">Recommended</string>
+	<string name="mem_preset_balanced_desc">30-round window · 5000 chars · 3 meetings (1500 chars)</string>
+	<string name="mem_preset_deep_title">Deep &amp; Long</string>
+	<string name="mem_preset_deep_desc">45-round window · 8000 chars · 5 meetings (2500 chars)</string>
+	<string name="mem_advanced_drawer_title">Fine-tune underlying parameters</string>
+	<string name="mem_advanced_drawer_title_custom">Fine-tune underlying parameters (Custom)</string>
+	<string name="mem_golden_guard_note">4-stage smart progressive compression and 30-min adaptive cooldown run automatically in the background (custom extraction prompts take precedence).</string>
+	<string name="mem_section_meeting_title">Meeting Memory</string>
+	<string name="mem_section_meeting_footer">Injects full summaries of the most recent N meetings and archives older ones into single lines. The cap sets the character budget, compacting the oldest full summary first when exceeded.</string>
+	<string name="mem_meeting_inject_count">Recent meetings to inject</string>
+	<string name="mem_meeting_inject_value" tools:ignore="PluralsCandidate">%1$d</string>
+	<string name="mem_meeting_max_length">Meeting memory cap</string>
 	<string name="mem_unit_rounds">rounds</string>
 	<string name="mem_unit_chars">chars</string>
 	<string name="mem_value_off">Off</string>
@@ -2321,18 +2329,12 @@
 	<string name="mem_section_short_footer">The most recent chat the AI can see directly each time you send a message. Set to 30 to remember the latest 30 back-and-forth rounds in full. Until older chat is summarized, this window auto-expands to keep covering it, up to twice its size.</string>
 	<string name="mem_section_long_title">Long-Term Memory</string>
 	<string name="mem_long_trigger">Rounds to collect before summarizing</string>
-	<string name="mem_long_cooldown">Minimum gap between summaries</string>
-	<string name="mem_unit_minutes">min</string>
-	<string name="mem_value_unlimited">No wait</string>
 	<!-- Live example (blueprint 2026-09-05 §3.4, four states): recomputed from the three current values -->
 	<string name="mem_long_live_example">With the current settings: the first summary happens at round %1$d; after that, every %2$d rounds collected and at least %3$d minutes since the last one.</string>
 	<string name="mem_long_live_example_nowait">With the current settings: the first summary happens at round %1$d; after that, every %2$d rounds collected.</string>
 	<string name="mem_long_live_off">Auto-summary is off; older chat stays only in the short-term window.</string>
 	<string name="mem_long_over_window">Above the short-term window (%1$d rounds): a few rounds will temporarily fall out of the AI\'s view until a summary runs. Keep it at %1$d or below.</string>
 	<string name="mem_long_max">Summary Length Limit</string>
-	<string name="mem_progressive_title">Smart progressive compression</string>
-	<string name="mem_progressive_subtitle">When on, as memory nears the length limit the AI gradually condenses and merges older moments to free up space — keeping more of your shared history rather than deleting whole entries. When off, the AI is simply asked to keep memory within the set length and decides what to trim.</string>
-	<string name="mem_progressive_disabled_hint">You\'ve customized the extraction prompt, so compression follows your template — this switch doesn\'t apply. Restore the default prompt to use it again.</string>
 	<string name="mem_section_long_footer">Chat beyond the short-term window is auto-summarized into long-term memory. Until a summary finishes, the window auto-expands to cover that chat, so nothing is lost. \"Rounds\" here count the messages you send.</string>
 	<string name="mem_long_trigger_info">A summary runs when both hold:\n① Chat that slid out of the short-term window and is not yet summarized has reached the rounds set here;\n② At least the \"Minimum gap between summaries\" has passed since the last summary. Once twice the rounds have piled up, it no longer waits.\n\nExample: window 30 rounds, collect 10. At round 40 the earliest 10 rounds have just left the window and get summarized into long-term memory. Until that finishes, the window auto-expands to keep covering those 10 rounds.\n\n\"Rounds\" here count the messages you send. Set 0 to turn auto-summary off.</string>
 	<string name="mem_meeting_info">The maximum length for offline meeting memory. Meeting memory is stored separately from chat memory — they have independent budgets and don\'t compete for space.\n\nThis is a soft cap: once usage reaches 80%, the system compacts the oldest fallback summaries into a single line (keeping date, place, activity, dropping finer detail), keeping the prompt from growing indefinitely while retaining the overall history.\n\nRecommended by frequency:\n• Occasional (1–2 meetings/month): 800 chars is plenty\n• Regular (weekly): 1200 chars (default)\n• Heavy (daily): 2000–3000 chars\n\nIncrease the limit if you meet the character often and want more vivid past details preserved.</string>
@@ -2345,7 +2347,6 @@
 
 	<!-- 12.1b System feature toggles -->
 	<string name="sys_settings_title">Feature toggles</string>
-	<string name="sys_settings_entry_subtitle">Growth, schedule, pet, currency toggles</string>
 	<string name="sys_section_growth">Character &amp; Growth</string>
 	<string name="sys_section_systems">Systems</string>
 	<string name="sys_growth_title">Character Growth</string>
@@ -2370,17 +2371,14 @@
 
 	<!-- Growth settings (P12.1d, mirrors iOS GrowthRelationshipSettingsView analysis/memory sections) -->
 	<string name="growth_settings_title">Growth &amp; Relationship</string>
-	<string name="growth_settings_entry_subtitle">Analysis frequency / memory / interests</string>
 	<string name="growth_section_analysis_title">Analysis</string>
 	<string name="growth_section_analysis_footer">Smaller intervals mean more timely changes but use more API quota</string>
 	<string name="growth_analysis_interval">Personality Analysis Frequency</string>
 	<string name="growth_section_memory_title">Memory &amp; Interests</string>
-	<string name="growth_mood_history_max">Mood History Entries</string>
 	<string name="growth_log_max">Growth Log Entries</string>
 	<string name="growth_interest_cooldown">Interest Cooldown</string>
 	<string name="growth_unit_entries">entries</string>
 	<string name="growth_unit_days">days</string>
-	<string name="growth_disabled_hint">Enable Character Growth (under System Features) to adjust growth analysis parameters.</string>
 
 	<!-- About (P12.1c, mirrors iOS SettingsView About section + this project's sideload reality) -->
 	<string name="about_title">About</string>
@@ -2440,8 +2438,6 @@
 	<string name="a11y_mood_expectant">Hopeful</string>
 	<string name="a11y_mood_unwell">Unwell</string>
 	<!-- 14.3a Reply rules -->
-	<string name="reply_rule_title">Reply rules</string>
-	<string name="reply_rule_entry_subtitle">Send wait / reply segments / voice rounds / creativity</string>
 	<string name="reply_rule_section_creativity">Reply creativity</string>
 	<string name="reply_rule_creativity_thinking_hint">Your current chat model is a thinking model; creativity has no effect on it.</string>
 	<string name="reply_rule_section_segments">Reply segments</string>
@@ -2459,11 +2455,34 @@
 	<string name="reply_rule_voice_footer">The character randomly picks a number of rounds within this range to send as a voice message.</string>
 	<string name="reply_rule_decrease">Decrease</string>
 	<string name="reply_rule_increase">Increase</string>
-	<!-- C2 input bar contract §3.2-11: send wait window (merge consecutive sends) -->
-	<string name="chat_send_wait_section_title">Send wait time</string>
-	<string name="chat_send_wait_label">Wait time</string>
-	<string name="chat_send_wait_value_seconds">%1$.1f s</string>
-	<string name="chat_send_wait_footer">How long to wait after you send a message. Messages sent during the wait are merged and answered together. Shorter feels faster, but rapid consecutive messages may get separate replies. The app also tunes this automatically based on your texting rhythm.</string>
+	<string name="chat_and_stickers_title">Chat &amp; Stickers</string>
+	<string name="sticker_settings_section">Stickers</string>
+	<string name="sticker_allow_char_title">Allow character stickers</string>
+	<string name="sticker_allow_char_sub">Turn off to save ~1500 chars of prompt context</string>
+	<string name="sticker_manage_entry_title">Manage custom &amp; preset stickers</string>
+	<string name="offline_atmosphere_section">Theater atmosphere</string>
+	<string name="offline_atmosphere_footer">Uses the character\'s custom wallpaper automatically if set.</string>
+	<string name="offline_atmo_stars_title">✦ Starlight</string>
+	<string name="offline_atmo_stars_sub">Breathing stardust (default)</string>
+	<string name="offline_atmo_firefly_title">✧ Fireflies</string>
+	<string name="offline_atmo_firefly_sub">Warm gold pulsing glow</string>
+	<string name="offline_atmo_dust_title">· Warm Dust</string>
+	<string name="offline_atmo_dust_sub">Calm floating particles</string>
+	<string name="offline_atmo_pure_title">◐ Pure Night</string>
+	<string name="offline_atmo_pure_sub">Deep curtain without particles</string>
+	<string name="companion_settings_title">Daily Companion</string>
+	<string name="companion_growth_golden_footer">Personality analysis runs every 25 rounds with 150 growth logs and 21-day interest cooldown, guarded automatically.</string>
+	<string name="companion_schedule_section">Daily Schedule &amp; Visits</string>
+	<string name="companion_pet_section">Pet Companion</string>
+	<string name="companion_wallet_section">Allowance &amp; Gifts</string>
+	<string name="companion_calendar_section">Phone Calendar</string>
+	<string name="cross_level_off">No visits</string>
+	<string name="cross_level_occasional_seg">Rarely</string>
+	<string name="cross_level_often_seg">Often</string>
+	<string name="diary_moment_title">Diary &amp; Moments</string>
+	<string name="diary_moment_diary_section">Diary &amp; Exchange Letters</string>
+	<string name="diary_moment_moments_section">Moments Feed</string>
+	<string name="diary_moment_pacing_footer">Auto-likes and diary/moment comment pacing are tuned automatically to 1–2 minutes.</string>
 	<!-- 14.3c Content filter -->
 	<string name="content_filter_title">Content filter</string>
 	<string name="content_filter_entry_subtitle">Filter actions / thinking tags / formatting in AI replies</string>
@@ -2823,8 +2842,6 @@
 	<string name="profile_stat_memories_unit"></string>
 	<string name="profile_settings_entry_preview">AI Service · Appearance · Chat · Memory · System</string>
 	<!-- 设置分组 -->
-	<string name="settings_group_auto_content">AI-created content</string>
-	<string name="settings_group_data">Data &amp; Diagnostics</string>
 	<string name="settings_screen_title">Settings</string>
 	<string name="settings_search_hint">Search settings</string>
 	<string name="settings_search_no_results">No matching settings</string>
@@ -2909,7 +2926,7 @@
 	<string name="wb_secondary_keywords_label">Secondary keywords</string>
 	<string name="wb_content_label">Content (the AI reads this)</string>
 	<string name="wb_content_macro_hint">{{user}} = you, {{char}} = the character</string>
-	<string name="wb_char_count">%1$d chars</string>
+	<string tools:ignore="PluralsCandidate" name="wb_char_count">%1$d chars</string>
 	<string name="wb_entry_enabled">Enabled</string>
 	<string name="wb_advanced">Advanced</string>
 	<string name="wb_group_matching">Matching</string>
@@ -3051,26 +3068,22 @@
 	<string name="wb_characters_switch_body">“%1$s” currently lives in Yunye Town. Binding “%2$s” will have them leave the world and enable this book.</string>
 	<string name="wb_characters_switch_confirm">Leave world &amp; bind</string>
 	<!-- World system W13 settings (blueprint §4.3/§4.4) -->
-	<string name="settings_group_world">World</string>
 	<string name="world_settings_title">World settings</string>
 	<string name="world_vividness_section">Vividness</string>
 	<string name="world_vividness_lite_name">Lite</string>
 	<string name="world_vividness_std_name">Standard</string>
 	<string name="world_vividness_rich_name">Rich</string>
-	<string name="world_vividness_recommended">recommended</string>
 	<string name="world_vividness_lite_desc">Zero AI spend. The world runs as usual, with built-in templates for text.</string>
 	<string name="world_vividness_std_desc">The homecoming bulletin, town whispers, and first-visit lore of a city, lit up by AI (daily limit).</string>
 	<string name="world_vividness_rich_desc">More frequent, longer AI polish. Costs more.</string>
 	<string name="world_vividness_foot">Falls back to templates when offline or out of quota — the world never stops.</string>
-	<string name="world_notification_section">World notifications</string>
+	<string name="world_notification_section">World activity alerts</string>
 	<string name="world_notification_silent_name">Silent</string>
 	<string name="world_notification_gentle_name">Gentle</string>
 	<string name="world_notification_all_name">All</string>
-	<string name="world_notification_default_tag">default</string>
 	<string name="world_notification_silent_desc">No notifications from the world — check the bulletin when you\'re back.</string>
 	<string name="world_notification_gentle_desc">Only pushes “they arrived in your city.”</string>
 	<string name="world_notification_all_desc">Also pushes “you reached your destination.”</string>
-	<string name="world_notification_foot">Two per day at most; extras merge into one summary.</string>
 	<string name="world_tz_section">My time zone</string>
 	<string name="world_tz_row_title">Time zone</string>
 	<string name="world_tz_row_sub">The world\'s sunrise and sunset, and everyone\'s routines, follow this</string>
@@ -3701,7 +3714,7 @@
 	<string name="clog_cut_title">The cache breaks here</string>
 	<string name="clog_cut_prev">Compared with the previous turn (%1$s),\u0020</string>
 	<string name="clog_cut_body_tail">everything before was cached; only the newly added tail was recomputed — this is normal.</string>
-	<string name="clog_cut_body_saved">this is the per-turn block Saver mode moved in front of your latest message; it changes every turn — this is normal.</string>
+	<string name="clog_cut_body_saved">this is the per-turn block placed after the latest message by Smart Cache Optimization; the entire prefix and chat history ahead of it hit cache — this is normal.</string>
 	<string name="clog_cut_body_module">the “%1$s” section below changed.</string>
 	<string name="clog_cut_body_system">a part of the system prompt outside the module list (such as the world book) changed.</string>
 	<string name="clog_cut_body_leading">the notes before the chat (truncation note, recap or call note) changed.</string>
@@ -3718,7 +3731,7 @@
 	<string name="clog_provider_hit_value">%1$s tk (%2$d%%)</string>
 	<string name="clog_provider_miss_value">%1$s tk</string>
 	<string name="clog_provider_none">The provider didn’t report cache usage</string>
-	<string name="clog_saver_nav">Want more cache hits? Turn on Saver mode</string>
+	<string name="clog_saver_nav">Want more cache hits? Turn on Smart Cache Optimization</string>
 	<string name="clog_sent_caption">%1$s · %2$s turn · %3$s (%4$s)</string>
 	<string name="clog_sent_caption_no_provider">%1$s · %2$s turn · %3$s</string>
 	<string name="clog_sent_none">Older entries didn’t record how the request was rewritten.</string>
@@ -3826,106 +3839,76 @@
 	<string name="settings_range_min">Min</string>
 	<string name="settings_range_max">Max</string>
 
-	<string name="settings_hub_group_chat">Chat</string>
-	<string name="settings_hub_group_memory">Memory</string>
-	<string name="settings_hub_group_life">Their Life</string>
-	<string name="settings_hub_group_writing">What They Write</string>
-	<string name="settings_hub_group_system">System</string>
+	<string name="settings_hub_group_interaction">Interaction &amp; Chat</string>
+	<string name="settings_hub_group_memory_lore">Memory &amp; Lore</string>
+	<string name="settings_hub_group_life_creation">Life &amp; Creation</string>
+	<string name="settings_hub_group_system_data">System &amp; Data</string>
 
 	<string name="settings_hub_ai_service">AI Service</string>
-	<string name="settings_hub_voice">Voice</string>
+	<string name="settings_hub_voice">Voice &amp; Calls</string>
+	<string name="settings_hub_world">World</string>
 	<string name="settings_hub_schedule">Schedule &amp; Social</string>
 	<string name="settings_hub_pet">Pets</string>
 	<string name="settings_hub_wallet">Wallet &amp; Gifts</string>
-	<string name="settings_hub_advanced">Advanced</string>
-	<string name="settings_hub_advanced_subtitle">Prompts, content filter, and logs for hands-on tuning</string>
+	<string name="settings_hub_advanced">Advanced &amp; Diagnostics</string>
+	<string name="settings_hub_advanced_subtitle">Prompt modules · Content filter · Context log</string>
+	<string name="settings_hub_about_footer">AI Pocket Chat v%1$s · About &amp; Agreement ›</string>
 	<string name="settings_hub_search_results">Search results</string>
 	<string name="settings_hub_search_matched">Matched: %1$s</string>
 
-	<string name="settings_hub_val_reply">Wait %1$ss · %2$d–%3$d msgs</string>
-	<string name="settings_hub_val_stickers_on">Characters send</string>
-	<string name="settings_hub_val_stickers_off">Characters don\'t send</string>
-	<string name="settings_hub_val_memory_turns">Last %1$d turns</string>
-	<string name="settings_hub_val_worldbook_count">%1$d enabled</string>
+	<string name="settings_hub_val_chat_only">%1$d–%2$d msgs</string>
+	<string name="settings_hub_val_chat_with_stickers">%1$d–%2$d msgs · Stickers</string>
+	<string name="settings_hub_val_memory_custom">Custom</string>
+	<string tools:ignore="PluralsCandidate" name="settings_hub_val_worldbook_count">%1$d enabled</string>
 	<string name="settings_hub_val_worldbook_none">None enabled</string>
-	<string name="settings_hub_val_schedule_with_cross">On · %1$s</string>
+	<string tools:ignore="PluralsCandidate" name="settings_hub_val_companion_count">%1$d on</string>
 	<string name="settings_hub_val_diary_daily">Daily %1$s</string>
 	<string name="settings_hub_val_diary_off">Manual only</string>
 	<string name="settings_hub_val_moment_freq">%1$d / char / day</string>
-	<string name="settings_hub_val_moment_off">Manual only</string>
 	<string name="settings_hub_val_story_temp">Creativity %1$s</string>
-	<string name="settings_hub_val_bg_ready">Ready</string>
-	<string name="settings_hub_val_bg_not_ready">Needs setup</string>
+	<string name="settings_hub_val_bg_warn">Enable battery exemption</string>
 	<string name="settings_hub_val_backup_last">Last %1$s</string>
 	<string name="settings_hub_val_backup_pending">Waiting for first backup</string>
-	<string name="settings_hub_val_narrative_plain">Plain</string>
-	<string name="settings_hub_val_narrative_normal">Natural</string>
-	<string name="settings_hub_val_narrative_detailed">Detailed</string>
-	<string name="settings_hub_val_narrative_custom">Custom</string>
-	<string name="settings_hub_val_notif_count">%1$d active</string>
+	<string tools:ignore="PluralsCandidate" name="settings_hub_val_notif_count">%1$d active</string>
 
 	<string-array name="settings_kw_ai_service">
-		<item>API</item><item>Model</item><item>Key</item><item>Provider</item><item>Function assignment</item><item>Cache saver</item><item>QR scan</item>
+		<item>API</item><item>Model</item><item>Key</item><item>Provider</item><item>Function assignment</item><item>Smart Cache Optimization</item><item>cache</item><item>Cache saver</item><item>QR scan</item>
 	</string-array>
 	<string-array name="settings_kw_appearance">
-		<item>Theme</item><item>Dark mode</item><item>Light mode</item><item>Skin</item><item>Warm Clay</item><item>Liuli</item><item>Glass</item><item>Bottom bar</item>
+		<item>Theme</item><item>Dark mode</item><item>Light mode</item><item>Skin</item><item>Warm Clay</item><item>Liuli</item><item>Glass</item><item>Language</item><item>Chinese</item><item>English</item><item>Locale</item>
 	</string-array>
-	<string-array name="settings_kw_reply">
-		<item>Temperature</item><item>Creativity</item><item>Wait seconds</item><item>Segments</item><item>Texting tone</item><item>Emotion animation</item>
+	<string-array name="settings_kw_chat_stickers">
+		<item>Temperature</item><item>Creativity</item><item>Segments</item><item>Texting tone</item><item>Stickers</item><item>Emoji</item><item>Meme</item><item>GIF</item><item>Custom sticker</item>
 	</string-array>
 	<string-array name="settings_kw_voice">
 		<item>TTS</item><item>Voice call</item><item>Interrupt sensitivity</item><item>Voice message</item><item>Speech</item><item>Timbre</item>
 	</string-array>
 	<string-array name="settings_kw_offline">
-		<item>Date</item><item>Invitation</item><item>Narrative</item><item>Afterglow</item><item>Particle</item><item>Immersive input</item>
-	</string-array>
-	<string-array name="settings_kw_stickers">
-		<item>Emoji</item><item>Meme</item><item>GIF</item><item>Custom sticker</item>
+		<item>Date</item><item>Invitation</item><item>Narrative</item><item>Afterglow</item><item>Atmosphere</item><item>Particle</item><item>Immersive input</item>
 	</string-array>
 	<string-array name="settings_kw_memory">
-		<item>Summary</item><item>Short-term</item><item>Long-term</item><item>Vector</item><item>Recall</item><item>Meeting memory</item><item>Compression</item>
+		<item>Summary</item><item>Short-term</item><item>Long-term</item><item>Vector</item><item>Recall</item><item>Meeting memory</item><item>Compression</item><item>Lite</item><item>Balanced</item><item>Deep</item>
 	</string-array>
 	<string-array name="settings_kw_worldbooks">
 		<item>Worldbook</item><item>Lore</item><item>Trigger</item><item>Scan depth</item><item>Budget</item>
 	</string-array>
-	<string-array name="settings_kw_schedule">
-		<item>Routine</item><item>Daily schedule</item><item>Cross character</item><item>Hang out</item>
-	</string-array>
-	<string-array name="settings_kw_growth">
-		<item>Relationship</item><item>Affection</item><item>Interest</item><item>Auto advance</item><item>Kernel</item>
-	</string-array>
-	<string-array name="settings_kw_pet">
-		<item>Pet diary</item><item>Adopt</item><item>Egg</item><item>Feed</item>
-	</string-array>
-	<string-array name="settings_kw_wallet">
-		<item>Currency</item><item>Coins</item><item>Red packet</item><item>Proactive gift</item><item>Salary</item>
+	<string-array name="settings_kw_companion">
+		<item>Growth</item><item>Relationship</item><item>Affection</item><item>Auto advance</item><item>Schedule</item><item>Routine</item><item>Cross character</item><item>Pet</item><item>Pet diary</item><item>Adopt</item><item>Egg</item><item>Wallet</item><item>Currency</item><item>Pocket money</item><item>Coins</item><item>Red packet</item><item>Gift</item><item>Proactive gift</item><item>Calendar</item><item>System calendar</item><item>Events</item>
 	</string-array>
 	<string-array name="settings_kw_world">
 		<item>Vividness</item><item>Timezone</item><item>Romance</item><item>Resident</item>
 	</string-array>
-	<string-array name="settings_kw_diary">
-		<item>Auto generate</item><item>Exchange diary</item><item>Writing rules</item><item>Comment</item>
-	</string-array>
-	<string-array name="settings_kw_moments">
-		<item>Feed</item><item>Auto post</item><item>Auto like</item><item>Comment delay</item>
+	<string-array name="settings_kw_diary_moments">
+		<item>Diary</item><item>Auto generate</item><item>Exchange diary</item><item>Writing rules</item><item>Moments</item><item>Feed</item><item>Auto post</item><item>Comment</item>
 	</string-array>
 	<string-array name="settings_kw_story">
 		<item>Novel</item><item>Banned phrases</item><item>Scene beats</item><item>Taste profile</item><item>Creativity</item>
 	</string-array>
 	<string-array name="settings_kw_notifications">
-		<item>Quiet hours</item><item>Do not disturb</item><item>Push</item><item>Alert</item><item>Red packet</item><item>Milestone</item>
-	</string-array>
-	<string-array name="settings_kw_calendar">
-		<item>System calendar</item><item>Events</item><item>Confirmation</item>
-	</string-array>
-	<string-array name="settings_kw_background">
-		<item>Battery optimization</item><item>Autostart</item><item>Keep alive</item><item>HyperOS</item><item>MIUI</item>
+		<item>Quiet hours</item><item>Do not disturb</item><item>Notification</item><item>Push</item><item>Alert</item><item>Red packet</item><item>Milestone</item><item>Background</item><item>Battery optimization</item><item>Allowlist</item><item>Autostart</item><item>Keep alive</item><item>HyperOS</item><item>MIUI</item>
 	</string-array>
 	<string-array name="settings_kw_backup">
 		<item>Export</item><item>Import</item><item>Restore</item><item>Auto backup</item><item>Media</item>
-	</string-array>
-	<string-array name="settings_kw_language">
-		<item>Chinese</item><item>English</item><item>Locale</item>
 	</string-array>
 	<string-array name="settings_kw_advanced">
 		<item>Prompt modules</item><item>Memory prompts</item><item>Content filter</item><item>Context log</item><item>Performance</item><item>Embedder</item>
@@ -3980,13 +3963,11 @@
 	<string name="notif_meeting_reminder_sub">Notify when it is time for an offline date you agreed on</string>
 	<string name="notif_story_finished_title">Story Generation Finished</string>
 	<string name="notif_story_finished_sub">Notify when a chapter finishes generating or fails in the background</string>
-	<string name="notif_moment_interaction_title">Moment Comments &amp; Likes</string>
-	<string name="notif_moment_interaction_sub">Notify when characters comment on or like your moments</string>
+	<string name="notif_moment_circle_title">Moments &amp; Social</string>
+	<string name="notif_moment_circle_sub">Notify when characters post new moments, comment, or like your posts</string>
 	<string name="notif_where_else_info">Pet care reminders are managed inside each pet\'s page; story update alerts follow each book\'s settings.</string>
 	<string name="backup_include_media_v2">Include photos, voice, and avatars</string>
 	<string name="settings_cal_disabled_reason">Turn on Calendar Integration above first</string>
-	<string name="settings_reply_wait_start">Quick reply</string>
-	<string name="settings_reply_wait_end">Wait longer</string>
 	<string name="settings_reply_temp_start">Steady</string>
 	<string name="settings_reply_temp_end">Creative</string>
 	<string name="settings_voice_interrupt_start">Less sensitive</string>

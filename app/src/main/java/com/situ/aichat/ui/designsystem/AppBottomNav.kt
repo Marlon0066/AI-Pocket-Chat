@@ -14,17 +14,19 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,55 +38,53 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.situ.aichat.ui.components.AppMotion
 import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.components.rememberReduceMotion
 
-/** 底部导航一项。[icon]=自绘 [AppNavIcons]；[badgeCount]>0 显角标；[selected] 由调用方按当前路由判定。 */
+/** 底部导航一项。[icon]=未选线稿；[selectedIcon]=选中实心（默认回落 [icon]）；[badgeCount]>0 显自绘角标。 */
 data class AppBottomNavItem(
     val icon: ImageVector,
     val label: String,
     val selected: Boolean,
     val onClick: () -> Unit,
     val badgeCount: Int = 0,
+    val selectedIcon: ImageVector = icon,
 )
 
-private val PILL_WIDTH = 58.dp
-private val PILL_HEIGHT = 34.dp
-private val BAR_VPAD = 8.dp
+internal const val APP_BOTTOM_NAV_PILL_TAG = "app_bottom_nav_pill"
+
+private val BAR_HEIGHT = 60.dp
+private val INNER_PILL_SHAPE = RoundedCornerShape(26.dp)
+private val ICON_SIZE = 22.dp
+private val LABEL_GAP = 2.dp
+private val BADGE_HEIGHT = 16.dp
+private val BADGE_SIDE_PADDING = 4.dp
+private val BADGE_RING_WIDTH = 1.5.dp
+private val BADGE_OFFSET_X = 7.dp
+private val BADGE_OFFSET_Y = (-3).dp
+
+/** 悬浮底栏在导航栏 inset 之上占的高度（底距 12 + 胶囊 60 + 上方呼吸 12 = 84dp，与琉璃脸对齐）。 */
+val AppBottomNavHeight: Dp = 84.dp
 
 /**
- * 悬浮底栏在导航栏 inset 之上占的高度（≈ 外距 8 + 胶囊 ~69 + 余量）——A0 叠加层变体下，Tab 页据此留出底部空间，
- * 避免内容被浮于其上的底栏遮挡（过渡丝滑化·A0）。略大于实测高度以保证清空；真机走查后可微调。
- */
-val AppBottomNavHeight: Dp = 88.dp
-
-/**
- * Fable-5 底部导航 = 悬浮胶囊栏（设计语言 §3·B 方案用户过审 2026-06-19·动画升级过审 2026-06-19）。
- *
- * 脱离底缘的胶囊（[AppShapes.full]·[AppColors.surface] raised 暖白纸 + 0.5dp [AppColors.surface] stroke 发丝边·
- * **靠明度分层浮起不用投影**[设计语言 §0]·[navigationBarsPadding] 自处理系统手势条 inset）。
- *
- * **四层动效（全 [rememberReduceMotion] 门控）**：
- * 1. **滑动药丸**——单个陶土药丸（[AppColors.accent] primary 16% tint）随选中 tab 索引插值横向滑行，
- *    [AppMotion.calmSpring]（ζ1.0 无过冲·守效果轴）；等宽 tab → 位置确定，无测量竞态。
- * 2. **图标轻弹**——选中瞬间图标 snap 到 1.16 再 [AppMotion.livelySpring]（ζ0.78·设计语言指定的「微反馈·
- *    icon morph」档）弹回 1.0；初次组合跳过（不在启动时弹）。
- * 3. **按压回弹**——按下整 tab 缩到 0.93、松开 [AppMotion.calmSpring] 弹回（复刻 [Modifier.clickableScale]
- *    手感·但挂在 [selectable] 上保 `Role.Tab` 语义）。
- * 4. **触感**——每次点击 [com.situ.aichat.ui.components.AppHaptics.selection]（EFFECT_TICK 轻 tick）。
- *
- * a11y：[selectableGroup] + 每项 `Role.Tab` + selected 语义（TalkBack 读「<label>·标签页·已选中」）；图标
- * `contentDescription=null` 装饰、名字走 label 文本；48dp 最小触达。
- *
- * [opacity]=栏背景不透明度（过渡丝滑化·A1）：默认 1f 实色；外观设置可调至 0.5，内容隐隐透到胶囊栏后
- * （发丝边/药丸/角标/动效不变）。
+ * Fable-5 暖陶底部导航 = 60dp 同心圆悬浮胶囊栏（双脸底栏同心琉璃与液态透镜重构 §4.4）。
+ * 外胶囊（[AppShapes.full]·[AppColors.surface] raised + 0.5dp stroke·保留 [opacity] 调节）内四周均留 4dp，
+ * 嵌 52dp 高、26dp 同心圆角陶土内囊（[AppColors.accent] container + 顶沿 1px 釉光）+ 双态图标 + 自绘角标。
  */
 @Composable
 fun AppBottomNav(items: List<AppBottomNavItem>, modifier: Modifier = Modifier, opacity: Float = 1f) {
@@ -97,48 +97,47 @@ fun AppBottomNav(items: List<AppBottomNavItem>, modifier: Modifier = Modifier, o
         animationSpec = if (reduceMotion) snap() else AppMotion.calmSpring(),
         label = "navPillSlide",
     )
+    val topGlaze = Color.White.copy(alpha = if (colors.isDark) 0.07f else 0.75f)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            // 屏 gutter 恒 20（设计语言 §2.5 军规）：胶囊是有底色的容器，无补偿故直接给 20（胶囊因此窄 8dp）。
-            .padding(horizontal = AppSpacing.screenGutter, vertical = 8.dp),
+            .padding(start = AppSpacing.screenGutter, end = AppSpacing.screenGutter, bottom = AppSpacing.m),
     ) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(BAR_HEIGHT)
                 .clip(AppShapes.full)
                 .background(colors.surface.raised.copy(alpha = opacity))
-                .border(width = 0.5.dp, color = colors.surface.stroke, shape = AppShapes.full),
+                .border(0.5.dp, colors.surface.stroke, AppShapes.full)
+                .padding(AppSpacing.xs),
         ) {
-            val tabWidth = maxWidth / items.size.coerceAtLeast(1)
-            // 滑动药丸（绘于 Row 之后→在图标后面；offset{} 走布局相位，不触发重组，60fps 平滑）
-            Box(
-                modifier = Modifier
-                    .offset {
-                        IntOffset(
-                            x = (tabWidth * animIndex + (tabWidth - PILL_WIDTH) / 2).roundToPx(),
-                            y = BAR_VPAD.roundToPx(),
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                if (items.isNotEmpty()) {
+                    val slotWidth = maxWidth / items.size
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(x = (slotWidth * animIndex).roundToPx(), y = 0) }
+                            .width(slotWidth)
+                            .fillMaxHeight()
+                            .clip(INNER_PILL_SHAPE)
+                            .drawBehind {
+                                drawRect(colors.accent.container)
+                                drawLine(topGlaze, Offset(0f, 0.5f), Offset(size.width, 0.5f), strokeWidth = 1f)
+                            }
+                            .testTag(APP_BOTTOM_NAV_PILL_TAG),
+                    )
+                }
+                Row(Modifier.fillMaxSize().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+                    items.forEach { item ->
+                        AppBottomNavTab(
+                            item = item,
+                            reduceMotion = reduceMotion,
+                            onClick = { haptics.selection(); item.onClick() },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
-                    .size(width = PILL_WIDTH, height = PILL_HEIGHT)
-                    .clip(AppShapes.medium)
-                    .background(colors.accent.primary.copy(alpha = 0.16f)),
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup()
-                    .padding(vertical = BAR_VPAD),
-                verticalAlignment = Alignment.Top,
-            ) {
-                items.forEach { item ->
-                    AppBottomNavTab(
-                        item = item,
-                        reduceMotion = reduceMotion,
-                        onClick = { haptics.selection(); item.onClick() },
-                        modifier = Modifier.weight(1f),
-                    )
                 }
             }
         }
@@ -146,35 +145,26 @@ fun AppBottomNav(items: List<AppBottomNavItem>, modifier: Modifier = Modifier, o
 }
 
 @Composable
-private fun AppBottomNavTab(
-    item: AppBottomNavItem,
-    reduceMotion: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier,
-) {
+private fun AppBottomNavTab(item: AppBottomNavItem, reduceMotion: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val colors = AppTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val contentColor by animateColorAsState(
-        targetValue = if (item.selected) colors.accent.text else colors.text.secondary,
+        targetValue = if (item.selected) colors.accent.onContainer else colors.text.secondary,
         animationSpec = if (reduceMotion) snap() else AppMotion.effectMediumSpring(),
         label = "navTabColor",
     )
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed && !reduceMotion) 0.93f else 1f,
+        targetValue = if (pressed && !reduceMotion) 0.95f else 1f,
         animationSpec = AppMotion.calmSpring(),
         label = "navTabPress",
     )
-    // 图标轻弹：选中→snap 到峰值再 lively 弹回（初次组合跳过，避免启动即弹）。
     val iconScale = remember { Animatable(1f) }
     var firstComposition by remember { mutableStateOf(true) }
     LaunchedEffect(item.selected) {
-        if (firstComposition) {
-            firstComposition = false
-            return@LaunchedEffect
-        }
+        if (firstComposition) { firstComposition = false; return@LaunchedEffect }
         if (item.selected && !reduceMotion) {
-            iconScale.snapTo(1.16f)
+            iconScale.snapTo(1.13f)
             iconScale.animateTo(1f, AppMotion.livelySpring())
         } else {
             iconScale.snapTo(1f)
@@ -182,35 +172,53 @@ private fun AppBottomNavTab(
     }
     Column(
         modifier = modifier
-            .selectable(
-                selected = item.selected,
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Tab,
-                onClick = onClick,
-            )
-            .heightIn(min = 48.dp)
+            .selectable(item.selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
             .graphicsLayer { scaleX = pressScale; scaleY = pressScale },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Top,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .height(PILL_HEIGHT)
-                .graphicsLayer { scaleX = iconScale.value; scaleY = iconScale.value },
-            contentAlignment = Alignment.Center,
-        ) {
-            BadgedBox(
-                badge = {
-                    if (item.badgeCount > 0) {
-                        Badge { Text(if (item.badgeCount > 99) "99+" else item.badgeCount.toString()) }
-                    }
-                },
-            ) {
-                Icon(item.icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(24.dp))
+        Box(Modifier.graphicsLayer { scaleX = iconScale.value; scaleY = iconScale.value }, contentAlignment = Alignment.Center) {
+            Icon(if (item.selected) item.selectedIcon else item.icon, null, tint = contentColor, modifier = Modifier.size(ICON_SIZE))
+            if (item.badgeCount > 0) {
+                AppBottomNavBadge(item.badgeCount, Modifier.align(Alignment.TopEnd).offset(BADGE_OFFSET_X, BADGE_OFFSET_Y))
             }
         }
-        Spacer(Modifier.height(3.dp))
-        Text(item.label, style = AppTypography.caption, color = contentColor, maxLines = 1)
+        Spacer(Modifier.height(LABEL_GAP))
+        Text(
+            text = item.label,
+            style = if (item.selected) AppTypography.navLabelSelected else AppTypography.navLabel,
+            color = contentColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun AppBottomNavBadge(count: Int, modifier: Modifier = Modifier) {
+    if (count <= 0) return
+    val colors = AppTheme.colors
+    val label = if (count > 99) "99+" else count.toString()
+    Box(
+        modifier = modifier
+            .background(colors.surface.raised, AppShapes.full)
+            .padding(BADGE_RING_WIDTH)
+            .defaultMinSize(minWidth = BADGE_HEIGHT, minHeight = BADGE_HEIGHT)
+            .height(BADGE_HEIGHT)
+            .clip(AppShapes.full)
+            .drawBehind {
+                drawRect(Brush.linearGradient(listOf(colors.accent.deepStart, colors.accent.deepEnd), Offset.Zero, Offset(size.width, size.height)))
+            }
+            .padding(horizontal = BADGE_SIDE_PADDING),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = AppTypography.caption.copy(fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.SemiBold),
+            color = colors.accent.onDeep,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }

@@ -161,6 +161,7 @@ class WorldInfoActivator(private val rng: WorldInfoRng = WorldInfoRng.fromRandom
         // ── 第 5/6 步：预算裁剪 + 分桶 ──
         val outcome = WorldInfoBudgeter.applyBudget(activated.values.toList(), settings.budgetChars)
         val (before, after, suffix) = WorldInfoBudgeter.assembleBuckets(outcome.kept, settings.insertionStrategy)
+        val split = WorldInfoBudgeter.assembleSplitBuckets(outcome.kept, settings.insertionStrategy)
         val atDepth = WorldInfoBudgeter.assembleAtDepth(outcome.kept, settings.insertionStrategy)
 
         return WorldInfoActivationResult(
@@ -177,6 +178,10 @@ class WorldInfoActivator(private val rng: WorldInfoRng = WorldInfoRng.fromRandom
                 sweepCount = sweeps,
                 outletSkippedCount = outletSkipped,
             ),
+            constantBefore = split.constantBefore,
+            constantAfter = split.constantAfter,
+            dynamicBefore = split.dynamicBefore,
+            dynamicAfter = split.dynamicAfter,
         )
     }
 

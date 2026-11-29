@@ -73,6 +73,11 @@ class ReplyRuleSettingsViewModel @Inject constructor(
     /** 消息情绪动画（搬自旧设置主页·持久化经 [SettingsRepository.setEmotionAnimationEnabled]）。 */
     fun setEmotionAnimationEnabled(enabled: Boolean) = launch { settings.setEmotionAnimationEnabled(enabled) }
 
+    /** 允许角色发表情包（卷二合入「聊天与表情」页·持久化经 [SettingsRepository.setCharacterCanSendStickersEnabled]）。 */
+    fun setCharacterCanSendStickersEnabled(enabled: Boolean) = launch {
+        settings.setCharacterCanSendStickersEnabled(enabled)
+    }
+
     private inline fun launch(crossinline block: suspend () -> Unit) {
         viewModelScope.launch { block() }
     }

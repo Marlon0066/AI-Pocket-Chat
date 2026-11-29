@@ -1,7 +1,10 @@
 package com.situ.aichat.gift
 
+import com.situ.aichat.data.local.entity.CharacterEntity
+import com.situ.aichat.data.model.AffectField
 import com.situ.aichat.data.model.GiftCardData
 import com.situ.aichat.data.model.GiftSender
+import com.situ.aichat.data.model.GrowthJson
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -99,5 +102,23 @@ class GiftSendTest {
         val rep = card("卡", 5, diyContent = content).llmRepresentation("小满")
         // 截 80 + "…"
         assertEquals("附言=「${"字".repeat(80)}…」", rep.substringAfter("分量=小心意] | "))
+    }
+
+    // MARK: - R1 🔵-2：聊天/DIY 送礼时机加成穿线回归防御（防误删 character.affectField 尾参）
+
+    @Test fun resolveTimingMultiplier_forwards_affectField_when_moodHistory_empty() {
+        val now = 1_750_000_000_000L
+        val lowChar = CharacterEntity(
+            uuid = "c-low",
+            name = "小满",
+            creationDate = 0L,
+            moodHistoryJSON = "",
+            affectFieldJSON = GrowthJson.encode(AffectField(valence = -20, updatedAt = now)),
+        )
+        val nonLowChar = lowChar.copy(
+            affectFieldJSON = GrowthJson.encode(AffectField(valence = -19, updatedAt = now)),
+        )
+        assertEquals(1.5, GiftSendService.resolveTimingMultiplier(lowChar, now), 0.0)
+        assertEquals(1.0, GiftSendService.resolveTimingMultiplier(nonLowChar, now), 0.0)
     }
 }

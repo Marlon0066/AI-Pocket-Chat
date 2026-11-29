@@ -26,14 +26,18 @@ fun Modifier.liuliGlass(
     dark: Boolean,
     role: LiuliGlassRole = LiuliGlassRole.Bar,
     blurEnabled: Boolean = true,
+    softFloatingShadow: Boolean = false,
 ): Modifier = composed {
     val host = if (blurEnabled) LocalLiuliGlassHost.current else null
     val tier = LocalGlassTier.current
     val engine = if (host == null) LiuliGlassEngine.TINT_ONLY else resolveGlassEngine(tier, Build.VERSION.SDK_INT)
     val thick = LocalLiuliGlassThick.current
     when {
-        host != null && engine == LiuliGlassEngine.HAZE -> liuliHazeGlass(shape, dark, role, tier, host.haze, thick)
-        host != null && engine == LiuliGlassEngine.FROSTED_BLUR -> liuliFrostedGlass(shape, dark, role, host.backdrop)
-        else -> liuliFrostedGlass(shape, dark, role, backdrop = null)
+        host != null && engine == LiuliGlassEngine.HAZE ->
+            liuliHazeGlass(shape, dark, role, tier, host.haze, thick, softFloatingShadow)
+        host != null && engine == LiuliGlassEngine.FROSTED_BLUR ->
+            liuliFrostedGlass(shape, dark, role, host.backdrop, softFloatingShadow)
+        else ->
+            liuliFrostedGlass(shape, dark, role, backdrop = null, softFloatingShadow = softFloatingShadow)
     }
 }

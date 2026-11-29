@@ -9,6 +9,7 @@ import com.situ.aichat.data.local.entity.GiftRecordEntity
 import com.situ.aichat.data.model.GiftCategory
 import com.situ.aichat.data.model.GiftContext
 import com.situ.aichat.data.model.GrowthJson
+import com.situ.aichat.data.model.affectField
 import com.situ.aichat.data.model.moodHistory
 import com.situ.aichat.data.model.relationshipPressure
 import com.situ.aichat.data.model.relationshipQuality
@@ -86,7 +87,7 @@ class GiftReactionService @Inject constructor(
         val base = parsed ?: fallbackReaction(item)
 
         // ── 时机加成 × 边际衰减 → 最终心意值（与聊天送礼三处一致）──
-        val timing = GiftTimingBonusService.multiplier(character.birthday, character.moodHistory, now)
+        val timing = resolveTimingMultiplier(character, now)
         // record 已在 DB，按 uuid 排除自身，避免把本次也算进 7 天同品类衰减
         val decay = GiftMarginalDecayService.multiplier(item, character.uuid, record.uuid, giftDao, now)
         val finalGain = GiftMarginalDecayService.applyMultiplier(base.affinityGain, timing * decay)
@@ -270,5 +271,9 @@ class GiftReactionService @Inject constructor(
             }
             return system.joinToString("\n") to user.joinToString("\n")
         }
+
+        /** 礼物店反应时机加成接线（穿线回归可测点，防误删 affectField 尾参静默退回旧路径）。 */
+        internal fun resolveTimingMultiplier(character: CharacterEntity, now: Long): Double =
+            GiftTimingBonusService.multiplier(character.birthday, character.moodHistory, now, character.affectField)
     }
 }

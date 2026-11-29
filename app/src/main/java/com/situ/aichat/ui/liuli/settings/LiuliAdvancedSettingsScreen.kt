@@ -11,12 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.FilterAlt
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -27,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.prompt.memory.TextEmbedder
 import com.situ.aichat.ui.components.contentMaxWidth
+import com.situ.aichat.ui.designsystem.AppSettingsIcons
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.liuli.designsystem.LiuliTileTone
 import com.situ.aichat.ui.liuli.page.LiuliGroup
@@ -40,7 +35,7 @@ import com.situ.aichat.ui.liuli.page.rememberLargeTitleCollapsed
 import com.situ.aichat.ui.settings.SettingsOverviewViewModel
 import com.situ.aichat.ui.settings.dotColorFor
 
-/** 琉璃 2.0「高级」页（设置全面重构卷一 D-6）。 */
+/** 琉璃 2.0「高级调优与诊断」页（卷二 §4.1：5 枚图标全部替换为 AppSettingsIcons.*，0 处 Icons.Filled.*）。 */
 @Composable
 fun LiuliAdvancedSettingsScreen(
     onBack: () -> Unit,
@@ -124,7 +119,7 @@ internal fun LiuliAdvancedSettingsContent(
                             title = stringResource(R.string.pm_title),
                             subtitle = stringResource(R.string.settings_adv_prompt_modules_sub),
                             onClick = onOpenPromptModules,
-                            icon = Icons.Filled.Extension,
+                            icon = AppSettingsIcons.Extension,
                             tileColor = LiuliTileTone.Lilac,
                             divider = false,
                         )
@@ -132,7 +127,7 @@ internal fun LiuliAdvancedSettingsContent(
                             title = stringResource(R.string.settings_adv_memory_prompts_title),
                             subtitle = stringResource(R.string.settings_adv_memory_prompts_sub),
                             onClick = onOpenMemoryPrompts,
-                            icon = Icons.Filled.EditNote,
+                            icon = AppSettingsIcons.EditNote,
                             tileColor = LiuliTileTone.Lilac,
                         )
                     }
@@ -142,7 +137,7 @@ internal fun LiuliAdvancedSettingsContent(
                             title = stringResource(R.string.content_filter_title),
                             subtitle = stringResource(R.string.settings_adv_content_filter_sub),
                             onClick = onOpenContentFilter,
-                            icon = Icons.Filled.FilterAlt,
+                            icon = AppSettingsIcons.FilterFunnel,
                             tileColor = LiuliTileTone.Sky,
                             divider = false,
                         )
@@ -153,7 +148,7 @@ internal fun LiuliAdvancedSettingsContent(
                             title = stringResource(R.string.settings_context_log_title),
                             subtitle = stringResource(R.string.settings_adv_context_log_sub),
                             onClick = onOpenContextLog,
-                            icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                            icon = AppSettingsIcons.LogReceipt,
                             tileColor = LiuliTileTone.Mint,
                             divider = false,
                         )
@@ -161,7 +156,7 @@ internal fun LiuliAdvancedSettingsContent(
                             title = stringResource(R.string.perf_title),
                             subtitle = stringResource(R.string.settings_adv_perf_sub),
                             onClick = onOpenPerfCollect,
-                            icon = Icons.Filled.Speed,
+                            icon = AppSettingsIcons.SpeedGauge,
                             tileColor = LiuliTileTone.Mint,
                         )
                         LiuliStatusDotRow(

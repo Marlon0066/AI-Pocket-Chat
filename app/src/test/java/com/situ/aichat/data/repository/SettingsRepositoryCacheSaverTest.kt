@@ -47,37 +47,38 @@ class SettingsRepositoryCacheSaverTest {
     }
 
     @Test
-    fun 默认关() = runBlocking {
-        assertFalse(repo.appSettings.first().cacheSaverEnabled)
-        assertFalse(AppSettings().cacheSaverEnabled)
+    fun 默认开_卷二E17() = runBlocking {
+        assertTrue(repo.appSettings.first().cacheSaverEnabled)
+        assertTrue(AppSettings().cacheSaverEnabled)
+        assertTrue(AppSettings.DEFAULT_CACHE_SAVER)
     }
 
     @Test
-    fun setter持久化_键名cache_saver_enabled() = runBlocking {
-        repo.setCacheSaverEnabled(true)
-        assertTrue(repo.appSettings.first().cacheSaverEnabled)
-        assertEquals(true, store.data.first()[SettingsRepository.KEY_CACHE_SAVER])
-        assertEquals("cache_saver_enabled", SettingsRepository.KEY_CACHE_SAVER.name)
+    fun setter持久化_键名cache_saver_enabled_显式关后保持关() = runBlocking {
         repo.setCacheSaverEnabled(false)
         assertFalse(repo.appSettings.first().cacheSaverEnabled)
-    }
-
-    @Test
-    fun 备份恢复_开着的备份恢复为开() = runBlocking {
-        repo.applyBackupSettings(AppSettings(cacheSaverEnabled = true))
+        assertEquals(false, store.data.first()[SettingsRepository.KEY_CACHE_SAVER])
+        assertEquals("cache_saver_enabled", SettingsRepository.KEY_CACHE_SAVER.name)
+        repo.setCacheSaverEnabled(true)
         assertTrue(repo.appSettings.first().cacheSaverEnabled)
     }
 
     @Test
-    fun 老备份无字段_恢复后为关_E25() = runBlocking {
-        repo.setCacheSaverEnabled(true)
-        // 老备份 JSON 里没有该字段 → 照备份导入的宽松解码得默认 false（BackupModels KDoc 同配置）。
+    fun 备份恢复_关着的备份恢复为关() = runBlocking {
+        repo.applyBackupSettings(AppSettings(cacheSaverEnabled = false))
+        assertFalse(repo.appSettings.first().cacheSaverEnabled)
+    }
+
+    @Test
+    fun 老备份无字段_恢复后默认开_卷二E17() = runBlocking {
+        repo.setCacheSaverEnabled(false)
+        // 老备份 JSON 里没有该字段 → 照备份导入的宽松解码得默认 true（卷二 E17）。
         val legacy = lenientJson.decodeFromString(AppSettings.serializer(), """{"textingToneEnabled":false}""")
-        assertFalse(legacy.cacheSaverEnabled)
+        assertTrue(legacy.cacheSaverEnabled)
         repo.applyBackupSettings(legacy)
-        assertFalse(repo.appSettings.first().cacheSaverEnabled)
-        repo.setCacheSaverEnabled(true)
+        assertTrue(repo.appSettings.first().cacheSaverEnabled)
+        repo.setCacheSaverEnabled(false)
         repo.applyBackupSettings(AppSettings())
-        assertFalse(repo.appSettings.first().cacheSaverEnabled)
+        assertTrue(repo.appSettings.first().cacheSaverEnabled)
     }
 }

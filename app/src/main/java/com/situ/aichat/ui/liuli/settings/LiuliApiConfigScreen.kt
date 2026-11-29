@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,7 +43,6 @@ import com.situ.aichat.ui.liuli.designsystem.LiuliSnackbarHost
 import com.situ.aichat.ui.liuli.designsystem.LiuliTileTone
 import com.situ.aichat.ui.liuli.page.LiuliGroup
 import com.situ.aichat.ui.liuli.page.LiuliLargeTitle
-import com.situ.aichat.ui.liuli.page.LiuliNavRow
 import com.situ.aichat.ui.liuli.page.LiuliPage
 import com.situ.aichat.ui.liuli.page.LiuliPageCircleAction
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
@@ -74,10 +72,13 @@ fun LiuliApiConfigScreen(
     listState: LazyListState = rememberLazyListState(),
 ) {
     val configs by viewModel.configs.collectAsStateWithLifecycle()
+    val activeConfig by viewModel.activeConfig.collectAsStateWithLifecycle()
     val detecting by viewModel.detecting.collectAsStateWithLifecycle()
     val modelCatalogState by viewModel.modelCatalogState.collectAsStateWithLifecycle()
     val balances by viewModel.balances.collectAsStateWithLifecycle()
     val assignments by viewModel.assignments.collectAsStateWithLifecycle()
+    val chatVisionHint by viewModel.chatVisionHint.collectAsStateWithLifecycle()
+    val imageVisionHint by viewModel.imageUnderstandingVisionHint.collectAsStateWithLifecycle()
     val undetermined by viewModel.undetermined.collectAsStateWithLifecycle()
     val exportPayload by viewModel.exportPayload.collectAsStateWithLifecycle()
     val cacheSaverEnabled by viewModel.cacheSaverEnabled.collectAsStateWithLifecycle()
@@ -147,27 +148,33 @@ fun LiuliApiConfigScreen(
             verticalArrangement = Arrangement.spacedBy(CARD_GAP),
         ) {
             item(key = "large-title") { LiuliLargeTitle(PAGE_TITLE) }
-            item(key = "service-extras") {
+            item(key = "cache-saver") {
                 Column(Modifier.fillMaxWidth().padding(horizontal = LiuliPageGeometry.gutter)) {
                     LiuliGroup {
-                        LiuliNavRow(
-                            title = stringResource(R.string.api_fn_assign_title),
-                            subtitle = stringResource(R.string.api_fn_assign_subtitle),
-                            icon = Icons.Filled.Tune,
-                            tileColor = LiuliTileTone.Sky,
-                            divider = false,
-                            onClick = onOpenApiFunctions,
-                        )
                         LiuliToggleRow(
                             title = stringResource(R.string.pm_saver_title),
                             subtitle = stringResource(R.string.pm_saver_subtitle),
                             icon = AppSaverIcons.Yen,
                             tileColor = LiuliTileTone.Gold,
                             checked = cacheSaverEnabled,
+                            divider = false,
                             onCheckedChange = viewModel::setCacheSaverEnabled,
                         )
                     }
                 }
+            }
+            item(key = "quick-assign") {
+                LiuliApiFunctionQuickAssignCard(
+                    configs = configs,
+                    activeName = activeConfig?.let { "${it.providerName} ${it.modelName}" },
+                    assignments = assignments,
+                    chatVisionHint = chatVisionHint,
+                    imageVisionHint = imageVisionHint,
+                    onSelectGroup = viewModel::setGroupAssignment,
+                    onSelectFunction = viewModel::setAssignment,
+                    onOpenFullTable = onOpenApiFunctions,
+                    modifier = Modifier.padding(horizontal = LiuliPageGeometry.gutter),
+                )
             }
             item(key = "new-config") {
                 Column(Modifier.fillMaxWidth().padding(horizontal = LiuliPageGeometry.gutter)) {

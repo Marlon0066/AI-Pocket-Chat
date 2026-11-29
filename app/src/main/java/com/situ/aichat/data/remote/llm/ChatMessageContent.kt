@@ -28,8 +28,8 @@ import kotlinx.serialization.json.put
  * [CapabilityDetector] 探针逐字一致），**不走 kotlinx 多态机制**（避免注入类判别字段污染线格式）。
  */
 sealed interface ChatContentPart {
-    /** `{"type":"text","text":…}`——音频/图片消息的文字段（承载 buildAudioPrompt 文案或图片描述）。 */
-    data class Text(val text: String) : ChatContentPart
+    /** `{"type":"text","text":…}`——文字段（可选附 OpenRouter Claude `cache_control` 断点，为 null 时线格式零变）。 */
+    data class Text(val text: String, val cacheControl: CacheControlDto? = null) : ChatContentPart
 
     /** `{"type":"input_audio","input_audio":{"data":<base64>,"format":"wav"}}`——语音消息音频段（1:1 iOS audioPart）。 */
     data class InputAudio(val base64: String, val format: String = "wav") : ChatContentPart
@@ -103,6 +103,9 @@ object ChatMessageDtoSerializer : KSerializer<ChatMessageDto> {
         is ChatContentPart.Text -> buildJsonObject {
             put("type", "text")
             put("text", part.text)
+            part.cacheControl?.let { cc ->
+                put("cache_control", buildJsonObject { put("type", cc.type) })
+            }
         }
         is ChatContentPart.InputAudio -> buildJsonObject {
             put("type", "input_audio")
@@ -128,6 +131,11 @@ object ChatMessageDtoSerializer : KSerializer<ChatMessageDto> {
             }
             "image_url" ->
                 ChatContentPart.ImageUrl(obj["image_url"]?.jsonObject?.get("url")?.jsonPrimitive?.content.orEmpty())
-            else -> ChatContentPart.Text(obj["text"]?.jsonPrimitive?.content.orEmpty())
+            else -> {
+                val cc = obj["cache_control"]?.jsonObject?.get("type")?.jsonPrimitive?.contentOrNull
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let(::CacheControlDto)
+                ChatContentPart.Text(obj["text"]?.jsonPrimitive?.content.orEmpty(), cc)
+            }
         }
 }

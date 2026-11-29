@@ -11,11 +11,14 @@ import com.situ.aichat.data.model.GrowthJson
 import com.situ.aichat.data.model.MessageKind
 import com.situ.aichat.data.model.RelationshipQuality
 import com.situ.aichat.data.model.StructuredMemory
+import com.situ.aichat.data.model.affectField
 import com.situ.aichat.prompt.DirtyMessageDetector
+import com.situ.aichat.prompt.growth.AffectMoodBridge
 import com.situ.aichat.prompt.messageLlmSafeText
 import com.situ.aichat.sticker.StickerTagParser
 import com.situ.aichat.util.takeCodePoints
 import java.text.Collator
+import java.time.ZoneId
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -83,7 +86,7 @@ class StoryChatInfluenceBuilder @Inject constructor(
 
     private suspend fun buildHeavyProfile(character: CharacterEntity): String =
         "- ${character.name}：当前关系 ${currentRelationshipSummary(character)}" +
-            "；最近情绪 ${Helpers.currentMoodSummary(character.lastMoodText, character.lastMoodEmoji)}" +
+            "；最近情绪 ${Helpers.resolvedMoodSummary(character)}" +
             "；最近话题 ${recentTopicsSummary(character) ?: "暂无"}" +
             "；长期记忆摘要：${Helpers.longMemorySummary(character.memorySummary)}" +
             "；成长阶段 ${growthStageSummary(character)}" +
@@ -156,6 +159,14 @@ class StoryChatInfluenceBuilder @Inject constructor(
             val trimmed = text.trim()
             return if (trimmed.codePointCount(0, trimmed.length) > limit) trimmed.takeCodePoints(limit) + "…" else trimmed
         }
+
+        /** 优先读取实时情绪场短语；无场信号时回退既有 lastMood*（卷一平滑接管）。 */
+        fun resolvedMoodSummary(
+            character: CharacterEntity,
+            nowMs: Long = System.currentTimeMillis(),
+            zone: ZoneId = ZoneId.systemDefault(),
+        ): String = AffectMoodBridge.summaryLabel(character.affectField, nowMs, zone)
+            ?: currentMoodSummary(character.lastMoodText, character.lastMoodEmoji)
 
         /** 最近情绪：空文本→未记录；无 emoji→纯文本；否则「emoji 文本」（1:1 iOS `currentMoodSummary`）。 */
         fun currentMoodSummary(lastMoodText: String, lastMoodEmoji: String): String {

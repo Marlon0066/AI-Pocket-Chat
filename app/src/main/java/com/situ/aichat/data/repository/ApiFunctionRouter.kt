@@ -34,6 +34,16 @@ class ApiFunctionRouter @Inject constructor(
         }
     }
 
+    /** 卷二：单次原子事务批量指派多个功能到同一配置（null/blank = 全部跟随主力），避免多键连写抖动。 */
+    suspend fun setAssignments(functions: List<ApiFunction>, configUuid: String?) {
+        dataStore.edit { prefs ->
+            val clear = configUuid.isNullOrBlank()
+            functions.forEach { fn ->
+                if (clear) prefs.remove(key(fn)) else prefs[key(fn)] = configUuid
+            }
+        }
+    }
+
     /** Clear every function assignment pointing at a (deleted) config uuid. */
     suspend fun clearAssignmentsForConfig(uuid: String) {
         dataStore.edit { prefs ->

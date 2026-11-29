@@ -68,6 +68,7 @@ class SettingsContractRepositoryTest {
         assertEquals(expected.notificationsEnabled, loaded.notificationsEnabled)
         assertEquals(expected.emotionAnimationEnabled, loaded.emotionAnimationEnabled)
         assertEquals(expected.textingToneEnabled, loaded.textingToneEnabled)
+        assertEquals(expected.cacheSaverEnabled, loaded.cacheSaverEnabled)
         assertEquals(expected.worldVividnessTier, loaded.worldVividnessTier)
     }
 

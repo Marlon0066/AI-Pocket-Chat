@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -30,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -41,9 +39,8 @@ import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.ui.components.SettingsSwitchRow
 import com.situ.aichat.ui.components.contentMaxWidth
 import com.situ.aichat.ui.designsystem.AppActionIcons
-import com.situ.aichat.ui.designsystem.AppRadio
+import com.situ.aichat.ui.designsystem.AppSegmentedControl
 import com.situ.aichat.ui.designsystem.AppSheet
-import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTopBar
 import com.situ.aichat.ui.designsystem.appCardSurface
 import com.situ.aichat.ui.world.resident.ResidentCreateSheet
@@ -107,31 +104,27 @@ fun WorldSettingsScreen(
                 .padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            // 鲜活度节。
-            WorldSettingsGroup(stringResource(R.string.world_vividness_section)) {
-                WorldRadioRow(
-                    name = stringResource(R.string.world_vividness_lite_name),
-                    tag = null,
-                    desc = stringResource(R.string.world_vividness_lite_desc),
-                    selected = state.vividnessTier == AppSettings.WORLD_VIVIDNESS_LITE,
-                    onSelect = { viewModel.setVividness(AppSettings.WORLD_VIVIDNESS_LITE) },
-                )
-                WorldRadioRow(
-                    name = stringResource(R.string.world_vividness_std_name),
-                    tag = stringResource(R.string.world_vividness_recommended),
-                    desc = stringResource(R.string.world_vividness_std_desc),
-                    selected = state.vividnessTier == AppSettings.WORLD_VIVIDNESS_STANDARD,
-                    onSelect = { viewModel.setVividness(AppSettings.WORLD_VIVIDNESS_STANDARD) },
-                )
-                WorldRadioRow(
-                    name = stringResource(R.string.world_vividness_rich_name),
-                    tag = null,
-                    desc = stringResource(R.string.world_vividness_rich_desc),
-                    selected = state.vividnessTier == AppSettings.WORLD_VIVIDNESS_RICH,
-                    onSelect = { viewModel.setVividness(AppSettings.WORLD_VIVIDNESS_RICH) },
-                )
+            // 鲜活度节（卷二 §4.7：3 档胶囊分段 + 动态描述脚注）。
+            val vividnessDesc = when (state.vividnessTier) {
+                AppSettings.WORLD_VIVIDNESS_LITE -> stringResource(R.string.world_vividness_lite_desc)
+                AppSettings.WORLD_VIVIDNESS_RICH -> stringResource(R.string.world_vividness_rich_desc)
+                else -> stringResource(R.string.world_vividness_std_desc)
             }
-            WorldSectionFoot(stringResource(R.string.world_vividness_foot))
+            WorldSettingsGroup(stringResource(R.string.world_vividness_section)) {
+                AppSegmentedControl(
+                    options = listOf(AppSettings.WORLD_VIVIDNESS_LITE, AppSettings.WORLD_VIVIDNESS_STANDARD, AppSettings.WORLD_VIVIDNESS_RICH),
+                    selected = state.vividnessTier,
+                    onSelect = { viewModel.setVividness(it) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                ) { tier ->
+                    when (tier) {
+                        AppSettings.WORLD_VIVIDNESS_LITE -> stringResource(R.string.world_vividness_lite_name)
+                        AppSettings.WORLD_VIVIDNESS_RICH -> stringResource(R.string.world_vividness_rich_name)
+                        else -> stringResource(R.string.world_vividness_std_name)
+                    }
+                }
+            }
+            WorldSectionFoot("$vividnessDesc ${stringResource(R.string.world_vividness_foot)}")
 
             // 我的时区节。
             WorldSettingsGroup(stringResource(R.string.world_tz_section)) {
@@ -248,32 +241,6 @@ private fun WorldSectionFoot(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
     )
-}
-
-/** 单选行（heightIn 56dp·RadioButton + 档名[+推荐/默认缀] + 描述·整行 selectable role=RadioButton）。 */
-@Composable
-private fun WorldRadioRow(name: String, tag: String?, desc: String, selected: Boolean, onSelect: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        AppRadio(selected = selected, onClick = null)
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, style = MaterialTheme.typography.bodyLarge)
-                if (tag != null) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(tag, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
 }
 
 /**

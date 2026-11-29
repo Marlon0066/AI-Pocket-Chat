@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -16,16 +17,20 @@ import androidx.compose.ui.platform.testTag
 import com.situ.aichat.ui.liuli.designsystem.LiuliAmbientBackground
 import com.situ.aichat.ui.liuli.glass.LiuliGlassHost
 import com.situ.aichat.ui.liuli.page.LIULI_NAV_BAND_TAG
+import com.situ.aichat.ui.liuli.page.LiuliBottomScrollEdge
 import com.situ.aichat.ui.liuli.page.LiuliCompactTopBar
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
 import com.situ.aichat.ui.liuli.page.LiuliTopScrollEdge
 
+/** 主页屏底渐进柔雾带的 testTag（独立于顶带 [LIULI_NAV_BAND_TAG]）。 */
+internal const val LIULI_BOTTOM_EDGE_TAG = "liuliBottomScrollEdge"
+
 /**
  * 琉璃主页四页的共用骨架（图纸 2026-09-06 卷三 §4.2 · 契约 §6 Q-H1 甲）。
  *
- * 结构 = 一个**内层**玻璃宿主（[com.situ.aichat.ui.liuli.glass.LiuliGlassHost]）：`content`（列表 / 卡片流·柔光底）在下、`overlay`（收起后的玻璃顶栏 +
+ * 结构 = 一个**内层**玻璃宿主（[com.situ.aichat.ui.liuli.glass.LiuliGlassHost]）：`content`（列表 / 卡片流·柔光底）在下、`overlay`（屏底渐进柔雾带 + 收起后的玻璃顶栏 +
  * 「+」玻璃圆钮）在上。大标题带与搜索槽是内容的一部分（随内容滚走·Telegram 做法），不在 overlay 里
- * ——所以 [collapsed] 由调用方按**位置**判（大标题带是否滚出），与底栏缩丸的**方向**判各走各的。
+ * ——所以 [collapsed] 由调用方按**位置**判（大标题带是否滚出）。
  *
  * 外层还有一个宿主（[LiuliHomeHost]·给底栏那片玻璃用）；内外各取一次景，详情页时外层关门（A-5）。
  *
@@ -40,6 +45,7 @@ fun LiuliHomeScaffold(
     collapsed: Boolean,
     plus: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
+    topBarOverDarkBackdrop: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     LiuliGlassHost(
@@ -52,6 +58,13 @@ fun LiuliHomeScaffold(
             content()
         },
         overlay = {
+            // 屏底渐进柔雾带常驻托底，随主页一体参与 Detail ↔ Tab 转场，独立 tag 不撞顶带计数。
+            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            LiuliBottomScrollEdge(
+                navBarBottom = navBottom,
+                aboveNav = LiuliHomeGeometry.bottomEdgeAboveNav,
+                modifier = Modifier.testTag(LIULI_BOTTOM_EDGE_TAG),
+            )
             // 收起态顶部渐进模糊带（琉璃 2.0 卷六·一：取代卷二 §4.8-3 的状态栏柔光衬带·与二级页 / 聊天页同一个件）；静止态照旧不画。
             if (collapsed) {
                 LiuliTopScrollEdge(
@@ -60,7 +73,7 @@ fun LiuliHomeScaffold(
                     modifier = Modifier.testTag(LIULI_NAV_BAND_TAG),
                 )
             }
-            LiuliCompactTopBar(title = title, visible = collapsed)
+            LiuliCompactTopBar(title = title, visible = collapsed, overDarkBackdrop = topBarOverDarkBackdrop)
             if (plus != null) {
                 Box(
                     modifier = Modifier

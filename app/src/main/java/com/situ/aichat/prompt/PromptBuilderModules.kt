@@ -97,10 +97,14 @@ fun buildSystemPromptWithSuffixes(
     strings: PromptStrings,
     /** 批 D 上下文日志：非 null 时把各非空**前置**模块作为分段收进（后置分段改由调用方在发射点收集=物理序）。 */
     segmentSink: MutableList<ContextSegment>? = null,
-    /** WB4 世界书「·前 / ·后」锚点文本（调用方已做宏解析；空 = 无注入）：夹在 CHARACTER_IDENTITY 模块两侧
-     *  （= 酒馆 position 0/1「角色定义前后」）；身份模块缺席或空内容时兜底 = 前桶置于提示词最前、后桶收尾。 */
+    /** WB4 世界书「·前 / ·后」锚点文本（关闭智能缓存优化时用全量；空 = 无注入）。 */
     worldInfoBefore: String = "",
     worldInfoAfter: String = "",
+    /** 卷二 §3.3 智能缓存优化拆分：常驻条目留前缀永久吃缓存，触发型条目进 P4 动态块。 */
+    worldInfoConstantBefore: String = "",
+    worldInfoConstantAfter: String = "",
+    worldInfoDynamicBefore: String = "",
+    worldInfoDynamicAfter: String = "",
     /** 卷三 D2：透传进 [PromptBuilder.BuildContext.recentCharacterLines]（空 = 无自述·旧行为）。 */
     recentCharacterLines: List<String> = emptyList(),
     /** 四期·图纸一 §3.5：透传进 [PromptBuilder.BuildContext.timeSense]（null = 现在卡不接新行·旧行为）。 */
@@ -111,22 +115,30 @@ fun buildSystemPromptWithSuffixes(
         globalJson = appSettings.promptModulesJSON,
         characterJson = appSettings.characterPromptModulesJSON,
     )
-    // 方案 V2：按 scene 过滤（enabledScenes==null → 全场景）
+    // 方案 V2：按 scene 过滤（enabledScenes==null → 全场景）；在线情绪标签已退役，MOOD_EXPRESSION 运行时永不装配
     val enabledModules = modules
         .filter { it.isEnabled }
+        .filterNot { it.systemModuleType == SystemModuleType.MOOD_EXPRESSION }
         .filter { (it.enabledScenes ?: PromptScene.entries.toSet()).contains(scene) }
         .sortedBy { it.sortOrder }
 
     val prefixModules = enabledModules.filter { it.position == PromptModulePosition.PREFIX }
     val suffixModules = enabledModules.filter { it.position == PromptModulePosition.SUFFIX }
 
-    // 省钱模式（四期·图纸二 §3.2 ③）：只挪「本来在前置区」的三类——召回片段 / 我们的日子 / 世界书前后锚；
-    // 挪走的块按关着时的出现顺序拼，由 PromptBuilder.buildMessages 插到最新用户消息前。关着 = 逐字节旧行为。
+    // 智能缓存优化（卷二 §3.3）：P4 统一收口 5 类每轮易变前置内容（触发型世界书 / 召回旧聊 / 世界近况 / 惦记 / 我们的日子），
+    // 常驻世界书留前缀；非线下时自动前移 4 个静态规则模块 + MiniMax 教学 + 完整反元守卫进前缀吃缓存。关开关 = 逐字节旧布局。
     val saver = appSettings.cacheSaverEnabled
-    val movesMemory = saver && retrievedMemorySnippets.isNotEmpty() &&
-        prefixModules.any { it.systemModuleType == SystemModuleType.CHARACTER_MEMORY }
+    val hoistRules = saver && scene != PromptScene.OFFLINE_MEETING
+    val memoryInPrefix = prefixModules.any { it.systemModuleType == SystemModuleType.CHARACTER_MEMORY }
+    val movesMemory = saver && memoryInPrefix && retrievedMemorySnippets.isNotEmpty()
+    val movesWorldContext = saver && memoryInPrefix && !worldContext.isNullOrBlank()
+    val movesOpenLoops = saver && memoryInPrefix && openLoops.isNotEmpty()
     val movesOurDays = saver && ourDays.isNotEmpty() && prefixModules.any { it.systemModuleType == SystemModuleType.OUR_DAYS }
-    val movesWorldInfo = saver
+
+    val prefixWiBefore = if (saver) worldInfoConstantBefore else worldInfoBefore
+    val prefixWiAfter = if (saver) worldInfoConstantAfter else worldInfoAfter
+    val movedWiBefore = if (!saver) "" else if (worldInfoConstantBefore.isEmpty() && worldInfoDynamicBefore.isEmpty()) worldInfoBefore else worldInfoDynamicBefore
+    val movedWiAfter = if (!saver) "" else if (worldInfoConstantAfter.isEmpty() && worldInfoDynamicAfter.isEmpty()) worldInfoAfter else worldInfoDynamicAfter
 
     val macros = PromptBuilder.promptMacros(character, userProfile, strings)
     val ctx = PromptBuilder.BuildContext(
@@ -141,8 +153,8 @@ fun buildSystemPromptWithSuffixes(
         structuredMemory = structuredMemory,
         retrievedMemorySnippets = if (movesMemory) emptyList() else retrievedMemorySnippets,
         offlineMeetingMemoryText = offlineMeetingMemoryText,
-        worldContext = worldContext,
-        openLoops = openLoops,
+        worldContext = if (movesWorldContext) null else worldContext,
+        openLoops = if (movesOpenLoops) emptyList() else openLoops,
         promises = promises,
         ourDays = if (movesOurDays) emptyList() else ourDays,
         ourDaysTurnText = ourDaysTurnText,
@@ -174,79 +186,98 @@ fun buildSystemPromptWithSuffixes(
 
     val prefixParts = mutableListOf<String>()
     val moved = mutableListOf<String>()
-    // 世界书锚点的去处：省钱模式 → 挪位块；否则照旧进系统提示词。
-    val worldInfoSink = if (movesWorldInfo) moved else prefixParts
     var worldInfoAnchored = false
     for (module in prefixModules) {
         val content = PromptBuilder.buildModuleContent(module, ctx)
         if (content.isNotEmpty()) {
             val isIdentityAnchor = !worldInfoAnchored &&
                 module.systemModuleType == SystemModuleType.CHARACTER_IDENTITY
-            if (isIdentityAnchor && worldInfoBefore.isNotBlank()) {
-                worldInfoSink.add(worldInfoBefore)
-                if (!movesWorldInfo) segmentSink?.add(PromptBuilder.worldInfoSegment("世界书（角色前）", worldInfoBefore, ContextSegment.POSITION_PREFIX))
+            if (isIdentityAnchor) {
+                if (prefixWiBefore.isNotBlank()) {
+                    prefixParts.add(prefixWiBefore)
+                    segmentSink?.add(PromptBuilder.worldInfoSegment("世界书（角色前）", prefixWiBefore, ContextSegment.POSITION_PREFIX))
+                }
+                if (movedWiBefore.isNotBlank()) moved.add(movedWiBefore)
             }
             prefixParts.add(content)
             segmentSink?.add(PromptBuilder.moduleSegment(module, content, ContextSegment.POSITION_PREFIX))
-            if (isIdentityAnchor && worldInfoAfter.isNotBlank()) {
-                worldInfoSink.add(worldInfoAfter)
-                if (!movesWorldInfo) segmentSink?.add(PromptBuilder.worldInfoSegment("世界书（角色后）", worldInfoAfter, ContextSegment.POSITION_PREFIX))
+            if (isIdentityAnchor) {
+                if (prefixWiAfter.isNotBlank()) {
+                    prefixParts.add(prefixWiAfter)
+                    segmentSink?.add(PromptBuilder.worldInfoSegment("世界书（角色后）", prefixWiAfter, ContextSegment.POSITION_PREFIX))
+                }
+                if (movedWiAfter.isNotBlank()) moved.add(movedWiAfter)
+                worldInfoAnchored = true
             }
-            if (isIdentityAnchor) worldInfoAnchored = true
         }
-        // 模块内容可能因只剩召回而为空（上面跳过），挪位段照样加。
-        if (movesMemory && module.systemModuleType == SystemModuleType.CHARACTER_MEMORY) {
-            val today = ctx.now.atZone(ZoneId.systemDefault()).toLocalDate()
-            moved += memorySnippetSection(
-                retrievedMemorySnippets.map { CacheSaverLayout.narrate(it, ctx.resolvedCharacterName, today) },
-                strings,
-            ).joinToString("\n")
+        // 模块内容可能因只剩动态层而为空（上面跳过），挪位段仍按原出现序照样加入。
+        if (module.systemModuleType == SystemModuleType.CHARACTER_MEMORY) {
+            if (movesMemory) {
+                val today = ctx.now.atZone(ZoneId.systemDefault()).toLocalDate()
+                moved += memorySnippetSection(
+                    retrievedMemorySnippets.map { CacheSaverLayout.narrate(it, ctx.resolvedCharacterName, today) },
+                    strings,
+                ).joinToString("\n")
+            }
+            if (movesWorldContext) moved += worldContext
+            if (movesOpenLoops) {
+                val loopBlock = buildOpenLoopInjectionBlock(ctx.copy(openLoops = openLoops))
+                if (loopBlock.isNotEmpty()) moved += loopBlock
+            }
         }
         if (movesOurDays && module.systemModuleType == SystemModuleType.OUR_DAYS) {
             val ourDaysBlock = buildOurDaysContent(ctx.copy(ourDays = ourDays))
             if (ourDaysBlock.isNotEmpty()) moved += ourDaysBlock
         }
     }
-    // 身份模块缺席/空内容的兜底：前桶置顶、后桶收尾（§2.2 映射的降级语义；省钱模式下「置顶 / 收尾」指挪位块内）。
     if (!worldInfoAnchored) {
-        if (worldInfoBefore.isNotBlank()) {
-            worldInfoSink.add(0, worldInfoBefore)
-            if (!movesWorldInfo) segmentSink?.add(0, PromptBuilder.worldInfoSegment("世界书（角色前）", worldInfoBefore, ContextSegment.POSITION_PREFIX))
+        if (prefixWiBefore.isNotBlank()) {
+            prefixParts.add(0, prefixWiBefore)
+            segmentSink?.add(0, PromptBuilder.worldInfoSegment("世界书（角色前）", prefixWiBefore, ContextSegment.POSITION_PREFIX))
         }
-        if (worldInfoAfter.isNotBlank()) {
-            worldInfoSink.add(worldInfoAfter)
-            if (!movesWorldInfo) segmentSink?.add(PromptBuilder.worldInfoSegment("世界书（角色后）", worldInfoAfter, ContextSegment.POSITION_PREFIX))
+        if (prefixWiAfter.isNotBlank()) {
+            prefixParts.add(prefixWiAfter)
+            segmentSink?.add(PromptBuilder.worldInfoSegment("世界书（角色后）", prefixWiAfter, ContextSegment.POSITION_PREFIX))
         }
+        if (movedWiBefore.isNotBlank()) moved.add(0, movedWiBefore)
+        if (movedWiAfter.isNotBlank()) moved.add(movedWiAfter)
     }
 
-    // 安全兜底：所有模块都禁用 → 最小提示词。省钱模式把前置区内容全挪走时（moved 非空）不算「全禁用」——
-    // 系统提示词为空就不发（PromptBuilder 只发非空 system），挪位块照插（复核 R1 🟡-1·图纸 §3.2 ③-5 订正）。
+    // 安全兜底：所有模块都禁用 → 最小提示词（挪位块非空不算全禁用）。
     if (prefixParts.isEmpty() && moved.isEmpty() && suffixModules.isEmpty()) {
         val fallback = "You are “${character.name}”. Reply in this character’s identity and tone, in the current app language."
         return SystemPromptAssembly(fallback, emptyList(), "")
     }
 
-    val systemPrompt = prefixParts.joinToString("\n\n")
-
     val suffixEntries = mutableListOf<SuffixModuleEntry>()
     for (module in suffixModules) {
         val content = PromptBuilder.buildModuleContent(module, ctx)
-        if (content.isNotEmpty()) {
+        if (content.isEmpty()) continue
+        if (hoistRules && module.systemModuleType in PromptBuilder.CACHEABLE_RULE_MODULE_TYPES) {
+            prefixParts.add(content)
+            segmentSink?.add(PromptBuilder.moduleSegment(module, content, ContextSegment.POSITION_PREFIX))
+        } else {
             suffixEntries.add(SuffixModuleEntry(content, module))
         }
     }
-    // P10.1c MiniMax speech-2.8 语气标签教学（前门，1:1 iOS）。只在 6 条件全满足时追加，
-    // suffix 位置让教学贴近聊天历史、对 LLM 影响最大。后门（ReplyParser.stripMiniMaxVoiceTags）
-    // 仍无条件清洗文字路径，前门漏判也不会让标签漏进文字气泡。
-    // 插入点 = 末尾「时间感知/此刻状态」连续段**之前**（现在卡语义 2026-07-11）：教学归规则类,
-    // 不打断现在卡的末位连续段;该教学仅语音通话场景触发,线下见面不受影响。
     if (ctx.miniMaxVoiceTagsCapability?.shouldInjectTagsHint == true) {
-        val insertAt = suffixEntries.indexOfLast {
-            it.systemModuleType != SystemModuleType.TIME_AWARENESS &&
-                it.systemModuleType != SystemModuleType.CURRENT_MOMENT
-        } + 1
-        suffixEntries.add(insertAt, SuffixModuleEntry(PromptBuilder.buildMiniMaxVoiceTagsHint(ctx.strings), module = null))
+        val hint = PromptBuilder.buildMiniMaxVoiceTagsHint(ctx.strings)
+        if (hoistRules) {
+            prefixParts.add(hint)
+            segmentSink?.add(PromptBuilder.worldInfoSegment("语气标签教学", hint, ContextSegment.POSITION_PREFIX))
+        } else {
+            val insertAt = suffixEntries.indexOfLast {
+                it.systemModuleType != SystemModuleType.TIME_AWARENESS &&
+                    it.systemModuleType != SystemModuleType.CURRENT_MOMENT
+            } + 1
+            suffixEntries.add(insertAt, SuffixModuleEntry(hint, module = null))
+        }
+    }
+    if (hoistRules) {
+        val antiMeta = buildAntiMetaCognitiveGuard(character.name, userProfile?.nickname)
+        prefixParts.add(antiMeta)
+        segmentSink?.add(PromptBuilder.worldInfoSegment(ANTI_META_SEGMENT_NAME, antiMeta, ContextSegment.POSITION_PREFIX))
     }
 
-    return SystemPromptAssembly(systemPrompt, suffixEntries, moved.joinToString("\n\n"))
+    return SystemPromptAssembly(prefixParts.joinToString("\n\n"), suffixEntries, moved.joinToString("\n\n"))
 }

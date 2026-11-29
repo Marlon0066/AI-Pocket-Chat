@@ -59,7 +59,7 @@ class MemoryService @Inject constructor(
         customPrompt: String = "",
         characterName: String = "",
         userName: String = "",
-        progressiveCompressionEnabled: Boolean = false,
+        progressiveCompressionEnabled: Boolean = true,
         extraMaterial: String = "",
     ): String {
         if (newMessages.isEmpty()) return existingMemory

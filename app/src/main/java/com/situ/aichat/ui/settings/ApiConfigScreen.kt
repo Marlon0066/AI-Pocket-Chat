@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -68,13 +67,11 @@ import com.situ.aichat.ui.designsystem.AppDialogTone
 import com.situ.aichat.ui.designsystem.AppDropdownField
 import com.situ.aichat.ui.designsystem.AppDropdownMenuItem
 import com.situ.aichat.ui.designsystem.AppDropdownTextField
-import com.situ.aichat.ui.designsystem.AppListDivider
 import com.situ.aichat.ui.designsystem.AppLoadingRing
 import com.situ.aichat.ui.designsystem.AppLoadingRingSize
 import com.situ.aichat.ui.designsystem.AppMenu
 import com.situ.aichat.ui.designsystem.AppMenuItem
 import com.situ.aichat.ui.designsystem.AppSaverIcons
-import com.situ.aichat.ui.designsystem.AppSettingsRow
 import com.situ.aichat.ui.designsystem.AppSnackbarHost
 import com.situ.aichat.ui.designsystem.AppSpacing
 import com.situ.aichat.ui.designsystem.AppTextField
@@ -95,12 +92,15 @@ fun ApiConfigScreen(
     viewModel: ApiConfigViewModel = hiltViewModel(),
 ) {
     val configs by viewModel.configs.collectAsStateWithLifecycle()
+    val activeConfig by viewModel.activeConfig.collectAsStateWithLifecycle()
     val detecting by viewModel.detecting.collectAsStateWithLifecycle()
     val modelCatalogState by viewModel.modelCatalogState.collectAsStateWithLifecycle()
     val balances by viewModel.balances.collectAsStateWithLifecycle()
-    val assignments by viewModel.assignments.collectAsStateWithLifecycle() // settings-api-3 功能承接提示
-    val undetermined by viewModel.undetermined.collectAsStateWithLifecycle() // settings-api-6 检测不确定提示
-    val exportPayload by viewModel.exportPayload.collectAsStateWithLifecycle() // 13.10b 扫码导出
+    val assignments by viewModel.assignments.collectAsStateWithLifecycle()
+    val chatVisionHint by viewModel.chatVisionHint.collectAsStateWithLifecycle()
+    val imageVisionHint by viewModel.imageUnderstandingVisionHint.collectAsStateWithLifecycle()
+    val undetermined by viewModel.undetermined.collectAsStateWithLifecycle()
+    val exportPayload by viewModel.exportPayload.collectAsStateWithLifecycle()
     val cacheSaverEnabled by viewModel.cacheSaverEnabled.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<ApiConfigEntity?>(null) }
@@ -178,16 +178,8 @@ fun ApiConfigScreen(
                 .padding(horizontal = AppSpacing.screenGutter),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "service-extras") {
+            item(key = "cache-saver") {
                 Column(modifier = Modifier.fillMaxWidth().appCardSurface()) {
-                    AppSettingsRow(
-                        title = stringResource(R.string.api_fn_assign_title),
-                        subtitle = stringResource(R.string.api_fn_assign_subtitle),
-                        icon = Icons.Filled.Tune,
-                        showChevron = true,
-                        onClick = onOpenApiFunctions,
-                    )
-                    AppListDivider(startInset = 56.dp)
                     SettingsSwitchRow(
                         title = stringResource(R.string.pm_saver_title),
                         subtitle = stringResource(R.string.pm_saver_subtitle),
@@ -196,6 +188,14 @@ fun ApiConfigScreen(
                         onCheckedChange = viewModel::setCacheSaverEnabled,
                     )
                 }
+            }
+            item(key = "quick-assign") {
+                ApiFunctionQuickAssignCard(
+                    configs = configs, activeName = activeConfig?.let { "${it.providerName} ${it.modelName}" },
+                    assignments = assignments, chatVisionHint = chatVisionHint, imageVisionHint = imageVisionHint,
+                    onSelectGroup = viewModel::setGroupAssignment, onSelectFunction = viewModel::setAssignment,
+                    onOpenFullTable = onOpenApiFunctions,
+                )
             }
             // 表单区（服务商→保存并启用）合并为一个 item 内的无标题卡壳（§4.B1·操作页 16 gutter 由 LazyColumn
             // 提供·卡内 16·字段组 spacedBy 12 沿用；模型+能力提示保持原组紧凑）。
@@ -333,30 +333,17 @@ fun ApiConfigScreen(
     }
 }
 
-/** 13.10b · C7：配置二维码导出弹窗——显示二维码（含明文密钥）+ 安全警示 + 关闭。 */
 @Composable
 private fun ExportQrDialog(payload: String, onDismiss: () -> Unit) {
     val qr = remember(payload) { QrCodec.encode(payload, 640).asImageBitmap() }
     AppDialog(
-        onDismissRequest = onDismiss,
-        title = stringResource(R.string.api_export_qr_title),
-        confirmText = stringResource(R.string.action_close),
-        onConfirm = onDismiss,
+        onDismissRequest = onDismiss, title = stringResource(R.string.api_export_qr_title),
+        confirmText = stringResource(R.string.action_close), onConfirm = onDismiss,
         content = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(
-                    bitmap = qr,
-                    contentDescription = stringResource(R.string.api_export_qr_title),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f),
-                )
+                Image(qr, contentDescription = stringResource(R.string.api_export_qr_title), modifier = Modifier.fillMaxWidth().aspectRatio(1f))
                 Spacer(Modifier.size(12.dp))
-                Text(
-                    stringResource(R.string.api_export_qr_warning),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
+                Text(stringResource(R.string.api_export_qr_warning), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
         },
     )

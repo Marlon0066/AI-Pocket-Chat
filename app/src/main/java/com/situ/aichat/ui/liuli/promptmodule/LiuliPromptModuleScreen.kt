@@ -122,12 +122,8 @@ fun LiuliPromptModuleScreen(
         return
     }
 
-    fun visible(position: PromptModulePosition): List<PromptModule> = modules
-        .filter { it.position == position }
-        // 忙碌延迟回复功能已删除（2026-07-11）：其专属指令模块**仅显示层**隐藏，持久化 JSON / 枚举保留。
-        .filterNot { it.systemModuleType == SystemModuleType.BUSY_REPLY_INSTRUCTION }
-        .filter { m -> sceneFilter?.let { (m.enabledScenes ?: PromptScene.entries.toSet()).contains(it) } ?: true }
-        .sortedBy { it.sortOrder }
+    fun visible(position: PromptModulePosition): List<PromptModule> =
+        com.situ.aichat.ui.promptmodule.filterVisiblePromptModules(modules, position, sceneFilter)
 
     val colors = AppTheme.colors
     val title = stringResource(R.string.pm_title)

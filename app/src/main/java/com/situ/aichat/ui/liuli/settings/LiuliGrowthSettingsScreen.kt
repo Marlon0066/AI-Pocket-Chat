@@ -75,7 +75,7 @@ internal fun LiuliGrowthSettingsContent(
     onSetGrowthEnabled: (Boolean) -> Unit,
     onSetRelationshipAdvance: (Boolean) -> Unit,
     onSetAnalysisInterval: (Int) -> Unit,
-    onSetMoodHistoryMax: (Int) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onSetMoodHistoryMax: (Int) -> Unit = {},
     onSetLogMax: (Int) -> Unit,
     onSetInterestCooldown: (Int) -> Unit,
     onOpenObservatory: () -> Unit,
@@ -155,23 +155,13 @@ internal fun LiuliGrowthSettingsContent(
 
                     LiuliGroup(header = stringResource(R.string.growth_section_memory_title)) {
                         LiuliSliderRow(
-                            title = stringResource(R.string.growth_mood_history_max),
-                            valueLabel = "${settings.moodHistoryMaxCount} $entries",
-                            value = settings.moodHistoryMaxCount.toFloat(),
-                            valueRange = 50f..500f,
-                            steps = 8,
-                            enabled = enabled,
-                            divider = false,
-                            onManualInput = onSetMoodHistoryMax,
-                            onValueChange = { onSetMoodHistoryMax((it / 50f).roundToInt() * 50) },
-                        )
-                        LiuliSliderRow(
                             title = stringResource(R.string.growth_log_max),
                             valueLabel = "${settings.growthLogMaxCount} $entries",
                             value = settings.growthLogMaxCount.toFloat(),
                             valueRange = 20f..300f,
                             steps = 27,
                             enabled = enabled,
+                            divider = false,
                             onManualInput = onSetLogMax,
                             onValueChange = { onSetLogMax((it / 10f).roundToInt() * 10) },
                         )

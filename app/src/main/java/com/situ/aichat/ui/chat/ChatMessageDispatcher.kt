@@ -100,10 +100,10 @@ internal class ChatMessageDispatcher(
     }
 
     companion object {
-        /** 等待窗范围与默认（用户拍板 0.5–5s 步 0.5 默认 1.5s·设置页滑块 C2 共用此单源）。 */
-        const val MIN_WAIT_SECONDS = 0.5f
-        const val MAX_WAIT_SECONDS = 5.0f
-        const val DEFAULT_WAIT_SECONDS = 1.5f
+        /** 等待窗范围与默认（卷二黄金默认值锁定：起步 1.8s，自适应区间 [1.2, 3.2]s）。 */
+        const val MIN_WAIT_SECONDS = 1.2f
+        const val MAX_WAIT_SECONDS = 3.2f
+        const val DEFAULT_WAIT_SECONDS = 1.8f
         const val WAIT_STEP_SECONDS = 0.5f
 
         /** 自适应样本上限 / 连发判定阈 / 最少样本 / 补偿（iOS MessageDispatcher.swift:40-46 同值）。 */

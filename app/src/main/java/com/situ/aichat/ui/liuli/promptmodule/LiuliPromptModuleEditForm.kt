@@ -74,10 +74,10 @@ private val BLOCK_GAP = 12.dp
 private val MACRO_GAP = 8.dp
 private val MACRO_GROUP_GAP = 6.dp
 
-/** 底部宏区分组（标识冻结契约见 [PromptMacros]·**逐字照暖陶 `MACRO_GROUPS`**：顺序与成员一个不动）。 */
-private class LiuliMacroGroup(val labelRes: Int, val macros: List<String>)
+/** 底部宏区分组（标识冻结契约见 [PromptMacros]·**逐字照暖陶 `MACRO_GROUPS`**：顺序与成员同步，卷一 R1 移除 MOOD_FORMAT）。 */
+internal class LiuliMacroGroup(val labelRes: Int, val macros: List<String>)
 
-private val MACRO_GROUPS = listOf(
+internal val MACRO_GROUPS = listOf(
     LiuliMacroGroup(R.string.pm_macrogrp_name, listOf(PromptMacros.CHAR, PromptMacros.USER, PromptMacros.NOW)),
     LiuliMacroGroup(
         R.string.pm_macrogrp_profile,
@@ -95,7 +95,7 @@ private val MACRO_GROUPS = listOf(
             PromptMacros.ECONOMIC_STATE, PromptMacros.STICKER_LIBRARY,
         ),
     ),
-    LiuliMacroGroup(R.string.pm_macrogrp_format, listOf(PromptMacros.MOOD_FORMAT, PromptMacros.REPLY_SEGMENTS)),
+    LiuliMacroGroup(R.string.pm_macrogrp_format, listOf(PromptMacros.REPLY_SEGMENTS)),
 )
 
 /**

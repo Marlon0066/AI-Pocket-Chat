@@ -17,6 +17,7 @@ import com.situ.aichat.data.model.GrowthEventType
 import com.situ.aichat.data.model.GrowthJson
 import com.situ.aichat.data.model.GrowthLogEntry
 import com.situ.aichat.data.model.MessageKind
+import com.situ.aichat.data.model.affectField
 import com.situ.aichat.data.model.growthLog
 import com.situ.aichat.data.model.moodHistory
 import com.situ.aichat.data.model.relationshipPressure
@@ -81,7 +82,7 @@ class GiftSendService @Inject constructor(
             val recordUuid = UUID.randomUUID().toString()
             // 心意值：baseline × 时机 × 边际衰减（record 尚未插入，decay 查询自然不含本次）
             val baseline = GiftAffinity.baseline(item)
-            val timing = GiftTimingBonusService.multiplier(character.birthday, character.moodHistory, now)
+            val timing = resolveTimingMultiplier(character, now)
             val decay = GiftMarginalDecayService.multiplier(item, characterUuid, recordUuid, giftDao, now)
             val affinityGain = GiftMarginalDecayService.applyMultiplier(baseline, timing * decay)
             val impact = GiftRelationshipImpactService.compute(item, affinityGain)
@@ -162,7 +163,7 @@ class GiftSendService @Inject constructor(
             val recordUuid = UUID.randomUUID().toString()
 
             val baseline = GiftAffinity.baseline(item)
-            val timing = GiftTimingBonusService.multiplier(character.birthday, character.moodHistory, now)
+            val timing = resolveTimingMultiplier(character, now)
             val decay = GiftMarginalDecayService.multiplier(item, characterUuid, recordUuid, giftDao, now)
             val affinityGain = GiftMarginalDecayService.applyMultiplier(baseline, timing * decay)
             val impact = GiftRelationshipImpactService.compute(item, affinityGain)
@@ -329,6 +330,10 @@ class GiftSendService @Inject constructor(
                 "收到用户的礼物：${item.name}（$tier）"
             }
         }
+
+        /** 聊天/DIY 送礼共用时机加成接线（穿线回归可测点，防误删 affectField 尾参静默退回旧路径）。 */
+        internal fun resolveTimingMultiplier(character: CharacterEntity, now: Long): Double =
+            GiftTimingBonusService.multiplier(character.birthday, character.moodHistory, now, character.affectField)
 
         /**
          * 用户 DIY 的 summary（1:1 iOS `diyGrowthLogSummary`）：`收到用户的礼物：<title 或 手作礼物>（用户 DIY · <tier>）`。

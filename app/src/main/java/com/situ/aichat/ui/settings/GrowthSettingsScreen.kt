@@ -108,16 +108,6 @@ fun GrowthSettingsScreen(
 
             SettingsSection(title = stringResource(R.string.growth_section_memory_title)) {
                 SettingsSliderRow(
-                    label = stringResource(R.string.growth_mood_history_max),
-                    valueLabel = "${s.moodHistoryMaxCount} $entries",
-                    value = s.moodHistoryMaxCount.toFloat(),
-                    valueRange = 50f..500f,
-                    steps = 8,
-                    enabled = enabled,
-                    onManualInput = { viewModel.setMoodHistoryMaxCount(it) },
-                    onValueChange = { viewModel.setMoodHistoryMaxCount((it / 50f).roundToInt() * 50) },
-                )
-                SettingsSliderRow(
                     label = stringResource(R.string.growth_log_max),
                     valueLabel = "${s.growthLogMaxCount} $entries",
                     value = s.growthLogMaxCount.toFloat(),

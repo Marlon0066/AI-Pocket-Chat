@@ -65,7 +65,7 @@ class LlmClient(
         /** 会话标识（四期·图纸一 §3.2b·可选尾参默认 null 零波及）：非 null 时 OpenRouter / xAI 多带一个会话请求头，模型读到的内容一字不变。 */
         sessionKey: String? = null,
     ): Flow<StreamToken> = flow {
-        val bodyJson = buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, capture = currentCoroutineContext()[LlmRequestCapture])
+        val bodyJson = buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, capture = currentCoroutineContext()[LlmRequestCapture], sessionKey = sessionKey)
         val client = http.get().newBuilder()
             .callTimeout(0, TimeUnit.SECONDS) // no overall cap; streams can be long
             .readTimeout(idleTimeoutSec, TimeUnit.SECONDS) // per-read idle guard
@@ -82,15 +82,15 @@ class LlmClient(
             when (firstCall400RetryPlan(e, maxTokens, sentTemperature)) {
                 FirstCall400RetryPlan.SWAP_PARAM_NAME -> {
                     Log.w(TAG, "流式首调 max_tokens 参数名被拒（推理系方言），换 max_completion_tokens 同值重试一次")
-                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, useMaxCompletionTokens = true), sessionKey)
+                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, useMaxCompletionTokens = true, sessionKey = sessionKey), sessionKey)
                 }
                 FirstCall400RetryPlan.CLAMP -> {
                     Log.w(TAG, "流式首调 maxTokens=$maxTokens 被 400 拒（超服务商硬顶），clamp $SAFE_RETRY_MAX_TOKENS 重试一次")
-                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, SAFE_RETRY_MAX_TOKENS, responseFormat, tools), sessionKey)
+                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, SAFE_RETRY_MAX_TOKENS, responseFormat, tools, sessionKey = sessionKey), sessionKey)
                 }
                 FirstCall400RetryPlan.DROP_TEMPERATURE -> {
                     Log.w(TAG, "流式首调 temperature 被 400 拒（方言不认），去温度重试一次")
-                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, dropTemperature = true), sessionKey)
+                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, dropTemperature = true, sessionKey = sessionKey), sessionKey)
                 }
                 FirstCall400RetryPlan.NONE -> throw e
             }
@@ -259,7 +259,7 @@ class LlmClient(
         val bodyJson = buildRequestJson(
             messages, config, stream = false, temperature, maxTokens, responseFormat,
             useMaxCompletionTokens = useMaxCompletionTokens, dropTemperature = dropTemperature,
-            capture = currentCoroutineContext()[LlmRequestCapture],
+            capture = currentCoroutineContext()[LlmRequestCapture], sessionKey = sessionKey,
         )
         val client = http.get().newBuilder()
             .callTimeout(120, TimeUnit.SECONDS)
@@ -381,6 +381,7 @@ class LlmClient(
         dropTemperature: Boolean = false,
         /** 上下文日志「实际发出去的样子」捕获（四期·图纸三 §3.2）：只在两个首发点传，只读不改请求。 */
         capture: LlmRequestCapture? = null,
+        sessionKey: String? = null,
     ): String {
         val payload = ReasoningPayloadMapper.payload(config)
         val effectiveResponseFormat = if (config.providerType.supportsResponseFormat) responseFormat else null
@@ -390,11 +391,12 @@ class LlmClient(
         val effectiveTemperature = if (dropTemperature) null else resolveEffectiveTemperature(temperature, isMiniMax, config.isThinkingModel)
         // 非白名单服务商发送前改写（四期·图纸一 §3.2·唯一调用点·纯函数幂等）；在 MiniMax 剥离之前。
         val sendMessages = ProviderMessageAdapter.forSend(messages, config)
-        val effectiveMessages = if (isMiniMax) {
+        val cleanedMessages = if (isMiniMax) {
             sendMessages.map { if (it.reasoningContent != null) it.copy(reasoningContent = null) else it }
         } else {
             sendMessages
         }
+        val effectiveMessages = if (ProviderFamily.supportsOpenRouterCacheControl(config)) OpenRouterCacheControl.injectBreakpoints(cleanedMessages) else cleanedMessages
 
         val streamOptions = if (stream && config.providerType.supportsStreamUsage) {
             StreamOptionsDto(includeUsage = true)
@@ -417,6 +419,7 @@ class LlmClient(
             thinking = payload.thinking,
             responseFormat = effectiveResponseFormat,
             streamOptions = streamOptions,
+            promptCacheKey = ProviderFamily.openAiPromptCacheKey(config, sessionKey),
         )
         capture?.offer(
             request,

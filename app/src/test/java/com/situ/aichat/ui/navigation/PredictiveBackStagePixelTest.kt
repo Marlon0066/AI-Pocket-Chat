@@ -4,8 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import androidx.activity.ComponentActivity
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,7 +20,7 @@ import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEvent
 import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.ui.designsystem.AppElevation
-import com.situ.aichat.ui.designsystem.LightAppColors
+import com.situ.aichat.ui.liuli.designsystem.LiuliMaterials
 import com.situ.aichat.ui.theme.AIPocketChatTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,11 +32,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 预测返回「舞台底」像素 T2（微图纸 docs/handoff/2026-09-28-预测返回舞台底.md §5）。
+ * 页面返回与全局转场丝滑化像素 T2（图纸 docs/handoff/2026-11-27-页面返回与全局转场丝滑化.md §7 T2-3）。
  *
- * 真 NavHost + 生产同一组占位转场，两页都是纯色（上一页 a 深蓝、当前页 b 中灰），手势拖满（进度 1：两卡缩到 0.9、
- * 当前页右缘离屏 8dp、上一页左移 96dp）后对根视图软件光栅化取像素。期望值由本测试按 token 与对比稿浓度**另算**，
- * 不调被测的取色 / 浓度代码；取点都在卡片之外的缝里（或卡片内缘），远离柔影可及范围的点才做精确比对。
+ * NATIVE 光栅化验证：静止零装饰、手势与按钮返回半程右半屏 100% 不透明零透底、左半屏平区等于底页叠 0.05 暗纱、
+ * 分界线左 2dp 侧影显著更暗、琉璃左内缘 1dp 玻璃亮边（暖陶无）、便签微缩舞台底及收尾零残留。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -48,55 +45,56 @@ class PredictiveBackStagePixelTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
+    private val topRoutes = setOf("chats")
     private lateinit var nav: NavHostController
     private var view: View? = null
     private val input = DirectNavigationEventInput()
     private var frameMs = 0L
 
-    private val pageA = Color(0xFF3D5A80)
-    private val pageB = Color(0xFF808080)
+    private val pageA = Color(0xFFD8CFC4)
+    private val pageB = Color(0xFF707888)
 
-    private fun launch(skin: AppSkin) {
+    private fun launch(skin: AppSkin, targetRoute: String = "settings") {
         compose.setContent {
             view = LocalView.current
             AIPocketChatTheme(darkTheme = false, skin = skin) {
                 val navController = rememberNavController()
                 nav = navController
-                val motion = rememberPredictiveBackMotion(navController)
+                val motion = rememberPredictiveBackMotion(navController, topRoutes)
                 CompositionLocalProvider(LocalPredictiveBackMotion provides motion) {
                     NavHost(
                         navController = navController,
-                        startDestination = "a",
+                        startDestination = "chats",
                         modifier = Modifier.fillMaxSize(),
-                        enterTransition = { EnterTransition.None },
-                        exitTransition = { ExitTransition.None },
-                        popEnterTransition = { EnterTransition.None },
-                        popExitTransition = { ExitTransition.None },
+                        enterTransition = { appEnterTransition(topRoutes, motion) },
+                        exitTransition = { appExitTransition(topRoutes, motion) },
+                        popEnterTransition = { appPopEnterTransition(topRoutes, motion) },
+                        popExitTransition = { appPopExitTransition(topRoutes, motion) },
                         predictivePopEnterTransition = { BackCardHoldEnter },
                         predictivePopExitTransition = { e -> backCardHoldExit(motion, e) },
                     ) {
-                        backCardComposable("a") { Box(Modifier.fillMaxSize().background(pageA)) }
-                        backCardComposable("b") { Box(Modifier.fillMaxSize().background(pageB)) }
+                        backCardComposable("chats") { Box(Modifier.fillMaxSize().background(pageA)) }
+                        backCardComposable("settings") { Box(Modifier.fillMaxSize().background(pageB)) }
+                        backCardComposable("diaryCompose") { Box(Modifier.fillMaxSize().background(pageB)) }
                     }
                 }
             }
         }
         compose.runOnUiThread { compose.activity.navigationEventDispatcher.addInput(input) }
-        compose.runOnUiThread { nav.navigate("b") }
+        compose.runOnUiThread { nav.navigate(targetRoute) }
         compose.waitForIdle()
     }
 
-    /** 左缘拖满（进度 1）并停住。 */
-    private fun dragFully() {
+    private fun dragTo(progress: Float) {
         val y = checkNotNull(view).height / 2f
         compose.runOnUiThread { input.backStarted(NavigationEvent(NavigationEvent.EDGE_LEFT, 0f, 2f, y, frameMs++)) }
         compose.waitForIdle()
-        compose.runOnUiThread { input.backProgressed(NavigationEvent(NavigationEvent.EDGE_LEFT, 1f, 2f, y, frameMs++)) }
+        compose.runOnUiThread { input.backProgressed(NavigationEvent(NavigationEvent.EDGE_LEFT, progress, 2f, y, frameMs++)) }
         compose.waitForIdle()
     }
 
     private fun snapshot(): Bitmap {
-        compose.waitForIdle()
+        if (compose.mainClock.autoAdvance) compose.waitForIdle()
         val v = checkNotNull(view)
         val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         bmp.eraseColor(android.graphics.Color.BLACK)
@@ -116,11 +114,10 @@ class PredictiveBackStagePixelTest {
         return Rgb(android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c))
     }
 
-    /** 不透明色 [dst] 上叠 [src]×[alpha]（src-over）。 */
     private fun over(dst: Rgb, src: Rgb, alpha: Float) = Rgb(
-        (src.r * alpha + dst.r * (1 - alpha)).toInt(),
-        (src.g * alpha + dst.g * (1 - alpha)).toInt(),
-        (src.b * alpha + dst.b * (1 - alpha)).toInt(),
+        (src.r * alpha + dst.r * (1f - alpha)).toInt(),
+        (src.g * alpha + dst.g * (1f - alpha)).toInt(),
+        (src.b * alpha + dst.b * (1f - alpha)).toInt(),
     )
 
     private fun assertRgb(msg: String, expected: Rgb, actual: Rgb, tol: Int = 3) {
@@ -131,97 +128,105 @@ class PredictiveBackStagePixelTest {
 
     private val d get() = compose.density.density
 
-    // 拖满时（进度 1）的卡片几何：两卡 0.9 倍；当前页左缘 = 0.1W − 8dp、右缘 = W − 8dp；上下各留 0.05H。
-    private fun closingLeft(w: Int) = 0.1f * w - 8f * d
-    private fun closingRight(w: Int) = w - 8f * d
-
-    /** 暖陶浅：缝 = 瓷白底 → 压 5% 暖陶投影墨（舞台加深）→ 压 15% 同色（遮罩）。 */
-    private fun clayGap(): Rgb {
-        val ink = AppElevation.shadowInk.rgb()
-        return over(over(LightAppColors.surface.base.rgb(), ink, 0.05f), ink, 0.15f)
-    }
-
     @Test
-    fun 静止时零舞台零白边() {
+    fun 静止时零装饰_全屏逐点为前景页本色() {
         launch(AppSkin.LIULI)
         val bmp = snapshot()
-        val w = bmp.width
-        val h = bmp.height
-        assertRgb("左上角", pageB.rgb(), bmp.rgb(0.02f * w, 0.005f * h))
-        assertRgb("右缘缝位", pageB.rgb(), bmp.rgb(closingRight(w) + 2f * d, 0.5f * h))
-        assertRgb("卡片内缘位", pageB.rgb(), bmp.rgb(closingLeft(w) + 1.7f, 0.5f * h))
+        val w = bmp.width; val h = bmp.height
+        for ((x, y) in listOf(1.5f to 0.5f * h, 0.02f * w to 0.01f * h, 0.5f * w to 0.5f * h, w - 3f to h - 3f)) {
+            assertRgb("静止 ($x,$y)", pageB.rgb(), bmp.rgb(x, y))
+        }
     }
 
     @Test
-    fun 暖陶_缝是瓷白底压两层暖墨() {
+    fun 暖陶手势半程_右半屏100实底零透底_左半屏平区等于5暗纱_分界线左2dp侧影更暗_内缘无亮边() {
         launch(AppSkin.CLAY)
-        dragFully()
+        dragTo(0.5f)
         val bmp = snapshot()
-        // 左上角远离当前页柔影（横 25dp、纵 56dp 之外）→ 只有舞台 + 加深 + 遮罩。
-        assertRgb("左上缝", clayGap(), bmp.rgb(0.02f * bmp.width, 0.005f * bmp.height))
-        // 暖陶没有柔光：左右两处缝同色。
-        assertRgb("右上缝同色", bmp.rgb(0.12f * bmp.width, 0.005f * bmp.height), bmp.rgb(0.88f * bmp.width, 0.005f * bmp.height))
+        val w = bmp.width.toFloat(); val h = bmp.height.toFloat()
+        val divX = 0.5f * w
+        val midY = 0.5f * h
+
+        // 右半屏前景页 100% 不透明，零透出 pageA
+        assertRgb("右半屏前景本色", pageB.rgb(), bmp.rgb(0.75f * w, midY))
+        // 左半屏远离侧影区：底页 + 0.10 * (1 - 0.5) = 0.05 暖陶投影墨暗纱
+        val expectedVeil = over(pageA.rgb(), AppElevation.shadowInk.rgb(), 0.05f)
+        val flatLeft = bmp.rgb(0.15f * w, midY)
+        assertRgb("左半屏 5% 暗纱", expectedVeil, flatLeft)
+
+        // 分界线左 2dp 受左侧柔影压暗
+        val nearShadow = bmp.rgb(divX - 2f * d, midY)
+        assertTrue(
+            "分界线左 2dp 应显著暗于平区：平区 $flatLeft 实得 $nearShadow",
+            flatLeft.r - nearShadow.r >= 10 && flatLeft.g - nearShadow.g >= 10 && flatLeft.b - nearShadow.b >= 10,
+        )
+        // 暖陶分界线右内缘 1dp 内无玻璃亮边
+        assertRgb("暖陶左内缘无亮边", pageB.rgb(), bmp.rgb(divX + 1.5f, midY))
     }
 
     @Test
-    fun 琉璃_缝里是柔光_左上偏桃_右上偏紫() {
+    fun 琉璃手势半程_分界线右内缘有1dp玻璃亮边_顶底边不误画亮边() {
         launch(AppSkin.LIULI)
-        dragFully()
+        dragTo(0.5f)
         val bmp = snapshot()
-        val left = bmp.rgb(0.12f * bmp.width, 0.005f * bmp.height)
-        val right = bmp.rgb(0.88f * bmp.width, 0.005f * bmp.height)
-        // 左上靠桃色光晕（中心 0.12W / 0.10H）、右上只沾一点丁香紫：蓝 / 绿通道右高左低，红通道左不低于右。
-        assertTrue("右上比左上更偏蓝：$left vs $right", right.b - left.b >= 20)
-        assertTrue("右上比左上更偏绿：$left vs $right", right.g - left.g >= 10)
-        assertTrue("左上红不低于右上：$left vs $right", left.r >= right.r)
-        // 不是灰：右上带紫（蓝明显高于红）。
-        assertTrue("右上应偏紫而非中性灰：$right", right.b - right.r >= 10)
+        val w = bmp.width.toFloat(); val h = bmp.height.toFloat()
+        val divX = 0.5f * w
+        val midY = 0.5f * h
+
+        val expectedLiuliVeil = over(pageA.rgb(), LiuliMaterials.cardShadow(dark = false).copy(alpha = 1f).rgb(), 0.05f)
+        assertRgb("琉璃左半屏 5% 晨光紫暗纱", expectedLiuliVeil, bmp.rgb(0.15f * w, midY))
+
+        val rimPixel = bmp.rgb(divX + 1.5f, midY)
+        val innerPixel = bmp.rgb(divX + 10f * d, midY)
+        assertRgb("前景页内部本色", pageB.rgb(), innerPixel)
+        assertTrue("琉璃左内缘 1dp 亮边显著提亮：内 $innerPixel 缘 $rimPixel", rimPixel.r - innerPixel.r >= 60)
+        // 仅左内缘有亮边，顶边中右段不画多余白边
+        assertRgb("顶边右段无多余白边", pageB.rgb(), bmp.rgb(0.80f * w, 1.5f))
     }
 
     @Test
-    fun 当前页右缘外有柔影() {
+    fun 按钮popBackStack半程_两页均100实底无半透明文字叠影() {
         launch(AppSkin.CLAY)
-        dragFully()
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { nav.popBackStack() }
+        compose.mainClock.advanceTimeBy(80)
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
         val bmp = snapshot()
-        val near = bmp.rgb(closingRight(bmp.width) + 2f * d, 0.5f * bmp.height)
-        val flat = clayGap()
-        assertTrue("卡缘外 2dp 应比平缝暗 ≥ 10：平缝 $flat 实得 $near", flat.r - near.r >= 10 && flat.g - near.g >= 10)
+        val w = bmp.width.toFloat(); val h = bmp.height.toFloat()
+        // 80ms 时前景页滑至右侧，右端仍为 100% 纯 pageB（旧实现 50% fade 会混入 pageA）
+        assertRgb("按钮返回前景页无半透明透底", pageB.rgb(), bmp.rgb(0.95f * w, 0.5f * h))
     }
 
     @Test
-    fun 琉璃当前页卡片内缘有白边_暖陶没有() {
-        launch(AppSkin.LIULI)
-        dragFully()
-        val bmp = snapshot()
-        val y = 0.5f * bmp.height
-        val edge = bmp.rgb(closingLeft(bmp.width) + 1.7f, y)
-        val inner = bmp.rgb(closingLeft(bmp.width) + 10f * d, y)
-        assertRgb("卡内（离边 10dp）= 页面本色", pageB.rgb(), inner)
-        assertTrue("内缘应被白边提亮 ≥ 40：内 $inner 缘 $edge", edge.r - inner.r >= 40)
-    }
+    fun 便签路由下滑露出琉璃柔光舞台底_松手收尾完零残留() {
+        launch(AppSkin.LIULI, targetRoute = "diaryCompose")
+        dragTo(0.5f)
+        val midBmp = snapshot()
+        val leftGlow = midBmp.rgb(0.12f * midBmp.width, 3f)
+        val rightGlow = midBmp.rgb(0.88f * midBmp.width, 3f)
+        // 底页微缩 0.9825 顶边约 11px 缝由 drawBackCardStage 铺琉璃四团柔光（左上桃色、右上偏紫）
+        assertTrue("舞台左上桃光 vs 右上紫光：$leftGlow vs $rightGlow", rightGlow.b - leftGlow.b >= 15)
 
-    @Test
-    fun 暖陶当前页卡片内缘无白边() {
-        launch(AppSkin.CLAY)
-        dragFully()
-        val bmp = snapshot()
-        val y = 0.5f * bmp.height
-        assertRgb("内缘 = 页面本色", pageB.rgb(), bmp.rgb(closingLeft(bmp.width) + 1.7f, y))
-    }
-
-    @Test
-    fun 松手收尾完零残留() {
-        launch(AppSkin.LIULI)
-        dragFully()
         compose.mainClock.autoAdvance = false
         compose.runOnUiThread { input.backCompleted() }
-        compose.mainClock.advanceTimeBy(700)
+        compose.mainClock.advanceTimeBy(400)
         compose.mainClock.autoAdvance = true
-        val bmp = snapshot()
-        val w = bmp.width
-        val h = bmp.height
-        for ((x, y) in listOf(2f to 2f, 0.02f * w to 0.005f * h, closingRight(w) + 2f * d to 0.5f * h, w - 3f to h - 3f)) {
-            assertRgb("($x, $y)", pageA.rgb(), bmp.rgb(x, y))
+        val endBmp = snapshot()
+        val ew = endBmp.width.toFloat(); val eh = endBmp.height.toFloat()
+        for ((x, y) in listOf(2f to 2f, 0.5f * ew to 0.5f * eh, ew - 3f to eh - 3f)) {
+            assertRgb("收尾完 ($x,$y)", pageA.rgb(), endBmp.rgb(x, y))
         }
+
+        // 非手势按钮关闭便签同样满屏铺琉璃柔光舞台底，顶边 3px 缝零素白漏边
+        compose.runOnUiThread { nav.navigate("diaryCompose") }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { nav.popBackStack() }
+        compose.mainClock.advanceTimeBy(80)
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        val btnMidBmp = snapshot()
+        val btnLeftGlow = btnMidBmp.rgb(0.12f * btnMidBmp.width, 3f)
+        val btnRightGlow = btnMidBmp.rgb(0.88f * btnMidBmp.width, 3f)
+        assertTrue("非手势便签关闭顶缝同样铺琉璃柔光：$btnLeftGlow vs $btnRightGlow", btnRightGlow.b - btnLeftGlow.b >= 15)
     }
 }

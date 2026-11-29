@@ -6,9 +6,11 @@ import com.situ.aichat.data.model.MoodHistoryEntry
 import com.situ.aichat.data.model.ProactiveGiftContext
 import com.situ.aichat.data.model.ProactiveGiftTrigger
 import com.situ.aichat.data.model.ProactiveGiftTriggerType
+import com.situ.aichat.data.model.affectField
 import com.situ.aichat.data.model.moodHistory
 import com.situ.aichat.data.repository.CharacterRepository
 import com.situ.aichat.economy.CharacterEconomicStateService
+import com.situ.aichat.prompt.growth.AffectMoodBridge
 import java.time.Instant
 import java.time.ZoneId
 import javax.inject.Inject
@@ -50,7 +52,9 @@ class ProactiveGiftScheduler @Inject constructor(
         now: Long = System.currentTimeMillis(),
         randomValue: Double? = null,
     ): List<ProactiveGiftTrigger> {
+        val zone = ZoneId.systemDefault()
         val wallet = currencyDao.getCharacterWallet(character.uuid)
+        val affectLow = AffectMoodBridge.isLowMood(character.affectField, now, zone)
         return candidateTriggersFrom(
             userBirthday = userBirthday,
             firstMessageDate = character.firstMessageDate,
@@ -59,6 +63,8 @@ class ProactiveGiftScheduler @Inject constructor(
             lastProactiveGiftDate = wallet?.lastProactiveGiftDate,
             now = now,
             randomValue = randomValue,
+            zone = zone,
+            affectLowMood = affectLow,
         )
     }
 
@@ -73,8 +79,11 @@ class ProactiveGiftScheduler @Inject constructor(
         /** 卷四 K-20：用户昵称透传给 [ProactiveGiftContext.userName]（意图句用）；默认空 = 既有调用点零改。 */
         userName: String = "",
     ): ProactiveGiftContext {
+        val zone = ZoneId.systemDefault()
         val wallet = currencyDao.getCharacterWallet(character.uuid)
         val moodColors = recentMoodColors(character.moodHistory)
+        val affectField = character.affectField
+        val affectLow = AffectMoodBridge.isLowMood(affectField, now, zone)
         val triggers = candidateTriggersFrom(
             userBirthday = userBirthday,
             firstMessageDate = character.firstMessageDate,
@@ -83,12 +92,15 @@ class ProactiveGiftScheduler @Inject constructor(
             lastProactiveGiftDate = wallet?.lastProactiveGiftDate,
             now = now,
             randomValue = randomValue,
+            zone = zone,
+            affectLowMood = affectLow,
         )
         val monthlySalary = wallet?.monthlySalary ?: 0
         val coinBalance = wallet?.coinBalance ?: 0
         val days = wallet?.lastProactiveGiftDate?.let { wholeDaysBetween(it, now) }
         val economicTier = economicStateService.tier(character.uuid, monthlySalary, coinBalance, now)
-        val moodSummary = moodColors.take(SENSE_LOW_MOOD_RECENT_COUNT).joinToString("/")
+        val moodSummary = AffectMoodBridge.summaryLabel(affectField, now, zone)
+            ?: moodColors.take(SENSE_LOW_MOOD_RECENT_COUNT).joinToString("/")
         return ProactiveGiftContext(
             characterUUID = character.uuid,
             characterName = character.name,
@@ -175,12 +187,13 @@ internal fun candidateTriggersFrom(
     now: Long,
     randomValue: Double?,
     zone: ZoneId = ZoneId.systemDefault(),
+    affectLowMood: Boolean = false,
 ): List<ProactiveGiftTrigger> {
     val triggers = mutableListOf<ProactiveGiftTrigger>()
     checkBirthday(userBirthday, now, zone)?.let { triggers.add(it) }
     checkAnniversary(firstMessageDate, now)?.let { triggers.add(it) }
     checkFestival(now)?.let { triggers.add(it) }
-    checkSenseLowMood(moodColors, now)?.let { triggers.add(it) }
+    checkSenseLowMood(moodColors, now, affectLowMood)?.let { triggers.add(it) }
     checkMissingYou(creationDate, lastProactiveGiftDate, now, randomValue)?.let { triggers.add(it) }
     return triggers.sortedByDescending { it.type.priority }
 }
@@ -218,10 +231,17 @@ internal fun recentMoodColors(moodHistory: List<MoodHistoryEntry>): List<String>
     moodHistory.sortedByDescending { it.timestamp }.map { it.colorName }
 
 /**
- * 察觉不开心：近 3 条 mood 中 red ≥ 2（输入须为按时间倒序的颜色序列，见 [recentMoodColors]）。metaId 固定 "current"
- * （不随 redCount 变化，否则心情刷新 2→3 条 red 会生成新幂等 key 让同一天重复送礼；iOS 方案 B 修复）。
+ * 察觉不开心：情绪场低落（[affectLowMood]）优先触发，或向下兼容近 3 条 mood 中 red ≥ 2（输入须为按时间倒序的
+ * 颜色序列，见 [recentMoodColors]）。metaId 固定 "current"（不随效价/条数变化，防同一天重复送礼）。
  */
-internal fun checkSenseLowMood(moodColors: List<String>, now: Long): ProactiveGiftTrigger? {
+internal fun checkSenseLowMood(
+    moodColors: List<String>,
+    now: Long,
+    affectLowMood: Boolean = false,
+): ProactiveGiftTrigger? {
+    if (affectLowMood) {
+        return ProactiveGiftTrigger(ProactiveGiftTriggerType.SENSE_LOW_MOOD, "察觉到 TA 最近心情低落", "current", now)
+    }
     val recent = moodColors.take(SENSE_LOW_MOOD_RECENT_COUNT)
     val redCount = recent.count { it == "red" }
     if (redCount < SENSE_LOW_MOOD_REQUIRED_RED) return null

@@ -97,4 +97,26 @@ class MomentChatContextServiceTest {
             result,
         )
     }
+
+    @Test
+    fun `E13 stableTimeLabels fixes same-day posts and reactions to 今天 across different times`() {
+        val postTs = java.time.LocalDateTime.of(2026, 11, 28, 10, 0).atZone(zone).toInstant().toEpochMilli()
+        val likeTs = java.time.LocalDateTime.of(2026, 11, 28, 10, 2).atZone(zone).toInstant().toEpochMilli()
+        val now1 = java.time.LocalDateTime.of(2026, 11, 28, 10, 4).atZone(zone).toInstant().toEpochMilli()
+        val now2 = java.time.LocalDateTime.of(2026, 11, 28, 13, 20).atZone(zone).toInstant().toEpochMilli()
+        val p = post("今天喝了拿铁", postTs, "character", "c1")
+        val l = like(likeTs, "user", null)
+
+        val line1 = MomentChatContextService.formatCharacterOwnPostLine(p, l, emptyList(), "小明", now1, zone, stableTimeLabels = true)
+        val line2 = MomentChatContextService.formatCharacterOwnPostLine(p, l, emptyList(), "小明", now2, zone, stableTimeLabels = true)
+        assertEquals("11月28日 10:00 · 今天 你发了动态：“今天喝了拿铁” ← 小明在11月28日 10:02 · 今天点赞了", line1)
+        assertEquals("同日不同时刻逐字节完全一致（零前缀缓存抖动）", line1, line2)
+
+        val userPost = post("散步", postTs, "user", null)
+        val charLike = like(likeTs, "character", "c1")
+        val u1 = MomentChatContextService.formatUserPostLine(userPost, charLike, emptyList(), "小明", now1, zone, stableTimeLabels = true)
+        val u2 = MomentChatContextService.formatUserPostLine(userPost, charLike, emptyList(), "小明", now2, zone, stableTimeLabels = true)
+        assertEquals("11月28日 10:00 · 今天 小明发了动态：“散步” ← 你在11月28日 10:02 · 今天点赞了", u1)
+        assertEquals(u1, u2)
+    }
 }

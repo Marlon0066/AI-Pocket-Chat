@@ -74,16 +74,16 @@ class PromptBuilderMeetingAnnotationTest {
         ).map { it.content.orEmpty() }
     }
 
-    @Test fun `annotation emitted after bucket flush and before divider, once (T2-2)`() {
+    @Test fun `annotation emitted after bucket flush and before assistant, once (T2-2)`() {
         val contents = buildWith(listOf(meetingRow), PromptScene.ONLINE_CHAT)
-        val userIdx = contents.indexOfFirst { it == "你好" }
+        val userIdx = contents.indexOfFirst { it.startsWith("你好\n<time>") }
         val annotationIdx = contents.indexOfFirst { it.contains("这中间你们线下见了一面：江边，散步") }
         val dividerIdx = contents.indexOfFirst { it.startsWith("【时间 · ") && !it.contains("这中间") }
         val assistantIdx = contents.indexOfFirst { it == "嗯嗯" }
 
         assertTrue("应产出注记行", annotationIdx >= 0)
         assertTrue("bucket flush 后：user「你好」独立成条且在注记之前", userIdx in 0 until annotationIdx)
-        assertTrue("注记在分割线之前（注记先、分割线后）", annotationIdx < dividerIdx)
+        assertEquals("卷二起不再插入历史时间分割线", -1, dividerIdx)
         assertTrue("注记在其标记的后续消息之前", annotationIdx < assistantIdx)
         assertEquals("每行只发一次", 1, contents.count { it.contains("这中间你们线下见了一面：江边，散步") })
     }

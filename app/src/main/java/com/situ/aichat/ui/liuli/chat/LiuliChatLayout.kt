@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,6 +54,9 @@ import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.ConversationEntity
 import com.situ.aichat.data.local.entity.MessageEntity
+import com.situ.aichat.data.model.affectField
+import com.situ.aichat.prompt.growth.AffectMoodBridge
+import com.situ.aichat.prompt.growth.AffectMoodTone
 import com.situ.aichat.ui.chat.MessagePreviewText
 import com.situ.aichat.ui.chat.rememberQuoteTextOnlyHint
 import com.situ.aichat.ui.chat.ChatViewModel
@@ -70,6 +74,8 @@ import com.situ.aichat.ui.offline.OfflineBackgroundView
 import com.situ.aichat.ui.offline.OfflineModeView
 import com.situ.aichat.ui.offline.OfflineTheater
 import com.situ.aichat.ui.offline.parseOfflineThemeColor
+import kotlinx.coroutines.delay
+import java.time.ZoneId
 
 /**
  * 琉璃聊天屏布局（图纸 2026-09-05 卷二A §3.1 通路图）：
@@ -145,6 +151,7 @@ internal fun LiuliChatLayout(
         userNickname = userProfile?.nickname,
         growthEnabled = appSettings.growthSystemEnabled,
     )
+    val affectTone = rememberLiuliAffectTone(character = character, growthEnabled = appSettings.growthSystemEnabled)
     val userName = userProfile?.nickname.orEmpty()
     val userAvatarPath = userProfile?.avatarPath
 
@@ -191,6 +198,7 @@ internal fun LiuliChatLayout(
                         wallpaper = chatWallpaper,
                         peeked = wallpaperPeeked,
                         modifier = Modifier.fillMaxSize(),
+                        affectTone = affectTone,
                     )
                 }
                 // 卷三 V1 照抄：旗标翻 false 后幕布多活 450ms（delay 250）渐掀；进入方向 None。
@@ -254,7 +262,7 @@ internal fun LiuliChatLayout(
                                     userAvatarPath = userAvatarPath,
                                     themeColorHex = character?.offlineThemeColorHex,
                                     chatWallpaperPath = chatWallpaperPath,
-                                    entryAnimationsEnabled = appSettings.emotionAnimationEnabled,
+                                    entryAnimationsEnabled = true,
                                     playingVoiceId = playingVoiceId,
                                     voiceProgress = voiceProgressProvider,
                                     onVoiceToggle = { viewModel.toggleVoicePlayback(it) },
@@ -268,10 +276,11 @@ internal fun LiuliChatLayout(
                                     characterName = characterName,
                                     avatarPath = avatarPath,
                                     persona = character?.personalityDescription.orEmpty(),
-                                    // 心情圈与顶栏同源（同一个 moodEmoji → 同一处取色·A-18）。
+                                    // 心情圈与顶栏同源（同源 affectTone + fallback moodEmoji·A-18）。
                                     moodEmoji = moodEmoji,
                                     onStarter = { viewModel.send(it) },
                                     modifier = Modifier.fillMaxSize().padding(horizontal = LiuliChatGeometry.listHorizontal),
+                                    affectTone = affectTone,
                                 )
                             } else {
                                 CompositionLocalProvider(LocalBubbleStampTone provides stampTone) {
@@ -283,7 +292,7 @@ internal fun LiuliChatLayout(
                                         playingVoiceId = playingVoiceId,
                                         voiceProgress = voiceProgressProvider,
                                         reduceMotion = reduceMotion,
-                                        emotionAnimationEnabled = appSettings.emotionAnimationEnabled,
+                                        emotionAnimationEnabled = false,
                                         animateArrivalsSinceMillis = session.animateArrivalsSinceMillis,
                                         entryScalePlayed = session.entryScalePlayed,
                                         emotionPlayed = session.emotionPlayed,
@@ -370,6 +379,7 @@ internal fun LiuliChatLayout(
                             onEndMeeting = { viewModel.exitOfflineMode() },
                             canStartCall = canStartCall,
                             onStartCall = onStartCall,
+                            affectTone = affectTone,
                         )
                         LiuliWorldPill(
                             pill = worldPill,
@@ -496,5 +506,15 @@ internal fun LiuliChatLayout(
                 tones = tones,
             )
         }
+    }
+}
+
+/** 琉璃心情环/柔光背景的实时情绪场色族（纯派生·60s 心跳与 rememberLiuliInnerStateLine 同周期，VM 零改）。 */
+@Composable
+private fun rememberLiuliAffectTone(character: CharacterEntity?, growthEnabled: Boolean): AffectMoodTone? {
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(60_000L); tick++ } }
+    return remember(character, growthEnabled, tick) {
+        character?.let { AffectMoodBridge.moodTone(it.affectField, System.currentTimeMillis(), ZoneId.systemDefault(), growthEnabled) }
     }
 }

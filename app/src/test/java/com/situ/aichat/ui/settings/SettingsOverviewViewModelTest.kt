@@ -11,6 +11,7 @@ import com.situ.aichat.data.model.AutoBackupConfig
 import com.situ.aichat.data.repository.ApiConfigRepository
 import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.data.worldbook.WorldBookRepository
+import com.situ.aichat.notification.EconomyNotificationTier
 import com.situ.aichat.prompt.memory.TextEmbedder
 import com.situ.aichat.tts.TtsConfiguration
 import com.situ.aichat.tts.TtsConfigurationRepository
@@ -33,10 +34,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/**
- * 设置主页聚合快照 VM 的 T2（设置全面重构卷一）：
- * MockK 假掉五路数据源，验证 [SettingsOverviewViewModel.snapshot] 与 [embedderLoadState] 映射精确。
- */
+/** T2-5：设置主页聚合快照 VM（卷二：验证记忆预设、氛围卡、陪伴开启数与合算动态通知计数）。 */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SettingsOverviewViewModelTest {
@@ -49,32 +47,24 @@ class SettingsOverviewViewModelTest {
         mode: AppearanceMode = AppearanceMode.SYSTEM,
         provider: TtsProviderType = TtsProviderType.SYSTEM,
         appSettings: AppSettings = AppSettings(),
-        waitSeconds: Float? = null,
         backupConfig: AutoBackupConfig = AutoBackupConfig(),
         worldBooks: List<WorldBookEntity> = emptyList(),
         embedderState: TextEmbedder.LoadState = TextEmbedder.LoadState.LOADED,
     ): SettingsOverviewViewModel {
-        val apiRepo = mockk<ApiConfigRepository> {
-            every { observeActive() } returns flowOf(activeConfig)
-        }
+        val apiRepo = mockk<ApiConfigRepository> { every { observeActive() } returns flowOf(activeConfig) }
         val prefs = mockk<SettingsPreferences> {
             every { appSkin } returns flowOf(skin)
             every { appearanceMode } returns flowOf(mode)
         }
         val settingsRepo = mockk<SettingsRepository> {
             every { this@mockk.appSettings } returns flowOf(appSettings)
-            every { chatSendWaitSecondsFlow } returns flowOf(waitSeconds)
             every { autoBackupConfig } returns flowOf(backupConfig)
         }
         val ttsRepo = mockk<TtsConfigurationRepository> {
             every { configuration } returns flowOf(TtsConfiguration(providerType = provider))
         }
-        val wbRepo = mockk<WorldBookRepository> {
-            every { observeAllBooks() } returns flowOf(worldBooks)
-        }
-        val embedder = mockk<TextEmbedder> {
-            every { loadState } returns MutableStateFlow(embedderState)
-        }
+        val wbRepo = mockk<WorldBookRepository> { every { observeAllBooks() } returns flowOf(worldBooks) }
+        val embedder = mockk<TextEmbedder> { every { loadState } returns MutableStateFlow(embedderState) }
         return SettingsOverviewViewModel(apiRepo, prefs, settingsRepo, ttsRepo, wbRepo, embedder)
     }
 
@@ -90,7 +80,7 @@ class SettingsOverviewViewModelTest {
     }
 
     @Test
-    fun `聚合快照按规格映射·组合一`() {
+    fun `聚合快照按规格映射_自定义记忆预设_纯夜氛围_陪伴开启数`() {
         val cfg = mockk<ApiConfigEntity> {
             every { providerName } returns "DeepSeek"
             every { modelName } returns "deepseek-chat"
@@ -106,23 +96,21 @@ class SettingsOverviewViewModelTest {
             appSettings = AppSettings(
                 replySegmentMin = 3,
                 replySegmentMax = 7,
-                offlineNarrativeDetailRaw = "detailed",
+                offlineBackgroundStyleRaw = "solidColor",
                 characterCanSendStickersEnabled = true,
                 shortTermMemoryLength = 40,
                 scheduleSystemEnabled = true,
-                crossCharacterLevel = 2,
                 growthSystemEnabled = false,
                 petSystemEnabled = true,
                 currencySystemEnabled = false,
+                calendarIntegrationEnabled = false,
                 worldVividnessTier = AppSettings.WORLD_VIVIDNESS_RICH,
                 diaryAutoGenerateEnabled = true,
                 diaryAutoGenerateTime = "22:30",
                 momentAutoPostFrequency = 3,
                 storyCreationTemperature = 1.2,
                 notificationsEnabled = false,
-                calendarIntegrationEnabled = false,
             ),
-            waitSeconds = 2.5f,
             backupConfig = AutoBackupConfig(enabled = true, lastBackupAt = 1_700_000_000_000L),
             worldBooks = listOf(b1, b2, b3),
             embedderState = TextEmbedder.LoadState.LOADED,
@@ -132,25 +120,19 @@ class SettingsOverviewViewModelTest {
             assertEquals("DeepSeek · deepseek-chat", s.activeConfigLabel)
             assertEquals(AppSkin.LIULI, s.appSkin)
             assertEquals(AppearanceMode.DARK, s.appearanceMode)
-            assertEquals(2.5f, s.chatSendWaitSeconds, 0.001f)
             assertEquals(3..7, s.replySegmentRange)
-            assertEquals(TtsProviderType.MINIMAX.displayName, s.ttsProviderName)
-            assertEquals("detailed", s.offlineNarrativeDetailRaw)
             assertTrue(s.stickersEnabled)
-            assertEquals(40, s.shortTermMemoryLength)
+            assertEquals(TtsProviderType.MINIMAX.displayName, s.ttsProviderName)
+            assertEquals(OfflineAtmospherePreset.PURE_NIGHT, s.offlineAtmosphere)
+            assertNull(s.memoryPreset)
             assertEquals(2, s.enabledWorldBookCount)
-            assertTrue(s.scheduleEnabled)
-            assertEquals(2, s.crossCharacterLevel)
-            assertFalse(s.growthEnabled)
-            assertTrue(s.petEnabled)
-            assertFalse(s.currencyEnabled)
+            assertEquals(2, s.companionActiveCount)
             assertEquals(AppSettings.WORLD_VIVIDNESS_RICH, s.worldVividnessTier)
             assertTrue(s.diaryAutoEnabled)
             assertEquals("22:30", s.diaryAutoTime)
             assertEquals(3, s.momentAutoPostFrequency)
             assertEquals(1.2, s.storyTemperature, 0.001)
             assertFalse(s.notificationsEnabled)
-            assertFalse(s.calendarEnabled)
             assertTrue(s.autoBackupEnabled)
             assertEquals(1_700_000_000_000L, s.lastBackupAt)
             assertEquals(TextEmbedder.LoadState.LOADED, vm.embedderLoadState.value)
@@ -158,7 +140,7 @@ class SettingsOverviewViewModelTest {
     }
 
     @Test
-    fun `聚合快照默认与未配置状态映射正确`() {
+    fun `聚合快照默认黄金值命中均衡推荐且合算8类活跃通知`() {
         val vm = buildVm(
             activeConfig = null,
             skin = AppSkin.CLAY,
@@ -169,13 +151,11 @@ class SettingsOverviewViewModelTest {
         withSubscription(vm) {
             val s = vm.snapshot.value
             assertNull(s.activeConfigLabel)
-            assertEquals(AppSkin.CLAY, s.appSkin)
-            assertEquals(AppearanceMode.LIGHT, s.appearanceMode)
-            assertEquals(1.5f, s.chatSendWaitSeconds, 0.001f)
-            assertEquals(TtsProviderType.VOLINK.displayName, s.ttsProviderName)
-            assertEquals(0, s.enabledWorldBookCount)
+            assertEquals(MemoryPreset.BALANCED, s.memoryPreset)
+            assertEquals(OfflineAtmospherePreset.STARS, s.offlineAtmosphere)
+            assertEquals(5, s.companionActiveCount)
             assertTrue(s.notificationsEnabled)
-            assertEquals(9, s.activeNotifCategoryCount)
+            assertEquals(8, s.activeNotifCategoryCount)
             assertEquals(TextEmbedder.LoadState.FAILED, vm.embedderLoadState.value)
         }
     }
@@ -186,7 +166,7 @@ class SettingsOverviewViewModelTest {
             appSettings = AppSettings(
                 notificationsEnabled = false,
                 worldNotificationTier = AppSettings.WORLD_NOTIFICATION_SILENT,
-                economyNotificationTier = com.situ.aichat.notification.EconomyNotificationTier.OFF.raw,
+                economyNotificationTier = EconomyNotificationTier.OFF.raw,
                 milestoneNotificationEnabled = false,
                 momentNewPostNotificationEnabled = false,
                 notifMomentInteractionEnabled = false,

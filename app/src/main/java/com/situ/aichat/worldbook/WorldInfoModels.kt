@@ -130,9 +130,26 @@ data class WorldInfoActivationResult(
     /** 已过期的时效状态（调用方删除）。 */
     val expiredTimedStates: List<WorldBookTimedStateEntity>,
     val diagnostics: WorldInfoDiagnostics,
+    /** 智能缓存优化拆分（卷二 §3.3）：常驻（constant==true）前锚点（position 0），永久留在前缀吃缓存。 */
+    val constantBefore: String = "",
+    /** 智能缓存优化拆分：常驻（constant==true）后锚点（position 1/5/6），永久留在前缀吃缓存。 */
+    val constantAfter: String = "",
+    /** 智能缓存优化拆分：触发型（constant==false）前锚点（position 0），进 P4 挪位块。 */
+    val dynamicBefore: String = "",
+    /** 智能缓存优化拆分：触发型（constant==false）后锚点（position 1/5/6），进 P4 挪位块。 */
+    val dynamicAfter: String = "",
 ) {
+    /** 兼容只传 [before] 未传拆分字段的旧构造/单测：拆分双空时回退全量 [before]。 */
+    val effectiveDynamicBefore: String
+        get() = if (constantBefore.isEmpty() && dynamicBefore.isEmpty()) before else dynamicBefore
+
+    /** 兼容只传 [after] 未传拆分字段的旧构造/单测：拆分双空时回退全量 [after]。 */
+    val effectiveDynamicAfter: String
+        get() = if (constantAfter.isEmpty() && dynamicAfter.isEmpty()) after else dynamicAfter
+
     val isEmpty: Boolean
-        get() = before.isBlank() && after.isBlank() && suffix.isBlank() && atDepth.isEmpty()
+        get() = before.isBlank() && after.isBlank() && suffix.isBlank() && atDepth.isEmpty() &&
+            constantBefore.isBlank() && constantAfter.isBlank() && dynamicBefore.isBlank() && dynamicAfter.isBlank()
 }
 
 /** 引擎内部流转的已激活候选。 */

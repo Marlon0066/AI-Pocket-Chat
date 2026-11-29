@@ -34,6 +34,7 @@ object CacheBreakAnalyzer {
         val i = (0 until n).firstOrNull { current.fingerprints[it] != previous.fingerprints[it] } ?: n
         var cached = previous.tokens.take(i).sum()
         var moduleName: String? = null
+        val savedFp = previousSegments.firstOrNull { CacheSaverLayout.isSavedBlockSegmentName(it.name) }?.fingerprint
 
         val kind = when {
             // 2. 上一条整条都是前缀
@@ -59,13 +60,12 @@ object CacheBreakAnalyzer {
             previous.timeMarkers.any { it.index == i } ->
                 if (i < firstNon && firstHistoryChanged(current, previous, firstNon)) CacheBreakKind.HISTORY_WINDOW_SLID
                 else CacheBreakKind.TIME_MARKER
-            // 5. 最后一条非 system 之后（后置区）
+            // 5. 智能缓存挪位块（卷二 P4 落在 lastNon 之后，必须在 TAIL 前判定；兼容老日志 P0 与旧分段名）
+            savedFp != null && previous.fingerprints[i] == savedFp -> CacheBreakKind.SAVED_BLOCK
+            // 6. 最后一条非 system 之后（后置区）
             lastNon >= 0 && i > lastNon -> CacheBreakKind.TAIL
-            // 6. 第一条非 system 之前（前置说明）
+            // 7. 第一条非 system 之前（前置说明）
             firstNon < 0 || i < firstNon -> CacheBreakKind.LEADING_NOTE
-            // 7. 省钱模式挪位块
-            previousSegments.firstOrNull { it.name == CacheSaverLayout.SEGMENT_NAME }?.fingerprint
-                ?.let { it == previous.fingerprints[i] } == true -> CacheBreakKind.SAVED_BLOCK
             // 8. 第一条历史就不同
             i == firstNon -> CacheBreakKind.HISTORY_WINDOW_SLID
             // 9. 其余

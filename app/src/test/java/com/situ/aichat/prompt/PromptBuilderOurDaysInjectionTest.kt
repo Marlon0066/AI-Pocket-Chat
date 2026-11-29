@@ -50,6 +50,10 @@ class PromptBuilderOurDaysInjectionTest {
     private fun userMsg(content: String, ts: Long) =
         MessageEntity(messageUUID = "u-$ts", conversationUuid = "conv1", roleRaw = "user", content = content, timestamp = ts)
 
+    // 卷二起 cacheSaverEnabled 默认开（把我们的日子移进 P4 挪位块，由 PromptBuilderCacheSaverTest 专测）；
+    // 本组聚焦「我们的日子」模块本身及关闭智能缓存优化时的前置紧邻落位。
+    private val classicSettings = AppSettings(cacheSaverEnabled = false)
+
     private fun build(
         messages: List<MessageEntity>,
         ourDays: List<OurDayEntity>? = null,
@@ -57,16 +61,17 @@ class PromptBuilderOurDaysInjectionTest {
         userProfile: UserProfileEntity? = UserProfileEntity(nickname = "阿澄"),
         scene: PromptScene = PromptScene.ONLINE_CHAT,
         conversation: ConversationEntity? = null,
+        appSettings: AppSettings = classicSettings,
     ): List<ChatMessageDto> = if (ourDays == null) {
         PromptBuilder.buildMessages(
             character = character(), conversation = conversation, sortedMessages = messages, userProfile = userProfile,
-            appSettings = AppSettings(), strings = PromptStrings(RuntimeEnvironment.getApplication()),
+            appSettings = appSettings, strings = PromptStrings(RuntimeEnvironment.getApplication()),
             offlineMeetingMemoryText = offlineMeetingMemoryText, scene = scene, now = fixedNow,
         )
     } else {
         PromptBuilder.buildMessages(
             character = character(), conversation = conversation, sortedMessages = messages, userProfile = userProfile,
-            appSettings = AppSettings(), strings = PromptStrings(RuntimeEnvironment.getApplication()),
+            appSettings = appSettings, strings = PromptStrings(RuntimeEnvironment.getApplication()),
             offlineMeetingMemoryText = offlineMeetingMemoryText, ourDays = ourDays, scene = scene, now = fixedNow,
         )
     }
@@ -165,7 +170,7 @@ class PromptBuilderOurDaysInjectionTest {
     @Test fun 分段_name与systemModuleType_落前置区() {
         val msgs = listOf(userMsg("上周三我们聊了什么", at(2026, 9, 2, 11, 50)))
         val result = PromptBuilder.buildMessagesWithSegments(
-            character = character(), sortedMessages = msgs, userProfile = null, appSettings = AppSettings(),
+            character = character(), sortedMessages = msgs, userProfile = null, appSettings = classicSettings,
             strings = PromptStrings(RuntimeEnvironment.getApplication()), now = fixedNow, ourDays = rows,
         )
         val seg = result.segments.firstOrNull { it.systemModuleType == "ourDays" }

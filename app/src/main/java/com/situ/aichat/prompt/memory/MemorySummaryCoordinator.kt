@@ -64,7 +64,7 @@ class MemorySummaryCoordinator @Inject constructor(
         config: ApiConfigValues,
         maxLength: Int,
         customPrompt: String = "",
-        progressiveCompressionEnabled: Boolean = false,
+        progressiveCompressionEnabled: Boolean = true,
         characterName: String = "",
         userName: String = "",
         /** 消化素材（记忆改造一期·图纸 §3.6）：透传给 [MemoryService.generateMemorySummary] 拼进 {{聊天记录}}；校验链零碰。 */

@@ -63,6 +63,7 @@ class GrowthIntentIntegrationTest {
     private val coordinator = GrowthAnalysisCoordinator(
         service, characterDao, milestoneDao, CharacterWriteLock(), settingsRepo, throttle, affectKernel, intentKernel,
         Clock.fixed(Instant.ofEpochMilli(now), ZoneId.systemDefault()),
+        mockk(relaxed = true),
     )
     private val config = ApiConfigValues(
         providerType = ApiProviderType.OPENAI_COMPATIBLE, apiKey = "k", baseUrl = "https://x", modelName = "m",
@@ -198,15 +199,16 @@ class GrowthIntentIntegrationTest {
         assertTrue(writtenGrowth().log.none { it.summary.contains("道歉") })
     }
 
-    // MARK: - E53 growthLog 100 上限
+    // MARK: - E53 growthLog 上限裁剪
 
     @Test
     fun growthLogAtCap_intentLinesStillTrimToMax() {
-        val full = (1..100).map { GrowthLogEntry(timestamp = now - it * 1000L, type = GrowthEventType.MAJOR_EVENT, summary = "旧$it") }
+        val cap = AppSettings().growthLogMaxCount
+        val full = (1..cap).map { GrowthLogEntry(timestamp = now - it * 1000L, type = GrowthEventType.MAJOR_EVENT, summary = "旧$it") }
         stub(character(growthLog = full), result(gainHits = listOf("g13")), field = restingField(investment = 50))
         run()
         val log = writtenGrowth().log
-        assertEquals(AppSettings().growthLogMaxCount, log.size)
+        assertEquals(cap, log.size)
         assertEquals("夏晴子想向小明道歉（萌生）", log.last().summary)
     }
 }

@@ -1,14 +1,14 @@
 package com.situ.aichat.ui.liuli.home
 
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.ui.components.AppHaptics
 import com.situ.aichat.ui.components.LocalAppHaptics
+import com.situ.aichat.ui.designsystem.APP_BOTTOM_NAV_PILL_TAG
 import com.situ.aichat.ui.designsystem.AppBottomNavItem
 import com.situ.aichat.ui.designsystem.AppNavIcons
 import com.situ.aichat.ui.theme.AIPocketChatTheme
@@ -20,12 +20,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * T2-10：底栏选脸（图纸 2026-09-06 卷三 §7 T2-10 · A-1 · E12）。
- *
- * 组件级、不整屏——整屏会被 `hiltViewModel()` 掐死（记忆 `reference-robolectric-hiltviewmodel-blocks-fullscreen`）。
- *
- * 判别力从**行为差**取，不从「都有四个 Tab 文案」取：缩丸是琉璃底栏独有的（暖陶 `AppBottomNav` 根本不读
- * `chrome`）——滚一下之后，暖陶仍是四个 Tab，琉璃只剩当前那一个。
+ * T2-7：底栏选脸分派（双脸底栏同心琉璃与液态透镜重构 §7 T2-7）。
+ * 通过两张脸独有的同心内囊 testTag（[APP_BOTTOM_NAV_PILL_TAG] vs [LIULI_TAB_PILL_TAG]）区分双脸底栏。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "zh-rCN-w411dp-h891dp")
@@ -34,15 +30,12 @@ class LiuliHomeFacesTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private lateinit var chrome: LiuliHomeChrome
-
     private val labels = listOf("聊天", "联系人", "动态", "我")
 
     private fun show(skin: AppSkin) {
         compose.setContent {
             AIPocketChatTheme(darkTheme = false, skin = skin) {
                 CompositionLocalProvider(LocalAppHaptics provides mockk<AppHaptics>(relaxed = true)) {
-                    chrome = rememberLiuliHomeChrome()
                     SkinnedBottomNav(
                         items = labels.zip(
                             listOf(AppNavIcons.Chat, AppNavIcons.Contacts, AppNavIcons.Moments, AppNavIcons.Profile),
@@ -50,7 +43,6 @@ class LiuliHomeFacesTest {
                             AppBottomNavItem(icon = icon, label = label, selected = i == 0, onClick = {})
                         },
                         opacity = 1f,
-                        chrome = chrome,
                     )
                 }
             }
@@ -58,29 +50,17 @@ class LiuliHomeFacesTest {
         compose.waitForIdle()
     }
 
-    private fun scrollDown() {
-        compose.runOnIdle {
-            chrome.connection.onPostScroll(
-                Offset(0f, -30f * compose.density.density),
-                Offset.Zero,
-                NestedScrollSource.UserInput,
-            )
-        }
-        compose.waitForIdle()
-    }
-
-    @Test fun 暖陶下是暖陶底栏且不认缩丸信号() {
+    @Test fun 暖陶下渲染暖陶同心底栏() {
         show(AppSkin.CLAY)
         labels.forEach { compose.onNodeWithText(it).assertIsDisplayed() }
-        scrollDown()
-        labels.forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onNodeWithTag(APP_BOTTOM_NAV_PILL_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(LIULI_TAB_PILL_TAG).assertDoesNotExist()
     }
 
-    @Test fun 琉璃下是玻璃底栏且会缩成小丸() {
+    @Test fun 琉璃下渲染琉璃同心玻璃底栏() {
         show(AppSkin.LIULI)
         labels.forEach { compose.onNodeWithText(it).assertIsDisplayed() }
-        scrollDown()
-        compose.onNodeWithText("聊天").assertIsDisplayed()
-        labels.drop(1).forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        compose.onNodeWithTag(LIULI_TAB_PILL_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(APP_BOTTOM_NAV_PILL_TAG).assertDoesNotExist()
     }
 }

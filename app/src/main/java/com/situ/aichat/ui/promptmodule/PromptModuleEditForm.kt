@@ -300,16 +300,16 @@ private fun insertMacro(tv: TextFieldValue, macro: String): TextFieldValue {
     return TextFieldValue(text = newText, selection = TextRange(start + macro.length))
 }
 
-private class MacroGroup(val labelRes: Int, val macros: List<String>)
+internal class MacroGroup(val labelRes: Int, val macros: List<String>)
 
-/** 底部宏区分组（标识冻结契约见 [PromptMacros]；细粒度宏二期再加）。 */
-private val MACRO_GROUPS = listOf(
+/** 底部宏区分组（标识冻结契约见 [PromptMacros]；细粒度宏二期再加；卷一 R1 移除已退役的 MOOD_FORMAT 插入芯片）。 */
+internal val MACRO_GROUPS = listOf(
     MacroGroup(R.string.pm_macrogrp_name, listOf(PromptMacros.CHAR, PromptMacros.USER, PromptMacros.NOW)),
     MacroGroup(R.string.pm_macrogrp_profile, listOf(PromptMacros.CHAR_PROFILE, PromptMacros.CHAR_GROWTH, PromptMacros.USER_PERSONA)),
     MacroGroup(R.string.pm_macrogrp_memory, listOf(PromptMacros.CHAR_MEMORY, PromptMacros.MEETING_MEMORY)),
     MacroGroup(R.string.pm_macrogrp_schedule, listOf(PromptMacros.SCHEDULE_TODAY, PromptMacros.CURRENT_MOMENT, PromptMacros.USER_CALENDAR, PromptMacros.TIME_CONTEXT)),
     MacroGroup(R.string.pm_macrogrp_social, listOf(PromptMacros.MOMENTS_CONTEXT, PromptMacros.PET_STATUS, PromptMacros.GIFT_HISTORY, PromptMacros.ECONOMIC_STATE, PromptMacros.STICKER_LIBRARY)),
-    MacroGroup(R.string.pm_macrogrp_format, listOf(PromptMacros.MOOD_FORMAT, PromptMacros.REPLY_SEGMENTS)),
+    MacroGroup(R.string.pm_macrogrp_format, listOf(PromptMacros.REPLY_SEGMENTS)),
 )
 
 /** 底部「可用宏 · 点按插入」区：分组宏片 + 说明 + 受保护宏警告（P3 · 契约 §5.3）。 */

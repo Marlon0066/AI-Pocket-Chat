@@ -134,6 +134,7 @@ internal fun LiuliChatList(
                     val newArrival = msg.timestamp >= animateArrivalsSinceMillis
                     val flightRow = (flightPending != null && flightPending.matches(msg)) ||
                         flightUuid == msg.messageUUID
+                    // 卷一：线上情绪气泡抖动已退役（LiuliChatLayout 固定传 emotionAnimationEnabled = false；保参防破既有测试构造）。
                     val emotionPlay = !reduceMotion && emotionAnimationEnabled &&
                         msg.emotionTag != null && msg.messageUUID !in emotionPlayed &&
                         msg.timestamp > System.currentTimeMillis() - 3_600_000L &&

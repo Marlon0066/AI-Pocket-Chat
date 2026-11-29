@@ -12,7 +12,6 @@ import com.situ.aichat.data.local.dao.UserProfileDao
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.content.ContentFilterService
 import com.situ.aichat.data.model.ApiFunction
-import com.situ.aichat.data.model.MoodHistoryEntry
 import com.situ.aichat.data.model.StructuredMemory
 import com.situ.aichat.diagnostics.ContextLogService
 import com.situ.aichat.diagnostics.LogSource
@@ -113,6 +112,11 @@ class RecoveryReplyGenerator @Inject constructor(
         val zone = ZoneId.systemDefault()
         val todayStart = nowInstant.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
         val history = messageRepo.recentChronological(conversationUuid, HISTORY_FETCH_LIMIT)
+        val totalChatRounds = if (settings.cacheSaverEnabled && !convo.isInOfflineMode && history.size >= HISTORY_FETCH_LIMIT) {
+            messageRepo.totalOnlineChatRounds(conversationUuid)
+        } else {
+            null
+        }
         // 引用一期：与主引擎同一跳——被引用消息的时间戳 + 原始正文预取一次，进程死亡恢复补生成的引用行
         // 才与主聊天路一致（有时间锚、被引用的表情带语义）。图纸 §3.1 / B17。
         val quotedRefs = messageRepo.quotedRefs(history)
@@ -151,7 +155,7 @@ class RecoveryReplyGenerator @Inject constructor(
             .toLocalDate().minusDays(3).atStartOfDay(zone).toInstant().toEpochMilli()
         val recentDaysScheduleEvents = scheduleDao.eventsForCharacterSince(character.uuid, recentDaysStartMillis)
         val calendarUpcoming = if (settings.calendarIntegrationEnabled) {
-            calendarReader.upcomingEvents(nowInstant.toEpochMilli())?.text
+            calendarReader.upcomingEvents(nowInstant.toEpochMilli(), stableDailyWindow = settings.cacheSaverEnabled)?.text
         } else {
             null
         }
@@ -160,6 +164,7 @@ class RecoveryReplyGenerator @Inject constructor(
             userNickname = (userProfile?.nickname ?: "").ifEmpty { context.getString(R.string.pb_user_fallback) },
             scheduleSystemEnabled = settings.scheduleSystemEnabled,
             nowMillis = nowInstant.toEpochMilli(),
+            stableTimeLabels = settings.cacheSaverEnabled,
         )
         val customStickers = stickerRepo.getAllForPrompt()
         val disabledStickers = DisabledBuiltInStickerStore.disabledIds(context)
@@ -203,6 +208,7 @@ class RecoveryReplyGenerator @Inject constructor(
             retrievedMemorySnippets = retrievedSnippets,
             offlineMeetingMemoryText = offlineMeetingMemoryText,
             unsummarizedRoundsOutsideBaseWindow = unsummarizedRounds,
+            totalChatRounds = totalChatRounds,
             scene = PromptScene.ONLINE_CHAT,
             worldInfo = worldInfo,
             now = nowInstant,
@@ -248,25 +254,8 @@ class RecoveryReplyGenerator @Inject constructor(
             return false
         }
 
-        // mood 持久化（解析到情绪时）：conversation.mood* + character.lastMood*（与正常回复一致）。
-        val emotionTag = mood.emoji.ifEmpty { null }
-        if (mood.emoji.isNotEmpty() || mood.text.isNotEmpty()) {
-            conversationRepo.recordMood(conversationUuid, mood.emoji, mood.text, mood.colorName)
-            // P12.6 D1b：列级写回心情三列，不再整行 upsert 覆盖分析/计数器并发写的列（分析不写这三列；心情写
-            // 点之间为「最后写者生效」语义，无须进每角色锁）。
-            characterRepo.updateMood(character.uuid, mood.emoji, mood.text, mood.colorName)
-            // 情绪历史归档（成长系统）：与正常回复同源同点；复活情绪低落送礼加成 / 主动暖心送礼 / 善解人意标签。timestamp 必填此刻。
-            characterRepo.appendMoodHistory(
-                character.uuid,
-                MoodHistoryEntry(
-                    timestamp = System.currentTimeMillis(),
-                    emoji = mood.emoji,
-                    colorName = mood.colorName,
-                    text = mood.text,
-                ),
-                settings.moodHistoryMaxCount,
-            )
-        }
+        // 在线情绪标签已退役（卷一）：上方 parseMood 仅作被动剥离清洗；不再写旧 mood 列/历史，emotionTag 恒 null。
+        val emotionTag: String? = null
 
         // 分段（<50 字不拆，对齐忙碌/正常回复阈值）→ 立即落库（不暂扣），时间戳严格递增。
         // 批4 4-2：与前台/忙碌路同口径吃用户「回复分条」设置。

@@ -10,6 +10,19 @@ package com.situ.aichat.prompt
  * 在第 4.5 / 5 步调用（反元层守卫无条件注入；其余按线下 / 历史状态条件注入）。
  */
 
+/** 智能缓存优化前移完整反元守卫到前缀区时使用的上下文日志分段名（卷二 §3.3 / §9 锁定）。 */
+internal const val ANTI_META_SEGMENT_NAME = "回复防线守卫"
+
+/**
+ * 紧凑末尾提醒（卷二 §3.3 / §9 逐字锁定）：开启智能缓存优化且非线下时，完整反元守卫已前移进前缀吃缓存，
+ * 对话末尾守卫卡仅保留本条精简提醒（+ 活跃工具守卫）。
+ */
+internal fun buildCompactTailReminder(characterName: String?, userName: String?): String {
+    val charDisplay = if (!characterName.isNullOrEmpty()) characterName else "你"
+    val userDisplay = if (!userName.isNullOrEmpty()) userName else "用户"
+    return "【回复提醒】只说${charDisplay}此刻直接发给${userDisplay}的口语消息（可空行分条），绝不写括号动作/旁白，绝不外显思考过程或草稿。"
+}
+
 internal fun buildAntiMetaCognitiveGuard(characterName: String?, userName: String?): String {
     val userDisplayName = if (!userName.isNullOrEmpty()) userName else "用户"
     val charDisplayName = if (!characterName.isNullOrEmpty()) characterName else "你"

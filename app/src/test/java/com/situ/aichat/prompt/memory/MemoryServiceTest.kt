@@ -345,4 +345,29 @@ class MemoryServiceTest {
         assertTrue("默认路径·角色发红包回退「用户收下了你的红包」", out.contains("用户收下了你的红包"))
         assertFalse("默认路径不得凭空冒出真名", out.contains("小明"))
     }
+
+    // ── 卷二 T1-2（E2）：默认形参走四级渐进压缩，自定义提取提示词仍旁路返回 NONE ──
+
+    @Test fun resolveCompressionMode_customPromptStillBypassesProgressive() {
+        org.junit.Assert.assertEquals(
+            CompressionMode.NONE,
+            MemoryService.resolveCompressionMode(hasCustomPrompt = true, progressiveEnabled = true),
+        )
+    }
+
+    @Test fun generateMemorySummary_defaultParameter_usesProgressiveCompression() = runBlocking {
+        val slot = slot<List<ChatMessageDto>>()
+        coEvery {
+            contextLog.completion(any(), any(), any(), capture(slot), any(), any(), any(), any(), any())
+        } returns "【长期事实】\n- 测试"
+        service.generateMemorySummary(
+            existingMemory = "已有旧记忆内容",
+            newMessages = listOf(msg("今天吃了火锅")),
+            config = config,
+            maxLength = 5000,
+        )
+        val systemPrompt = slot.captured.first { it.role == "system" }.content.orEmpty()
+        assertTrue("默认参数应走四级渐进压缩话术", systemPrompt.contains("空间充裕"))
+        assertFalse("默认参数不应走关闭态朴素硬上限话术", systemPrompt.contains("如何精简取舍由你自行判断"))
+    }
 }

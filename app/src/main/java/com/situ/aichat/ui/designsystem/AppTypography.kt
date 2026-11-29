@@ -71,6 +71,12 @@ object AppTypography {
     /** 时间戳数字：11sp / 420 / tnum。 */
     val captionNumeric: TextStyle = caption.copy(fontFeatureSettings = tnum)
 
+    /** 底栏导航未选标签：10.5sp / 行高 13 / 520。 */
+    val navLabel: TextStyle = base.copy(fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = W520)
+
+    /** 底栏导航选中标签：10.5sp / 行高 13 / 640。 */
+    val navLabelSelected: TextStyle = base.copy(fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = W640)
+
     /** 卡片名 / 状态文案 / 详情标题：14sp / 行高 18 / 520。 */
     val label: TextStyle = base.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = W520)
 

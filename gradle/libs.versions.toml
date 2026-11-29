@@ -1,5 +1,5 @@
 [versions]
-agp = "9.5.2"
+agp = "9.5.3"
 kotlin = "2.4.20"
 ksp = "2.3.12"
 hilt = "2.60.1"
@@ -20,7 +20,7 @@ media3 = "1.11.1"
 camerax = "1.6.2"
 exifinterface = "1.4.2"
 zxingCore = "3.5.4"
-haze = "2.0.0" # 铁律#1 唯一例外（用户 2026-09-24 拍板）：精确钉死·升级须重审并更新 gradle/verification-metadata.xml
+haze = "2.1.0" # 铁律#1 唯一例外（用户 2026-09-24 拍板、2026-11-27 升 2.1.0）：精确钉死·升级须重审并更新 gradle/verification-metadata.xml
 hiltNavigationCompose = "1.4.0"
 androidxHilt = "1.4.0"
 coroutines = "1.11.0"

@@ -1,60 +1,68 @@
 package com.situ.aichat.ui.settings
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
+import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
-import com.situ.aichat.data.model.AppearanceMode
 import com.situ.aichat.data.model.AppSkin
+import com.situ.aichat.data.model.AppearanceMode
 import com.situ.aichat.data.model.GlassTier
 import com.situ.aichat.ui.components.SettingsSection
 import com.situ.aichat.ui.components.contentMaxWidth
 import com.situ.aichat.ui.designsystem.AppActionIcons
+import com.situ.aichat.ui.designsystem.AppDialog
 import com.situ.aichat.ui.designsystem.AppRadio
+import com.situ.aichat.ui.designsystem.AppSegmentedControl
+import com.situ.aichat.ui.designsystem.AppSettingsIcons
+import com.situ.aichat.ui.designsystem.AppSettingsRow
 import com.situ.aichat.ui.designsystem.AppShapes
-import com.situ.aichat.ui.designsystem.AppSlider
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTopBar
 import com.situ.aichat.ui.designsystem.LightAppColors
 import com.situ.aichat.ui.designsystem.LiuliLightAppColors
 import com.situ.aichat.ui.liuli.glass.hazeGlassSupported
-import kotlin.math.roundToInt
+import com.situ.aichat.util.LocaleManager
 
 /**
- * 外观设置页（B-2：动态取色开关已移除，保留界面风格、玻璃质感、深浅模式、暖陶底栏不透明度）。
+ * 外观与语言设置页（暖陶·卷二 §4.6）：
+ * 顶部实时效果橱窗 + 界面风格 + 琉璃玻璃质感 + 深浅模式胶囊分段 + 界面语言收拢（已退役暖陶底栏滑杆）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,18 +70,21 @@ fun AppearanceSettingsScreen(
     onBack: () -> Unit,
     viewModel: AppearanceSettingsViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val skin by viewModel.skin.collectAsStateWithLifecycle()
     val glassTier by viewModel.glassTier.collectAsStateWithLifecycle()
     val mode by viewModel.mode.collectAsStateWithLifecycle()
-    val bottomNavOpacity by viewModel.bottomNavOpacity.collectAsStateWithLifecycle()
+    val currentTag = LocaleManager.currentTag(context)
+    var showLangDialog by rememberSaveable { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
+    val lifted by remember { derivedStateOf { scrollState.value > 0 } }
     Scaffold(
         topBar = {
             AppTopBar(
-                title = stringResource(R.string.appearance_title),
+                title = stringResource(R.string.appearance_lang_title),
                 onBack = onBack,
-                lifted = scrollState.value > 0,
+                lifted = lifted,
             )
         },
     ) { padding ->
@@ -82,8 +93,16 @@ fun AppearanceSettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(scrollState)
-                .contentMaxWidth(),
+                .contentMaxWidth()
+                .padding(vertical = 8.dp),
         ) {
+            AppearancePreviewStage(
+                skin = skin,
+                mode = mode,
+                glassTier = if (hazeGlassSupported) glassTier else GlassTier.FROSTED,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+
             SettingsSection(title = stringResource(R.string.appearance_palette_section)) {
                 Row(
                     modifier = Modifier
@@ -104,7 +123,6 @@ fun AppearanceSettingsScreen(
                 }
             }
 
-            // 琉璃「玻璃质感」三档：只在琉璃 + 安卓 13+ 时给选（以下只有毛玻璃，不给选项）。与主题节同一 Row 几何。
             if (skin == AppSkin.LIULI && hazeGlassSupported) {
                 SettingsSection(
                     title = stringResource(R.string.appearance_glass_section),
@@ -130,155 +148,85 @@ fun AppearanceSettingsScreen(
             }
 
             SettingsSection(title = stringResource(R.string.appearance_mode_section)) {
-                Column(Modifier.selectableGroup()) {
-                    AppearanceMode.entries.forEach { option ->
-                        ModeRow(
-                            label = stringResource(option.labelRes()),
-                            selected = option == mode,
-                            onSelect = { viewModel.setMode(option) },
+                AppSegmentedControl(
+                    options = AppearanceMode.entries,
+                    selected = mode,
+                    onSelect = { viewModel.setMode(it) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                ) { option ->
+                    stringResource(option.labelRes())
+                }
+            }
+
+            SettingsSection(title = stringResource(R.string.settings_language)) {
+                val langValue = stringResource(if (currentTag == "en") R.string.lang_option_en else R.string.lang_option_zh)
+                AppSettingsRow(
+                    title = stringResource(R.string.settings_language),
+                    icon = AppSettingsIcons.Language,
+                    value = langValue,
+                    showChevron = true,
+                    onClick = { showLangDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    if (showLangDialog) {
+        WarmLanguageDialog(
+            current = currentTag,
+            onDismiss = { showLangDialog = false },
+            onSelect = { tag ->
+                showLangDialog = false
+                if (tag != currentTag && LocaleManager.setLanguage(context, tag)) {
+                    (context as? Activity)?.recreate()
+                }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun WarmLanguageDialog(
+    current: String,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    val options = listOf(
+        "zh-CN" to R.string.lang_option_zh,
+        "en" to R.string.lang_option_en,
+    )
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.settings_language),
+        dismissText = stringResource(R.string.action_cancel),
+        onDismiss = onDismiss,
+        content = {
+            Column {
+                options.forEach { (tag, labelRes) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = tag == current, onClick = { onSelect(tag) })
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppRadio(selected = tag == current, onClick = null)
+                        Text(
+                            text = stringResource(labelRes),
+                            style = AppTheme.typography.body,
+                            color = AppTheme.colors.text.primary,
+                            modifier = Modifier.padding(start = 10.dp),
                         )
                     }
                 }
             }
-
-            // B-2：外观页已移除动态取色开关。
-
-            // 过渡丝滑化·A1：悬浮底栏背景不透明度（默认 0.88）+ 实时预览。
-            // 琉璃下整节隐藏（契约 D-7：琉璃底栏是玻璃片，不读这个偏好；暖陶底栏照旧读）。
-            if (skin != AppSkin.LIULI) {
-                SettingsSection(title = stringResource(R.string.appearance_bottom_nav_section)) {
-                    BottomNavOpacityControl(
-                        opacity = bottomNavOpacity,
-                        onCommit = { viewModel.setBottomNavOpacity(it) },
-                    )
-                }
-            }
-        }
-    }
+        },
+    )
 }
 
-/**
- * 底栏不透明度调节（过渡丝滑化·A1·D3）。拖动期用本地 [live] 即时驱动预览，松手 [onCommit] 才落 DataStore
- * （底栏不在本屏可见，故拖动期无需写盘；预览给即时视觉反馈）。范围 0.5–1.0。
- */
-@Composable
-private fun BottomNavOpacityControl(opacity: Float, onCommit: (Float) -> Unit) {
-    var live by remember(opacity) { mutableStateOf(opacity) }
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.appearance_bottom_nav_opacity_title),
-                modifier = Modifier.weight(1f),
-            )
-            Text("${(live * 100).roundToInt()}%", style = MaterialTheme.typography.titleMedium)
-        }
-        Text(
-            stringResource(R.string.appearance_bottom_nav_opacity_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
-        )
-        BottomNavOpacityPreview(opacity = live)
-        AppSlider(
-            value = live,
-            onValueChange = { live = it },
-            onValueChangeFinished = { onCommit(live) },
-            valueRange = 0.5f..1f,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-    }
-}
-
-/** A1 实时预览：示意内容（两行带色头像）+ 悬浮胶囊栏（按当前不透明度），让滑块拖动即时可见「内容透到栏后」效果。 */
-@Composable
-private fun BottomNavOpacityPreview(opacity: Float) {
-    val colors = AppTheme.colors
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(128.dp)
-            .clip(AppShapes.large)
-            .background(colors.surface.base),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            PreviewContentRow(Color(0xFFFF9500))
-            PreviewContentRow(Color(0xFF30B0C7))
-        }
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-                .clip(AppShapes.full)
-                .background(colors.surface.raised.copy(alpha = opacity))
-                .border(0.5.dp, colors.surface.stroke, AppShapes.full)
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PreviewTab(selected = true)
-            PreviewTab(selected = false)
-            PreviewTab(selected = false)
-            PreviewTab(selected = false)
-        }
-    }
-}
-
-@Composable
-private fun PreviewContentRow(avatarColor: Color) {
-    val colors = AppTheme.colors
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(Modifier.size(34.dp).clip(CircleShape).background(avatarColor))
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Box(Modifier.height(9.dp).width(96.dp).clip(AppShapes.small).background(colors.text.primary.copy(alpha = 0.78f)))
-            Box(Modifier.height(8.dp).width(168.dp).clip(AppShapes.small).background(colors.text.primary.copy(alpha = 0.30f)))
-        }
-    }
-}
-
-@Composable
-private fun PreviewTab(selected: Boolean) {
-    val colors = AppTheme.colors
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier.size(width = 44.dp, height = 26.dp),
-    ) {
-        if (selected) {
-            Box(Modifier.size(width = 44.dp, height = 26.dp).clip(AppShapes.medium).background(colors.accent.primary.copy(alpha = 0.16f)))
-        }
-        Box(Modifier.size(16.dp).clip(CircleShape).background(if (selected) colors.accent.text else colors.text.secondary))
-    }
-}
-
-@Composable
-private fun ModeRow(
-    label: String,
-    selected: Boolean,
-    onSelect: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AppRadio(selected = selected, onClick = null)
-        Text(label, modifier = Modifier.padding(start = 12.dp))
-    }
-}
-
-/**
- * 二选一选项卡（可选前导槽 + 名 + 选中勾）。选中=2dp 强调描边 + 勾；未选=0.5dp 表面分隔。
- * a11y=selectable Role.RadioButton（外层 selectableGroup）。主题节传 [SkinSwatch] 当前导，透明度节不传前导
- * （`leading == null` 时只少那只 30×18 色样盒，其余像素与主题卡一致）。
- */
 @Composable
 private fun OptionCard(
     label: String,
@@ -302,18 +250,13 @@ private fun OptionCard(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         leading?.invoke()
-        Text(
-            label,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         if (selected) {
             Icon(AppActionIcons.Check, contentDescription = null, tint = colors.accent.text, modifier = Modifier.size(18.dp))
         }
     }
 }
 
-/** 脸的色样（底 + 强调两圆叠放·30×18）。色样直接读对应 AppColors 昼档代表色，随色板定义自动跟随。 */
 @Composable
 private fun SkinSwatch(skin: AppSkin) {
     val colors = AppTheme.colors
@@ -327,26 +270,22 @@ private fun SkinSwatch(skin: AppSkin) {
     }
 }
 
-/** 脸的色样（底色 + 强调色·读对应 AppColors 浅档代表色，不复制色值）。 */
 private fun AppSkin.swatchColors(): Pair<Color, Color> = when (this) {
     AppSkin.CLAY -> LightAppColors.surface.base to LightAppColors.accent.primary
     AppSkin.LIULI -> LiuliLightAppColors.surface.base to LiuliLightAppColors.bubble.userEnd
 }
 
-/** 脸 → 显示文案资源。 */
 internal fun AppSkin.labelRes(): Int = when (this) {
     AppSkin.CLAY -> R.string.appearance_palette_clay
     AppSkin.LIULI -> R.string.appearance_palette_liuli
 }
 
-/** 玻璃质感档 → 显示文案资源。 */
 internal fun GlassTier.labelRes(): Int = when (this) {
     GlassTier.FROSTED -> R.string.appearance_glass_frosted
     GlassTier.STANDARD -> R.string.appearance_glass_standard
     GlassTier.SHEER -> R.string.appearance_glass_sheer
 }
 
-/** 深浅模式 → 显示文案资源（与 iOS `AppearanceMode.displayName` 对齐）。 */
 internal fun AppearanceMode.labelRes(): Int = when (this) {
     AppearanceMode.SYSTEM -> R.string.appearance_mode_system
     AppearanceMode.LIGHT -> R.string.appearance_mode_light

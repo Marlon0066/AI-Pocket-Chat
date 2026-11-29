@@ -31,6 +31,7 @@ class InterestNameCapTest {
         affectKernel = mockk(relaxed = true),
         intentKernel = mockk(relaxed = true),
         clock = Clock.fixed(Instant.ofEpochMilli(now), ZoneId.systemDefault()),
+        characterRepo = mockk(relaxed = true),
     )
 
     private val now = 1_700_000_000_000L

@@ -60,8 +60,12 @@ class PromptBuilderImagePartTest {
     private fun List<ChatMessageDto>.userParts(): List<ChatContentPart>? =
         lastOrNull { it.role == PromptBuilder.ROLE_USER }?.contentParts
 
+    /** 剥除卷二在线聊天自动附加的末行 `<time>...</time>` 尾标，聚焦本类关注的图片文本语义。 */
+    private fun String.stripTrailingTimeTag(): String =
+        replace(Regex("""\n<time>[^<\n]{0,60}</time>$"""), "")
+
     private fun List<ChatMessageDto>.userText(): String =
-        lastOrNull { it.role == PromptBuilder.ROLE_USER }?.content.orEmpty()
+        lastOrNull { it.role == PromptBuilder.ROLE_USER }?.content.orEmpty().stripTrailingTimeTag()
 
     // ---------- 挂图路径 ----------
 
@@ -76,7 +80,9 @@ class PromptBuilderImagePartTest {
     @Test
     fun `纯图片消息的 text 段不得漏出内部哨兵`() {
         val parts = build(imageMessage(), visionEnabled = true, attachments = mapOf("m1" to dataUri)).userParts()
-        val text = (parts?.get(0) as ChatContentPart.Text).text
+        val rawText = (parts?.get(0) as ChatContentPart.Text).text
+        assertTrue("在线聊天图片多模态 text 段末尾应带 <time> 尾标：$rawText", rawText.endsWith("</time>"))
+        val text = rawText.stripTrailingTimeTag()
         assertFalse("`[图片]` 是内部哨兵，绝不能喂给模型，实际：$text", text.contains("[图片]"))
         assertEquals("发送了一张图片", text)
     }
@@ -88,7 +94,9 @@ class PromptBuilderImagePartTest {
             visionEnabled = true,
             attachments = mapOf("m1" to dataUri),
         ).userParts()
-        assertEquals("你看这个", (parts?.get(0) as ChatContentPart.Text).text)
+        val rawText = (parts?.get(0) as ChatContentPart.Text).text
+        assertTrue("在线聊天图片多模态 text 段末尾应带 <time> 尾标：$rawText", rawText.endsWith("</time>"))
+        assertEquals("你看这个", rawText.stripTrailingTimeTag())
     }
 
     // ---------- 不挂图的三种回落 ----------

@@ -111,6 +111,17 @@ class LiuliHomeScaffoldTest {
         compose.onAllNodesWithTag(LIULI_NAV_BAND_TAG).assertCountEquals(1)
     }
 
+    /** 双脸底栏重构 T2-7：屏底渐进柔雾带常驻在位且独立 tag 不干扰顶带计数。 */
+    @Test fun 屏底渐进柔雾带常驻在位且不干扰顶带计数() {
+        show(collapsed = false)
+        compose.onAllNodesWithTag(LIULI_BOTTOM_EDGE_TAG).assertCountEquals(1)
+        compose.onAllNodesWithTag(LIULI_NAV_BAND_TAG).assertCountEquals(0)
+        compose.runOnIdle { collapsedState.value = true }
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(LIULI_BOTTOM_EDGE_TAG).assertCountEquals(1)
+        compose.onAllNodesWithTag(LIULI_NAV_BAND_TAG).assertCountEquals(1)
+    }
+
     @Test fun 加号两态位置不动() {
         show(collapsed = false)
         val expanded = compose.onNodeWithContentDescription("发起对话").getUnclippedBoundsInRoot()

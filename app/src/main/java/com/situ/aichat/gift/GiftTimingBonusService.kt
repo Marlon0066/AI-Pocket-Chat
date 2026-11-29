@@ -1,6 +1,9 @@
 package com.situ.aichat.gift
 
+import com.situ.aichat.data.model.AffectField
 import com.situ.aichat.data.model.MoodHistoryEntry
+import com.situ.aichat.prompt.growth.AffectMoodBridge
+import java.time.ZoneId
 import java.util.Calendar
 
 /**
@@ -17,8 +20,13 @@ object GiftTimingBonusService {
     /**
      * 当前时刻对指定角色的时机加成（生日 vs 情绪低落取最大，范围 [1.0, 3.0]）。
      */
-    fun multiplier(birthday: Long?, moodHistory: List<MoodHistoryEntry>, now: Long): Double =
-        maxOf(birthdayMultiplier(birthday, now), moodLowMultiplier(moodHistory, now))
+    fun multiplier(
+        birthday: Long?,
+        moodHistory: List<MoodHistoryEntry>,
+        now: Long,
+        affectField: AffectField? = null,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Double = maxOf(birthdayMultiplier(birthday, now), moodLowMultiplier(moodHistory, now, affectField, zone))
 
     /**
      * 生日当天返回 3.0，否则 1.0（1:1 iOS `birthdayMultiplier`）。
@@ -38,11 +46,16 @@ object GiftTimingBonusService {
     }
 
     /**
-     * 情绪低落判定（1:1 iOS `moodLowMultiplier` 方案 B）：最近 5 条 mood 中**都在 24h 内**、red 达 3 条触发 1.5。
-     *
-     * 条数取 5（非 3）降低敏感度：5 条需 60% red（3/5）才触发，比 2/3 门槛更稳健。24h 内不够 3 条 → 不触发。
+     * 情绪低落判定：优先读实时松弛情绪场（`AffectMoodBridge.isLowMood`），无信号或未低落时向下兼容既有
+     * `moodHistory` 方案 B（最近 5 条都在 24h 内、red 达 3 条触发 1.5）。
      */
-    fun moodLowMultiplier(moodHistory: List<MoodHistoryEntry>, now: Long): Double {
+    fun moodLowMultiplier(
+        moodHistory: List<MoodHistoryEntry>,
+        now: Long,
+        affectField: AffectField? = null,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Double {
+        if (affectField != null && AffectMoodBridge.isLowMood(affectField, now, zone)) return 1.5
         val recent5 = moodHistory.sortedByDescending { it.timestamp }.take(5)
         if (recent5.isEmpty()) return 1.0
 

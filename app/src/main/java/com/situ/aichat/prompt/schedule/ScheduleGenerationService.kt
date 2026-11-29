@@ -6,11 +6,13 @@ import com.situ.aichat.data.local.entity.CharacterDailyScheduleEntity
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.ScheduleEventEntity
 import com.situ.aichat.data.model.EconomicStatusTier
+import com.situ.aichat.data.model.affectField
 import com.situ.aichat.data.remote.llm.ApiConfigValues
 import com.situ.aichat.data.remote.llm.ChatMessageDto
 import com.situ.aichat.data.remote.llm.ResponseFormatDto
 import com.situ.aichat.diagnostics.ContextLogService
 import com.situ.aichat.diagnostics.LogSource
+import com.situ.aichat.prompt.growth.AffectMoodBridge
 import com.situ.aichat.prompt.memory.MemoryService
 import com.situ.aichat.util.JSONExtractor
 import kotlinx.coroutines.delay
@@ -196,14 +198,16 @@ class ScheduleGenerationService @Inject constructor(
         ScheduleLivenessPromptSections.interestsLine(character)?.let { sections.add(it) }
         // 所在城市：joinedWorld 时用世界城名覆盖（§3.5），否则维持现行 character.cityName 回退（未加入=字节级不变）。
         sections.add("所在城市：${request.worldCityName ?: fallbackText(character.cityName, "未知城市")}")
-        val moodText = listOf(character.lastMoodEmoji, character.lastMoodText)
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .joinToString(" ")
+        val moodAtMillis = date.atTime(12, 0).atZone(request.zone).toInstant().toEpochMilli()
+        val moodText = AffectMoodBridge.summaryLabel(character.affectField, moodAtMillis, request.zone)
+            ?: listOf(character.lastMoodEmoji, character.lastMoodText)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .joinToString(" ")
         sections.add("当前心情：${moodText.ifEmpty { "未设定" }}")
-        // 心情走向（图纸 C4·§4-C·!backfill）：近 5 条情绪历史的趋势，给这一天定基调。
+        // 心情走向（图纸 C4·§4-C·!backfill）：兼容低频 affect 快照与既有情绪历史，不足时回退实时情绪场。
         if (!request.isBackfill) {
-            ScheduleLivenessPromptSections.moodTrendLine(character)?.let { sections.add(it) }
+            ScheduleLivenessPromptSections.moodTrendLine(character, moodAtMillis, request.zone)?.let { sections.add(it) }
         }
         if (character.backstory.trim().isNotEmpty()) {
             sections.add("背景补充：${character.backstory.trim()}")

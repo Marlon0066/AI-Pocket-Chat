@@ -57,7 +57,7 @@ class SettingsContractPrefsAndTtsTest {
         assertEquals(AppearanceMode.SYSTEM, prefs.appearanceMode.first())
         assertEquals(AppSkin.DEFAULT, prefs.appSkin.first())
         assertEquals(GlassTier.SHEER, prefs.glassTier.first())
-        assertEquals(0.88f, prefs.bottomNavOpacity.first(), 1e-4f)
+        assertEquals(0.90f, prefs.bottomNavOpacity.first(), 1e-4f)
         assertFalse(prefs.useDynamicColor.first())
         assertFalse(prefs.advancedModeEnabled.first())
 

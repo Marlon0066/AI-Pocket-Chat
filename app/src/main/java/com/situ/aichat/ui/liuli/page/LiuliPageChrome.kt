@@ -1,6 +1,8 @@
 package com.situ.aichat.ui.liuli.page
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,8 +22,11 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -33,8 +38,12 @@ import androidx.compose.ui.unit.sp
 import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTypography
+import com.situ.aichat.ui.designsystem.Palette
 import com.situ.aichat.ui.liuli.designsystem.LiuliShapes
 import com.situ.aichat.ui.liuli.designsystem.LiuliTheme
+import com.situ.aichat.ui.liuli.glass.LiuliGlassEngine
+import com.situ.aichat.ui.liuli.glass.LocalLiuliGlassThick
+import com.situ.aichat.ui.liuli.glass.currentLiuliGlassEngine
 import com.situ.aichat.ui.liuli.glass.liuliGlass
 import com.situ.aichat.ui.theme.LocalIsDarkTheme
 
@@ -53,6 +62,28 @@ private val COMPACT_BAR_SLIDE = 6.dp
 
 /** 悬浮胶囊顶栏两侧内缩（琉璃 2.0 卷二 §4.8-1）：= gutter 20 − 4——40dp 返回圆钮在 x = 20 时落在胶囊内 4dp、上下各 2dp。 */
 private val COMPACT_PILL_INSET = 16.dp
+
+/** 非 Haze 引擎（毛玻璃 / 兜底）在浅色模式下跨深色底板时的柔白衬底透明度（复核 R1 裁决 D-3：由 0.30f 上调至 0.38f，使压 #0B0D1A 主/次字均 ≥ 4.5:1）。 */
+internal const val DARK_CARD_FROST_BOOST_ALPHA = 0.38f
+
+/** 深色底板滚出收起顶栏的退出比例门槛（底缘落到顶栏底 35% 以上才视为仍在压住顶栏·§3-3 锁定 0.35f）。 */
+private const val DARK_CARD_OVERLAP_EXIT_RATIO = 0.35f
+
+/**
+ * 判断恒暗大卡（如动态页 `WorldHeroCard`）此刻是否正位于收起态顶栏下方（纯函数·T1）。
+ * 未收起、卡片尚未测量（高 ≤ 0）或顶栏底缘无效时恒为 `false`。
+ */
+internal fun liuliOverlapsDarkCard(
+    collapsed: Boolean,
+    cardTopInRootPx: Float,
+    cardBottomInRootPx: Float,
+    barBottomInRootPx: Float,
+): Boolean =
+    collapsed &&
+        barBottomInRootPx > 0f &&
+        cardBottomInRootPx > cardTopInRootPx &&
+        cardTopInRootPx < barBottomInRootPx &&
+        cardBottomInRootPx > barBottomInRootPx * DARK_CARD_OVERLAP_EXIT_RATIO
 
 /**
  * 大标题带（列表的第 0 个 item / 卡片流的第一项）：顶 + 2 起、40 高、左 20，
@@ -128,10 +159,19 @@ fun BoxScope.LiuliCompactTopBar(
     subBar: (@Composable () -> Unit)? = null,
     /** 书名后的小字（琉璃 2.0 卷六·三·下甲·阅读器「· 第 N 章」·加法零回归：null = 原渲染）。 */
     titleSuffix: String? = null,
+    /** 浅色模式下身后正被深色底板（如动态页星球卡）穿过时开启高对比垫底（Haze 2.1 卷一 §4.2）。 */
+    overDarkBackdrop: Boolean = false,
 ) {
     val dark = LocalIsDarkTheme.current
     val reduceMotion = rememberReduceMotion()
     val slidePx = with(LocalDensity.current) { COMPACT_BAR_SLIDE.roundToPx() }
+    val boostLight = overDarkBackdrop && !dark
+    val engine = currentLiuliGlassEngine()
+    val boostAlpha by animateFloatAsState(
+        targetValue = if (boostLight && engine != LiuliGlassEngine.HAZE) DARK_CARD_FROST_BOOST_ALPHA else 0f,
+        animationSpec = if (reduceMotion) snap() else tween(COMPACT_BAR_MS),
+        label = "liuliTopBarDarkBoost",
+    )
     AnimatedVisibility(
         visible = visible,
         modifier = Modifier.align(Alignment.TopCenter),
@@ -148,12 +188,16 @@ fun BoxScope.LiuliCompactTopBar(
     ) {
         Column(Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars))
-            Box(
-                Modifier
-                    .padding(horizontal = COMPACT_PILL_INSET)
-                    .fillMaxWidth()
-                    .liuliGlass(LiuliShapes.compactPill, dark = dark),
-            ) {
+            CompositionLocalProvider(LocalLiuliGlassThick provides (LocalLiuliGlassThick.current || boostLight)) {
+                Box(
+                    Modifier
+                        .padding(horizontal = COMPACT_PILL_INSET)
+                        .fillMaxWidth()
+                        .liuliGlass(LiuliShapes.compactPill, dark = dark)
+                        .drawBehind {
+                            if (boostAlpha > 0f) drawRect(Palette.White.copy(alpha = boostAlpha))
+                        },
+                ) {
                 Column(Modifier.fillMaxWidth()) {
                     Box(Modifier.fillMaxWidth().height(LiuliPageGeometry.compactBar), contentAlignment = Alignment.Center) {
                         if (leading != null) {
@@ -219,6 +263,7 @@ fun BoxScope.LiuliCompactTopBar(
                         )
                     }
                 }
+            }
             }
         }
     }

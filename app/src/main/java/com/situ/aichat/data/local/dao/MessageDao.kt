@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.Flow
 /** 补账投影：角色 uuid + 该角色最早一条「非空内容」消息时间戳（谓词与 [MessageDao.nonEmptyTimestampsForCharacter] 同源 = 资料页「初次相识」）。 */
 data class CharacterFirstMessageRow(val characterUuid: String, val ts: Long)
 
+/** 卷二 R1：全会话在线轮数轻投影（仅 3 列·不含正文/向量，供长会话突破 500 条截取上限时保持 8 轮阶梯滑窗单调计数）。 */
+data class MessageRoundSlot(val roleRaw: String, val isPartOfVoiceCall: Boolean, val isOfflineMode: Boolean)
+
 @Dao
 interface MessageDao {
     /** 按消息 UUID 反查其会话 UUID（P14.2b 全天日程的 userInteraction 事件点击→跳对应会话）。 */
@@ -121,6 +124,15 @@ interface MessageDao {
             "FROM messages WHERE conversationUuid = :conversationUuid ORDER BY timestamp DESC, messageUUID DESC LIMIT :limit",
     )
     suspend fun getRecent(conversationUuid: String, limit: Int): List<MessageEntity>
+
+    /** 卷二 R1：全会话在线消息的 3 列倒序轻投影，与在线窗口过滤谓词及 [getRecent] 排序同源，供阶梯滑窗算单调总轮数。 */
+    @Query(
+        "SELECT roleRaw, isPartOfVoiceCall, isOfflineMode FROM messages " +
+            "WHERE conversationUuid = :conversationUuid " +
+            "AND (isOfflineMode = 0 OR messageKindRaw = 'offline_marker_end') " +
+            "ORDER BY timestamp DESC, messageUUID DESC",
+    )
+    suspend fun onlineRoundSlotsDesc(conversationUuid: String): List<MessageRoundSlot>
 
     /**
      * 近期「可见」消息（倒序），与日常聊天列表 [observeVisibleWindowed] 同源过滤：排除暂扣未投递的忙碌延迟消息（B5）、

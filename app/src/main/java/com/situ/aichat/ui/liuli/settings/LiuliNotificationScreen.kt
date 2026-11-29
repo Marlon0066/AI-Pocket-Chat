@@ -44,13 +44,14 @@ import com.situ.aichat.ui.liuli.page.LiuliLargeTitle
 import com.situ.aichat.ui.liuli.page.LiuliPage
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
 import com.situ.aichat.ui.liuli.page.rememberLargeTitleCollapsed
+import com.situ.aichat.ui.settings.LiuliNotificationQuietHoursSheet
 import com.situ.aichat.ui.settings.NotificationSettingsViewModel
 import com.situ.aichat.work.BackgroundReliability
 
 /** 页底留白（同设置主页）。 */
 private val PAGE_BOTTOM = 24.dp
 
-/** 「其他通知」6 项开关聚合态，避免纯参数内容层签名过长。 */
+/** 「其他通知」开关聚合态（动态圈子由 momentNewPostEnabled || momentInteractionEnabled 合并呈现）。 */
 @Immutable
 internal data class LiuliOtherNotificationsState(
     val milestoneEnabled: Boolean = true,
@@ -62,8 +63,8 @@ internal data class LiuliOtherNotificationsState(
 )
 
 /**
- * 通知设置页（琉璃·设置全面重构卷四 B-4 / B-5 / D-6）。与暖陶 `NotificationSettingsScreen` 共用
- * [NotificationSettingsViewModel]；权限流（launcher + `ON_RESUME` 复查）逐字对齐。
+ * 通知与后台保障合页（琉璃·卷二 §4.5）。与暖陶 `NotificationSettingsScreen` 共用
+ * [NotificationSettingsViewModel]；权限与免电池优化均绑定 `ON_RESUME` 自动复查。
  */
 @Composable
 fun LiuliNotificationScreen(
@@ -89,6 +90,7 @@ fun LiuliNotificationScreen(
     val redPacketExpiringEnabled by viewModel.redPacketExpiringEnabled.collectAsStateWithLifecycle()
 
     var hasPermission by remember { mutableStateOf(NotificationPermission.isGranted(context)) }
+    var batteryExempt by remember { mutableStateOf(BackgroundReliability.isIgnoringBatteryOptimizations(context)) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         hasPermission = NotificationPermission.isGranted(context)
     }
@@ -96,7 +98,10 @@ fun LiuliNotificationScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) hasPermission = NotificationPermission.isGranted(context)
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasPermission = NotificationPermission.isGranted(context)
+                batteryExempt = BackgroundReliability.isIgnoringBatteryOptimizations(context)
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -104,6 +109,7 @@ fun LiuliNotificationScreen(
 
     LiuliNotificationContent(
         hasPermission = hasPermission,
+        batteryExempt = batteryExempt,
         globalEnabled = globalEnabled,
         quietHoursEnabled = quietHoursEnabled,
         quietHoursStart = quietHoursStart,
@@ -123,6 +129,8 @@ fun LiuliNotificationScreen(
         disabledIds = disabledIds,
         onGrantPermission = { permissionLauncher.launch(NotificationPermission.PERMISSION) },
         onOpenSystemSettings = { BackgroundReliability.openAppDetailsSettings(context) },
+        onRequestBatteryExemption = { BackgroundReliability.requestIgnoreBatteryOptimizations(context) },
+        onOpenAutoStart = { BackgroundReliability.openAutoStartSettings(context) },
         onSetGlobalEnabled = { viewModel.setGlobalEnabled(it) },
         onSetQuietHoursEnabled = { viewModel.setQuietHoursEnabled(it) },
         onSetQuietHoursStart = { viewModel.setQuietHoursStartMinute(it) },
@@ -131,8 +139,7 @@ fun LiuliNotificationScreen(
         onSetCalendarMode = { viewModel.setCalendarReminderMode(it) },
         onSetEconomyTier = { viewModel.setEconomyTier(it) },
         onSetMilestoneEnabled = { viewModel.setMilestoneEnabled(it) },
-        onSetMomentNewPostEnabled = { viewModel.setMomentNewPostEnabled(it) },
-        onSetMomentInteractionEnabled = { viewModel.setMomentInteractionEnabled(it) },
+        onSetMomentCircleEnabled = { viewModel.setMomentNotificationsEnabled(it) },
         onSetStoryFinishedEnabled = { viewModel.setStoryFinishedEnabled(it) },
         onSetMeetingReminderEnabled = { viewModel.setMeetingReminderEnabled(it) },
         onSetRedPacketExpiringEnabled = { viewModel.setRedPacketExpiringEnabled(it) },
@@ -142,7 +149,7 @@ fun LiuliNotificationScreen(
     )
 }
 
-/** 通知页内容层（纯参数·可测）。节序与暖陶逐项对齐。 */
+/** 通知与后台保障内容层（纯参数·可测）。节序与暖陶逐项对齐。 */
 @Composable
 internal fun LiuliNotificationContent(
     hasPermission: Boolean,
@@ -165,20 +172,24 @@ internal fun LiuliNotificationContent(
     onSetCharacterEnabled: (String, Boolean) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    batteryExempt: Boolean = true,
+    onRequestBatteryExemption: () -> Unit = {},
+    onOpenAutoStart: () -> Unit = {},
     worldTier: String = AppSettings.WORLD_NOTIFICATION_GENTLE,
     other: LiuliOtherNotificationsState = LiuliOtherNotificationsState(),
     onSetWorldTier: (String) -> Unit = {},
     onSetMilestoneEnabled: (Boolean) -> Unit = {},
-    onSetMomentNewPostEnabled: (Boolean) -> Unit = {},
-    onSetMomentInteractionEnabled: (Boolean) -> Unit = {},
+    onSetMomentCircleEnabled: (Boolean) -> Unit = {},
     onSetStoryFinishedEnabled: (Boolean) -> Unit = {},
     onSetMeetingReminderEnabled: (Boolean) -> Unit = {},
     onSetRedPacketExpiringEnabled: (Boolean) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
 ) {
-    val title = stringResource(R.string.notif_settings_title)
+    val title = stringResource(R.string.notif_bg_page_title)
     val bottomInset = PAGE_BOTTOM + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val disabledReason = if (!globalEnabled) stringResource(R.string.notif_disabled_reason) else null
+    var showQuietSheet by remember { mutableStateOf(false) }
+
     LiuliPage(
         title = title,
         onBack = onBack,
@@ -207,16 +218,19 @@ internal fun LiuliNotificationContent(
             item(key = "groups") {
                 Column(Modifier.fillMaxWidth().padding(horizontal = LiuliPageGeometry.gutter)) {
                     if (!hasPermission) permissionGroup(onGrantPermission, onOpenSystemSettings)
+                    reliabilityStatusCard(
+                        batteryExempt = batteryExempt,
+                        onRequestExemption = onRequestBatteryExemption,
+                        onOpenAutoStart = onOpenAutoStart,
+                    )
                     globalSwitchGroup(globalEnabled, onSetGlobalEnabled)
-                    quietHoursGroup(
-                        enabled = quietHoursEnabled,
+                    quietHoursEntryGroup(
+                        quietEnabled = quietHoursEnabled,
                         controlsEnabled = globalEnabled,
                         disabledReason = disabledReason,
                         startMinute = quietHoursStart,
                         endMinute = quietHoursEnd,
-                        onSetEnabled = onSetQuietHoursEnabled,
-                        onSetStart = onSetQuietHoursStart,
-                        onSetEnd = onSetQuietHoursEnd,
+                        onClick = { showQuietSheet = true },
                     )
                     worldNotificationGroup(
                         tier = worldTier,
@@ -226,16 +240,15 @@ internal fun LiuliNotificationContent(
                     )
                     calendarModeGroup(calendarMode, onSetCalendarMode)
                     economyGroup(economyTier, onSetEconomyTier)
-                    otherNotificationsGroup(
+                    OtherNotificationsGroup(
                         state = other,
                         onSetMilestoneEnabled = onSetMilestoneEnabled,
-                        onSetMomentNewPostEnabled = onSetMomentNewPostEnabled,
-                        onSetMomentInteractionEnabled = onSetMomentInteractionEnabled,
+                        onSetMomentCircleEnabled = onSetMomentCircleEnabled,
                         onSetStoryFinishedEnabled = onSetStoryFinishedEnabled,
                         onSetMeetingReminderEnabled = onSetMeetingReminderEnabled,
                         onSetRedPacketExpiringEnabled = onSetRedPacketExpiringEnabled,
                     )
-                    perCharacterGroup(
+                    PerCharacterGroup(
                         characters = characters,
                         disabledIds = disabledIds,
                         controlsEnabled = globalEnabled,
@@ -246,5 +259,17 @@ internal fun LiuliNotificationContent(
                 }
             }
         }
+    }
+
+    if (showQuietSheet) {
+        LiuliNotificationQuietHoursSheet(
+            enabled = quietHoursEnabled,
+            startMinute = quietHoursStart,
+            endMinute = quietHoursEnd,
+            onSetEnabled = onSetQuietHoursEnabled,
+            onSetStart = onSetQuietHoursStart,
+            onSetEnd = onSetQuietHoursEnd,
+            onDismiss = { showQuietSheet = false },
+        )
     }
 }

@@ -151,6 +151,7 @@ fun LiuliCircleButton(
     modifier: Modifier = Modifier,
     size: Dp = 40.dp,
     enabled: Boolean = true,
+    blurEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val dark = LocalIsDarkTheme.current
@@ -165,7 +166,7 @@ fun LiuliCircleButton(
                 .size(size)
                 // 同上：alpha 排在圆玻璃之前，否则禁用态只有图标发灰、玻璃片仍满色。
                 .alpha(if (enabled) 1f else DISABLED_ALPHA)
-                .liuliGlass(CircleShape, dark = dark, role = LiuliGlassRole.Button)
+                .liuliGlass(CircleShape, dark = dark, role = LiuliGlassRole.Button, blurEnabled = blurEnabled)
                 .liuliPressBrighten(interaction, enabled)
                 .liuliPressLight(dark, enabled)
                 .clickable(

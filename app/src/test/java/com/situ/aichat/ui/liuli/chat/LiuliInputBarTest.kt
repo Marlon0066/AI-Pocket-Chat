@@ -235,10 +235,11 @@ class LiuliInputBarTest {
         compose.onNodeWithText("上滑取消 · 松开发送").assertIsDisplayed()
     }
 
-    /** 同一份组合里可翻的三件瞬态件（`setContent` 每个用例只许调一次）。 */
+    /** 同一份组合里可翻的三件瞬态件与录音态（`setContent` 每个用例只许调一次）。 */
     private var liveReply by mutableStateOf<MessageEntity?>(null)
     private var liveHint by mutableStateOf(false)
     private var liveCalendar by mutableStateOf<CalendarAction?>(null)
+    private var liveRecording by mutableStateOf(false)
 
     private fun setLiveBar() {
         compose.setContent {
@@ -271,7 +272,7 @@ class LiuliInputBarTest {
                     onStartRecording = {},
                     onRecordingDrag = {},
                     onFinishRecording = {},
-                    voiceRecording = false,
+                    voiceRecording = liveRecording,
                     voiceRecordingLevel = 0f,
                     voiceRecordingDurationMs = 0L,
                     voiceRecordingCancelling = false,
@@ -297,5 +298,28 @@ class LiuliInputBarTest {
         input = ""
         setBar(voiceRecording = true)
         compose.onNodeWithContentDescription("按住录音").assertExists()
+    }
+
+    @Test fun recordingToggle_keepsMicMounted_andRestoresAlignedRowWithoutPhantomGap() {
+        // Haze 2.1 卷一 T2-1（E4）：闲置 ↔ 录音切回后麦克风持续在场，三片底缘齐平且无幽灵缝。
+        input = ""
+        liveRecording = false
+        setLiveBar()
+        compose.onNodeWithContentDescription("按住录音").assertIsDisplayed()
+
+        liveRecording = true
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("按住录音").assertExists()
+        compose.onNodeWithText("上滑取消 · 松开发送").assertIsDisplayed()
+
+        liveRecording = false
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("按住录音").assertIsDisplayed()
+        val bar = compose.onNodeWithTag("bar").getUnclippedBoundsInRoot()
+        val plus = compose.onNodeWithContentDescription("打开功能面板").getUnclippedBoundsInRoot()
+        val field = compose.onNodeWithContentDescription("说点什么…").getUnclippedBoundsInRoot()
+        assertEquals("切回闲置后三片行上方无幽灵缝", field.top.value, bar.top.value, 0.5f)
+        assertEquals("切回闲置后离屏底 12dp", 12f, (bar.bottom - field.bottom).value, 0.5f)
+        assertEquals("切回闲置后「+」视觉底缘与输入胶囊齐平", field.bottom.value + 2f, plus.bottom.value, 0.5f)
     }
 }

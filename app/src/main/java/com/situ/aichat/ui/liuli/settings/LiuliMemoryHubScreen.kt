@@ -40,11 +40,10 @@ fun LiuliMemoryHubScreen(
     LiuliMemoryHubContent(
         settings = settings,
         memoryCallbacks = LiuliMemoryCallbacks(
+            onApplyPreset = memoryViewModel::applyPreset,
             onSetShortTermLength = memoryViewModel::setShortTermMemoryLength,
             onSetAutoSummarizeInterval = memoryViewModel::setAutoSummarizeInterval,
-            onSetCooldownMinutes = memoryViewModel::setMemorySummaryCooldownMinutes,
             onSetSummaryMaxLength = memoryViewModel::setMemorySummaryMaxLength,
-            onSetProgressive = memoryViewModel::setProgressiveCompressionEnabled,
             onSetStructuredInterval = memoryViewModel::setStructuredMemoryInterval,
             onSetVectorThreshold = memoryViewModel::setVectorSearchThreshold,
             onSetMeetingMemoryInjectCount = memoryViewModel::setMeetingMemoryInjectCount,

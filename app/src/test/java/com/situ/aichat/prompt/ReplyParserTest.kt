@@ -348,4 +348,18 @@ class ReplyParserTest {
         assertEquals("正文", ReplyParser.stripInternalAssistantTags(frame + "正文"))
         assertEquals("正文", ReplyParser.decontaminateAssistantContent(frame + "正文"))
     }
+
+    // MARK: - <time> 尾标回声剥除（卷二 §3.1 / §5 E6 / §7 T1-3）
+
+    @Test
+    fun timeTagEcho_strippedFromReply_normalAngleBracketsUntouched() {
+        val tag = "<time>2026-11-28 周六 11:05 上午</time>"
+        assertEquals("你好", ReplyParser.sanitizeAssistantResponse("$tag 你好"))
+        assertEquals("你好", ReplyParser.sanitizeAssistantResponse("你好\n$tag"))
+        assertEquals("你好", ReplyParser.sanitizeAssistantResponse("你好$tag"))
+        assertEquals("", ReplyParser.sanitizeAssistantResponse(tag))
+        // 普通含尖括号文本不被误伤
+        assertEquals("a < b 且 c > d", ReplyParser.sanitizeAssistantResponse("a < b 且 c > d"))
+        assertEquals("<span>保留</span>", ReplyParser.sanitizeAssistantResponse("<span>保留</span>"))
+    }
 }

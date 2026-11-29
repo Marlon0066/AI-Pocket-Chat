@@ -152,4 +152,45 @@ class ChatMessageDtoSerializerTest {
         assertEquals("你好", decoded.content)
         assertNull(decoded.contentParts)
     }
+
+    @Test fun `cache_control serializes only when non-null and round-trips`() {
+        val withCc = ChatMessageDto(
+            role = "system",
+            contentParts = listOf(ChatContentPart.Text("前缀", CacheControlDto.EPHEMERAL)),
+        )
+        val encodedWithCc = encode(withCc)
+        assertEquals(
+            """{"role":"system","content":[{"type":"text","text":"前缀","cache_control":{"type":"ephemeral"}}]}""",
+            encodedWithCc,
+        )
+        val decoded = json.decodeFromString(ChatMessageDto.serializer(), encodedWithCc)
+        assertEquals(withCc.contentParts, decoded.contentParts)
+
+        val withoutCc = ChatMessageDto(
+            role = "system",
+            contentParts = listOf(ChatContentPart.Text("前缀", null)),
+        )
+        assertEquals(
+            """{"role":"system","content":[{"type":"text","text":"前缀"}]}""",
+            encode(withoutCc),
+        )
+    }
+
+    @Test fun `prompt_cache_key serializes on ChatRequestDto only when non-null`() {
+        val withKey = ChatRequestDto(
+            model = "gpt-5",
+            messages = listOf(ChatMessageDto(role = "user", content = "hi")),
+            stream = true,
+            promptCacheKey = "apc-conv-1",
+        )
+        assertEquals(
+            """{"model":"gpt-5","messages":[{"role":"user","content":"hi"}],"stream":true,"prompt_cache_key":"apc-conv-1"}""",
+            json.encodeToString(ChatRequestDto.serializer(), withKey),
+        )
+        val withoutKey = withKey.copy(promptCacheKey = null)
+        assertEquals(
+            """{"model":"gpt-5","messages":[{"role":"user","content":"hi"}],"stream":true}""",
+            json.encodeToString(ChatRequestDto.serializer(), withoutKey),
+        )
+    }
 }

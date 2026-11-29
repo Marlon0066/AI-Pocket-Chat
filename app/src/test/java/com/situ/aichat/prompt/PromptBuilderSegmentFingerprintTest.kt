@@ -127,24 +127,23 @@ class PromptBuilderSegmentFingerprintTest {
     @Test
     fun saverBlockSegment_fingerprintOfMovedMessage() {
         val result = build(saver = true)
-        val saved = result.segments.single { it.name == "每轮会变的内容（省钱模式）" }
+        val saved = result.segments.single { it.name == "每轮会变的内容（智能缓存）" }
         val lastUser = result.messages.indexOfLast { it.role == "user" }
-        val moved = result.messages[lastUser - 1]
+        val moved = result.messages[lastUser + 1]
         assertEquals("system", moved.role)
-        // 复核 R1：与请求形状里这条消息的指纹同源（缓存断点按它认挪位块）
-        assertEquals(LogRequestShape.of(result.messages).fingerprints[lastUser - 1], saved.fingerprint)
+        // 卷二 P4：与请求形状里最新 user 之后那条挪位消息的指纹同源（缓存断点按它认挪位块）
+        assertEquals(LogRequestShape.of(result.messages).fingerprints[lastUser + 1], saved.fingerprint)
     }
 
     /**
-     * 复核 R1 🔴-1：缓存断点靠「挪位段指纹 == 请求形状里那条消息的指纹」认出挪位块——两边必须同源。
-     * 真 [PromptBuilder] 连着两轮：省钱模式开 → 断在上一轮的挪位块（SAVED_BLOCK·正常）；关 → 只在末尾（TAIL）。
-     * 修前两边一个算「块文字」一个算「整条消息」，永远对不上，开着省钱模式每轮都被误报成「中间的消息变了」。
+     * 复核 R1 🔴-1 + 卷二 P4：缓存断点靠「挪位段指纹 == 请求形状里那条消息的指纹」认出挪位块——两边必须同源。
+     * 真 [PromptBuilder] 连着两轮：智能缓存开 → 断在上一轮 P4 挪位块（SAVED_BLOCK·正常）；关 → 只在末尾（TAIL）。
      */
     @Test
     fun R1_真提示词连续两轮_开省钱模式断在挪位块_关着只在末尾() {
         val on1 = build(saver = true)
         val on2 = build(saver = true, history = turn2)
-        val blockAt = on1.messages.indexOfLast { it.role == "user" } - 1
+        val blockAt = on1.messages.indexOfLast { it.role == "user" } + 1
         assertEquals("system", on1.messages[blockAt].role)
         val on = CacheBreakAnalyzer.analyze(LogRequestShape.of(on2.messages), on2.segments, LogRequestShape.of(on1.messages), on1.segments)
         assertEquals(CacheBreakKind.SAVED_BLOCK, on.kind)

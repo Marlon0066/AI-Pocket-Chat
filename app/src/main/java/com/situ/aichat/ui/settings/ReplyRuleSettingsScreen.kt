@@ -3,6 +3,7 @@ package com.situ.aichat.ui.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -21,39 +22,39 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.model.AppSettings
-import com.situ.aichat.ui.chat.ChatMessageDispatcher
 import com.situ.aichat.ui.components.SettingsRangeStepper
 import com.situ.aichat.ui.components.SettingsSection
 import com.situ.aichat.ui.components.SettingsSliderRow
 import com.situ.aichat.ui.components.SettingsSwitchRow
 import com.situ.aichat.ui.components.contentMaxWidth
+import com.situ.aichat.ui.designsystem.AppSettingsRow
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTopBar
 import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * 暖陶回复设置页（设置全面重构卷二）：
- * 发送等待时间 + 回复条数（范围钮）+ 创造力 + 说话方式（自然短句口吻、消息情绪动画）。
- * 语音条回复轮次已搬至独立「语音」页。
+ * 暖陶「聊天与表情」设置页（卷二 §4.7）：
+ * 退役合并等待窗滑杆（后台锁定智能 1.2s–3.2s 自适应），保留回复段数、创造力与说话方式，
+ * 底部合入「表情包」开关与自定义/预置表情包管理入口。
  */
 @Composable
 fun ReplyRuleSettingsScreen(
     onBack: () -> Unit,
+    onOpenStickerManagement: () -> Unit = {},
     viewModel: ReplyRuleSettingsViewModel = hiltViewModel(),
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
-    val waitSeconds by viewModel.chatSendWaitSeconds.collectAsStateWithLifecycle()
     val chatModelIsThinking by viewModel.chatModelIsThinking.collectAsStateWithLifecycle()
     ReplyRuleSettingsContent(
         settings = s,
-        waitSeconds = waitSeconds,
         chatModelIsThinking = chatModelIsThinking,
-        onSetWaitSeconds = viewModel::setChatSendWaitSeconds,
         onSetSegmentRange = viewModel::setReplySegmentRange,
         onSetTemperature = viewModel::setLlmTemperature,
         onSetTextingTone = viewModel::setTextingToneEnabled,
         onSetEmotionAnimation = viewModel::setEmotionAnimationEnabled,
+        onSetCanSendStickers = viewModel::setCharacterCanSendStickersEnabled,
+        onOpenStickerManagement = onOpenStickerManagement,
         onBack = onBack,
     )
 }
@@ -62,13 +63,13 @@ fun ReplyRuleSettingsScreen(
 @Composable
 internal fun ReplyRuleSettingsContent(
     settings: AppSettings,
-    waitSeconds: Float,
     chatModelIsThinking: Boolean,
-    onSetWaitSeconds: (Float) -> Unit,
     onSetSegmentRange: (Int, Int) -> Unit,
     onSetTemperature: (Double) -> Unit,
     onSetTextingTone: (Boolean) -> Unit,
-    onSetEmotionAnimation: (Boolean) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onSetEmotionAnimation: (Boolean) -> Unit = {},
+    onSetCanSendStickers: (Boolean) -> Unit = {},
+    onOpenStickerManagement: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     val seg = settings.sanitizedReplySegmentRange
@@ -78,7 +79,7 @@ internal fun ReplyRuleSettingsContent(
     Scaffold(
         topBar = {
             AppTopBar(
-                title = stringResource(R.string.reply_rule_title),
+                title = stringResource(R.string.chat_and_stickers_title),
                 onBack = onBack,
                 lifted = lifted,
             )
@@ -92,23 +93,6 @@ internal fun ReplyRuleSettingsContent(
                 .contentMaxWidth(),
         ) {
             Spacer(Modifier.height(8.dp))
-
-            SettingsSection(
-                title = stringResource(R.string.chat_send_wait_section_title),
-                footer = stringResource(R.string.chat_send_wait_footer),
-            ) {
-                SettingsSliderRow(
-                    label = stringResource(R.string.chat_send_wait_label),
-                    valueLabel = stringResource(R.string.chat_send_wait_value_seconds, waitSeconds),
-                    value = waitSeconds,
-                    valueRange = 0.5f..5f,
-                    steps = 8,
-                    defaultValue = ChatMessageDispatcher.DEFAULT_WAIT_SECONDS,
-                    startLabel = stringResource(R.string.settings_reply_wait_start),
-                    endLabel = stringResource(R.string.settings_reply_wait_end),
-                    onValueChange = { onSetWaitSeconds((it * 2).roundToInt() / 2f) },
-                )
-            }
 
             SettingsSection(
                 title = stringResource(R.string.reply_rule_section_segments),
@@ -162,11 +146,20 @@ internal fun ReplyRuleSettingsContent(
                     checked = settings.textingToneEnabled,
                     onCheckedChange = onSetTextingTone,
                 )
+            }
+
+            SettingsSection(title = stringResource(R.string.sticker_settings_section)) {
                 SettingsSwitchRow(
-                    title = stringResource(R.string.chat_effect_emotion_title),
-                    subtitle = stringResource(R.string.chat_effect_emotion_subtitle),
-                    checked = settings.emotionAnimationEnabled,
-                    onCheckedChange = onSetEmotionAnimation,
+                    title = stringResource(R.string.sticker_allow_char_title),
+                    subtitle = stringResource(R.string.sticker_allow_char_sub),
+                    checked = settings.characterCanSendStickersEnabled,
+                    onCheckedChange = onSetCanSendStickers,
+                )
+                AppSettingsRow(
+                    title = stringResource(R.string.sticker_manage_entry_title),
+                    showChevron = true,
+                    onClick = onOpenStickerManagement,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 

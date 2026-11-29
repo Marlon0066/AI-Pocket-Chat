@@ -53,6 +53,8 @@ object ReplyParser {
         Regex("""\[offline_invite\|[^\]]+\]"""),
         Regex("""\[offline_end\]"""),
         Regex("""\{[^{}]*"type"\s*:\s*"offline_(?:end|invite)"[^{}]*\}"""),
+        // 卷二 §3.1/§6：剥除弱模型偶发回声的用户尾标 `<time>yyyy-MM-dd 周X HH:mm 时段</time>`。
+        MessageTimestampTag.ECHO_STRIP_REGEX,
     )
 
     /**

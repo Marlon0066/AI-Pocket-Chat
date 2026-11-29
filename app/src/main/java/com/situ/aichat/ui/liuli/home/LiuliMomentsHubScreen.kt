@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,8 +18,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -26,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.ui.components.contentMaxWidth
 import com.situ.aichat.ui.liuli.page.LiuliLargeTitle
+import com.situ.aichat.ui.liuli.page.liuliOverlapsDarkCard
 import com.situ.aichat.ui.liuli.page.rememberScrollCollapsed
 import com.situ.aichat.ui.moments.MomentsHubViewModel
 import com.situ.aichat.ui.moments.WorldHeroCard
@@ -56,10 +62,19 @@ fun LiuliMomentsHubScreen(
     LaunchedEffect(Unit) { viewModel.refreshApiMissing() }
 
     val scrollState = rememberScrollState()
+    val collapsed = rememberScrollCollapsed(scrollState)
+    var heroTopPx by remember { mutableFloatStateOf(0f) }
+    var heroBottomPx by remember { mutableFloatStateOf(0f) }
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val barBottomPx = with(LocalDensity.current) { (statusTop + LiuliHomeGeometry.compactBar).toPx() }
+    val overDarkBackdrop by remember(collapsed, barBottomPx) {
+        derivedStateOf { liuliOverlapsDarkCard(collapsed, heroTopPx, heroBottomPx, barBottomPx) }
+    }
     LiuliHomeScaffold(
         title = stringResource(R.string.moment_hub_title),
-        collapsed = rememberScrollCollapsed(scrollState),
+        collapsed = collapsed,
         plus = null,
+        topBarOverDarkBackdrop = overDarkBackdrop,
     ) {
         Column(
             modifier = Modifier
@@ -81,7 +96,16 @@ fun LiuliMomentsHubScreen(
                 verticalArrangement = Arrangement.spacedBy(LiuliHomeGeometry.cardGap),
             ) {
                 if (apiMissing) LiuliApiMissingBanner()
-                WorldHeroCard(worldCard = worldCard, onOpenWorld = onOpenWorld, onOpenPet = onOpenPet)
+                WorldHeroCard(
+                    worldCard = worldCard,
+                    onOpenWorld = onOpenWorld,
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        val bounds = coords.boundsInRoot()
+                        heroTopPx = bounds.top
+                        heroBottomPx = bounds.bottom
+                    },
+                    onOpenPet = onOpenPet,
+                )
                 LiuliCircleStrip(state = state, onClick = onOpenFeed)
                 LiuliOurDaysStrip(onClick = onOpenOurDays)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(LiuliHomeGeometry.cardGap)) {

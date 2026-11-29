@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import com.situ.aichat.prompt.growth.AffectMoodTone
 import com.situ.aichat.tts.EmotionType
 import com.situ.aichat.ui.chat.ChatWallpaper
 import com.situ.aichat.ui.components.AppMotion
@@ -109,6 +110,7 @@ internal fun LiuliChatBackground(
     wallpaper: ChatWallpaper?,
     peeked: Boolean,
     modifier: Modifier = Modifier,
+    affectTone: AffectMoodTone? = null,
 ) {
     val colors = AppTheme.colors
     if (wallpaper != null) {
@@ -128,7 +130,9 @@ internal fun LiuliChatBackground(
     }
 
     val reduceMotion = rememberReduceMotion()
-    val family = remember(moodEmoji) { liuliMoodFamily(EmotionType.from(moodEmoji)) }
+    val family = remember(affectTone, moodEmoji) {
+        affectTone?.let(::liuliMoodFamilyOf) ?: liuliMoodFamily(EmotionType.from(moodEmoji))
+    }
     val targets = liuliMoodBlobColors(family, colors)
     val colorSpec = liuliMoodColorSpec(reduceMotion)
     val offsetSpec = liuliMoodSlotSpec(reduceMotion)

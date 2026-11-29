@@ -9,10 +9,13 @@ package com.situ.aichat.prompt.growth
  */
 internal object AnalysisPacing {
 
-    /** 成长分析生效门槛：首次 10 轮、第二次 25 轮、之后用户设置值（默认 30）。userInterval 恒为上限内取 min。 */
+    /** 成长分析第二轮阶梯门槛（卷二锁定：10 → 20 → 25）。 */
+    const val GROWTH_SECOND_STEP = 20
+
+    /** 成长分析生效门槛：首次 10 轮、第二次 20 轮、之后用户设置值（默认 25）。userInterval 恒为上限内取 min。 */
     fun growthInterval(totalAnalysisCount: Int, userInterval: Int): Int = when {
         totalAnalysisCount <= 0 -> minOf(10, userInterval)
-        totalAnalysisCount == 1 -> minOf(25, userInterval)
+        totalAnalysisCount == 1 -> minOf(GROWTH_SECOND_STEP, userInterval)
         else -> userInterval
     }
 

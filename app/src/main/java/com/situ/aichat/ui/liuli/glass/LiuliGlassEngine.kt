@@ -68,6 +68,9 @@ internal fun liuliFrostedTint(dark: Boolean, blurred: Boolean): Color = when {
 internal fun liuliFallbackUnderlay(dark: Boolean): Color =
     if (dark) LiuliGlassSpec.fallbackUnderlayDark else LiuliGlassSpec.fallbackUnderlayLight
 
-/** 影高：圆钮 / 透镜 2dp，其余 8dp（纯函数·T1）。 */
-internal fun liuliGlassElevation(role: LiuliGlassRole): Dp =
-    if (role == LiuliGlassRole.Button || role == LiuliGlassRole.Lens) LiuliGlassSpec.buttonShadowElevation else LiuliGlassSpec.shadowElevation
+/** 影高：圆钮 / 透镜 2dp；轻浮底栏 opt-in 4dp；其余 8dp（纯函数·T1）。 */
+internal fun liuliGlassElevation(role: LiuliGlassRole, softFloating: Boolean = false): Dp = when {
+    role == LiuliGlassRole.Button || role == LiuliGlassRole.Lens -> LiuliGlassSpec.buttonShadowElevation
+    softFloating -> LiuliGlassSpec.floatingBarShadowElevation
+    else -> LiuliGlassSpec.shadowElevation
+}

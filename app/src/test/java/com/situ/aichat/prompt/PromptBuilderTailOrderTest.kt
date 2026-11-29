@@ -60,32 +60,55 @@ class PromptBuilderTailOrderTest {
 
     @Test
     fun 非线下_守卫卡合并一条且在现在卡之前() {
+        // 卷二：默认开启智能缓存优化时，完整反元守卫前移到前缀，末尾守卫卡由精简【回复提醒】+ 工具守卫构成。
         val msgs = PromptBuilder.buildMessages(
             character = character(), sortedMessages = history(), userProfile = null,
             appSettings = AppSettings(characterCanInitiateOfflineMeeting = true), strings = strings(), now = fixedNow,
         )
         val timeIdx = idxOf(msgs, "<time_context>")
-        val guardIdx = idxOf(msgs, "绝对禁令")
-        assertTrue("守卫卡存在", guardIdx >= 0)
-        assertTrue("守卫卡在现在卡之前", guardIdx < timeIdx)
-        // 刀2 装订:反元与工具守卫（约定未来见面暗号路恒注入）同卡
+        val guardIdx = idxOf(msgs, "【回复提醒】")
+        assertTrue("完整反元守卫前移到前缀首条", msgs.first().content.orEmpty().contains("绝对禁令"))
+        assertTrue("精简守卫卡存在", guardIdx >= 0)
+        assertEquals("精简守卫卡=现在卡的前一条", timeIdx - 1, guardIdx)
         val guardCard = msgs[guardIdx].content.orEmpty()
         assertTrue("工具守卫并入守卫卡", guardCard.contains("future_meeting"))
-        assertEquals("守卫卡=现在卡的前一条", timeIdx - 1, guardIdx)
+
+        // 关闭智能缓存优化时回滚为后置完整反元守卫 + 工具守卫。
+        val offMsgs = PromptBuilder.buildMessages(
+            character = character(), sortedMessages = history(), userProfile = null,
+            appSettings = AppSettings(cacheSaverEnabled = false, characterCanInitiateOfflineMeeting = true),
+            strings = strings(), now = fixedNow,
+        )
+        val offTimeIdx = idxOf(offMsgs, "<time_context>")
+        val offGuardIdx = idxOf(offMsgs, "绝对禁令")
+        assertEquals("关闭优化时完整反元守卫仍在现在卡前一条", offTimeIdx - 1, offGuardIdx)
+        assertTrue("关闭优化时工具守卫并入守卫卡", offMsgs[offGuardIdx].content.orEmpty().contains("future_meeting"))
     }
 
     @Test
-    fun 非线下_规则五模块拼成一张规则卡() {
-        val msgs = PromptBuilder.buildMessages(
+    fun 非线下_规则四模块拼成一张规则卡且不含退役情绪表达() {
+        // 开启智能缓存优化时 4 条静态规则前移至前缀；关闭时仍拼为后置规则卡。
+        val onMsgs = PromptBuilder.buildMessages(
             character = character(), sortedMessages = history(), userProfile = null,
-            appSettings = AppSettings(), strings = strings(), now = fixedNow,
+            appSettings = AppSettings(cacheSaverEnabled = true), strings = strings(), now = fixedNow,
         )
-        val styleIdx = idxOf(msgs, "【回复风格】")
-        assertTrue("规则卡存在", styleIdx >= 0)
-        val card = msgs[styleIdx].content.orEmpty()
+        assertEquals("开优化时静态规则前移至第0条前缀", 0, idxOf(onMsgs, "【回复风格】"))
+        val onPrefix = onMsgs.first().content.orEmpty()
+        assertTrue("聊天格式前移进前缀", onPrefix.contains("【聊天格式】"))
+        assertTrue("防重复前移进前缀", onPrefix.contains("【防重复与质量】"))
+        assertFalse("退役的情绪表达不再出现", onPrefix.contains("【情绪表达】"))
+        assertTrue("通用指令前移进前缀", onPrefix.contains("App 语言"))
+
+        val offMsgs = PromptBuilder.buildMessages(
+            character = character(), sortedMessages = history(), userProfile = null,
+            appSettings = AppSettings(cacheSaverEnabled = false), strings = strings(), now = fixedNow,
+        )
+        val styleIdx = idxOf(offMsgs, "【回复风格】")
+        assertTrue("关优化时后置规则卡存在", styleIdx > 0)
+        val card = offMsgs[styleIdx].content.orEmpty()
         assertTrue("聊天格式同卡", card.contains("【聊天格式】"))
         assertTrue("防重复同卡", card.contains("【防重复与质量】"))
-        assertTrue("情绪表达同卡", card.contains("【情绪表达】"))
+        assertFalse("退役的情绪表达不再进规则卡", card.contains("【情绪表达】"))
         assertTrue("通用指令同卡", card.contains("App 语言"))
     }
 
@@ -101,7 +124,7 @@ class PromptBuilderTailOrderTest {
             nextMeetingAppointment = appt,
         )
         val waitingIdx = idxOf(msgs, "【待见约定】")
-        val guardIdx = idxOf(msgs, "绝对禁令")
+        val guardIdx = idxOf(msgs, "【回复提醒】")
         assertTrue("待见约定存在", waitingIdx >= 0)
         assertTrue("待见约定在守卫类之前", waitingIdx < guardIdx)
         assertTrue("待见约定在时间锚之前", waitingIdx < idxOf(msgs, "<time_context>"))

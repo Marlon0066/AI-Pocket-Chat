@@ -1,29 +1,16 @@
 package com.situ.aichat.ui.liuli.home
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.unit.dp
 import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.ui.components.AppHaptics
 import com.situ.aichat.ui.components.LocalAppHaptics
-import com.situ.aichat.ui.designsystem.AppBottomNavItem
-import com.situ.aichat.ui.designsystem.AppNavIcons
 import com.situ.aichat.ui.liuli.glass.LiuliGlassHost
 import com.situ.aichat.ui.liuli.glass.LiuliGlassHostState
 import com.situ.aichat.ui.liuli.glass.LocalLiuliGlassHost
@@ -39,13 +26,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * T2-3：主页宿主与它的门（图纸 2026-09-06 卷三 §7 T2-3 · A-2 / A-5 · E5）。
- *
- * 钉三件：① 暖陶下宿主 = 一个纯 `Box`——content 与 bottomBar 都渲染、overlay 里**没有** `LocalLiuliGlassHost`
- * （暖陶一层都不取景、`AppBottomNav` 也不需要）；② 琉璃下 overlay 拿得到 `LocalLiuliGlassHost`（底栏那片玻璃靠它）；
- * ③ 门关上后**结构恒定**：content 与 overlay 都照常渲染（详情页底栏还要演退场动画），只是 overlay 拿到 null 宿主。
- *
- * ③ 直接驱动 [LiuliGlassHost]（琉璃 2.0 卷一图纸 §7 T2-3·E7）：门关上 = 不取景 + 给 overlay null 宿主 → 玻璃退着色。
+ * T2-7：主页宿主与它的门（双脸底栏重构退役缩丸后保留三核心断言）：
+ * ① 暖陶下宿主为纯 Box 且 overlay 无 `LocalLiuliGlassHost`；
+ * ② 琉璃下 overlay 拿得到 `LocalLiuliGlassHost`；
+ * ③ 门关上后结构恒定且 overlay 拿到 null 宿主（玻璃退着色）。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "zh-rCN-w411dp-h891dp")
@@ -58,9 +42,7 @@ class LiuliHomeHostTest {
         compose.setContent {
             AIPocketChatTheme(darkTheme = false, skin = skin) {
                 CompositionLocalProvider(LocalAppHaptics provides mockk<AppHaptics>(relaxed = true)) {
-                    val chrome = rememberLiuliHomeChrome()
                     LiuliHomeHost(
-                        chrome = chrome,
                         active = true,
                         modifier = Modifier.fillMaxSize(),
                         bottomBar = {
@@ -94,52 +76,6 @@ class LiuliHomeHostTest {
         assertNotNull("底栏那片玻璃靠它切模糊", seen)
     }
 
-    /** 真 `LazyColumn` + 真底栏挂在宿主上，用手指滑（nested-scroll 全链）而不是直接调 `onPostScroll`。 */
-    private fun hostWithList(rowCount: Int) {
-        compose.setContent {
-            AIPocketChatTheme(darkTheme = false, skin = AppSkin.LIULI) {
-                CompositionLocalProvider(LocalAppHaptics provides mockk<AppHaptics>(relaxed = true)) {
-                    val chrome = rememberLiuliHomeChrome()
-                    LiuliHomeHost(
-                        chrome = chrome,
-                        active = true,
-                        modifier = Modifier.fillMaxSize(),
-                        bottomBar = {
-                            LiuliTabBar(
-                                items = listOf("聊天", "联系人", "动态", "我").mapIndexed { i, label ->
-                                    AppBottomNavItem(icon = AppNavIcons.Chat, label = label, selected = i == 0, onClick = {})
-                                },
-                                chrome = chrome,
-                            )
-                        },
-                    ) {
-                        LazyColumn(Modifier.fillMaxSize().testTag("list")) {
-                            items((1..rowCount).toList()) { Box(Modifier.fillMaxWidth().height(78.dp)) { Text("行 $it") } }
-                        }
-                    }
-                }
-            }
-        }
-        compose.waitForIdle()
-    }
-
-    @Test fun 铺不满一屏的列表滑一下底栏不缩丸() {
-        // E1：两行列表滚不动，手指从下往上划过空白——底栏必须仍是四槽（R1 🔴-3 装机实证过反例）。
-        hostWithList(rowCount = 2)
-        compose.onNodeWithTag("list").performTouchInput { swipeUp() }
-        compose.waitForIdle()
-        listOf("聊天", "联系人", "动态", "我").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
-    }
-
-    @Test fun 铺满一屏的列表滑一下底栏缩成小丸() {
-        // 对照：真能滚的列表同一手势 → 只剩当前 Tab（缩丸信号沿 nested-scroll 树上报到宿主）。
-        hostWithList(rowCount = 40)
-        compose.onNodeWithTag("list").performTouchInput { swipeUp() }
-        compose.waitForIdle()
-        compose.onNodeWithText("聊天").assertIsDisplayed()
-        listOf("联系人", "动态", "我").forEach { compose.onNodeWithText(it).assertDoesNotExist() }
-    }
-
     @Test fun 关门后overlay拿到空宿主而两槽照常渲染() {
         val active = mutableStateOf(true)
         var seen: LiuliGlassHostState? = null
@@ -160,8 +96,6 @@ class LiuliHomeHostTest {
         assertNotNull("开门时 overlay 拿得到宿主", seen)
         compose.runOnIdle { active.value = false }
         compose.waitForIdle()
-        // 「关门真的不取景」那半条 Robolectric 够不着（不跑真 draw 合成）→ 挂装机；这里钉能钉的：
-        // 关门后 overlay 拿到 null 宿主（玻璃退着色），且**结构恒定**——content 与 overlay 都照常渲染（详情页底栏还要演退场动画）。
         assertNull("关门后 overlay 拿到 null 宿主", seen)
         compose.onNodeWithText("内容").assertIsDisplayed()
         compose.onNodeWithText("底栏").assertIsDisplayed()

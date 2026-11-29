@@ -1,147 +1,88 @@
 package com.situ.aichat.ui.navigation
 
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Easing
-import kotlin.math.abs
+import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
- * 预测返回「原生卡片」的全部参数与几何（纯函数·无 Android 依赖·T1 可测）。
- * 出处 = AOSP WMShell `CrossActivityBackAnimation.kt` / `DefaultCrossActivityBackAnimation.kt`（系统「Activity 之间
- * 返回」动画）+ `Shell/res/values/dimen.xml` + `com.android.app.animation.Interpolators`。
- * 图纸 docs/handoff/2026-09-24-预测性返回原生卡片.md §4。
+ * 全局三层空间丝滑转场与预测返回几何参数（纯函数·零 Android 依赖·零 Compose 状态·T1 直测）。
+ * 图纸 docs/handoff/2026-11-27-页面返回与全局转场丝滑化.md §3.1 / §4.2 / §4.3 / §4.4。
  */
 internal object BackCardSpec {
-    const val MAX_SCALE = 0.9f
-    const val MARGIN_DP = 8f
-    const val ENTERING_START_OFFSET_DP = 96f
-    const val COMMIT_MS = 450
-    /** 导航占位转场时长 = 收尾时长：松手后导航库再留两页 (1 − p) × HOLD_MS（`SeekableTransitionState.animateTo` 线性走完剩余）。 */
-    const val HOLD_MS = COMMIT_MS
-    /**
-     * 出场占位的终点透明度：必须 ≠ 1。初值 = 终值时 Transition 跳过更新（`updateTargetValue` 提前返回），tween 装不进去、
-     * 时长为 0，导航库松手后约 64ms 就移除当前页（复核 R1 🔴-1）。0.999 = 0.1% 透明，肉眼不可辨。
-     */
+    const val PUSH_MS = 300
+    const val THEATER_ENTER_MS = 280
+    const val BASE_COMMIT_MS = 260
+    const val TAB_FADE_MS = 160
+    const val HOLD_MS = 325
+    const val COMMIT_SAFETY_MS = 16
+    /** 出场占位终点透明度：必须 ≠ 1f，否则 Transition 时长坍缩为 0（PITFALLS §1d）。 */
     const val HOLD_EXIT_ALPHA = 0.999f
-    const val CLOSING_FADE_RATE = 5f
-    const val FADE_SAFETY_MS = 34f
-    const val DEFAULT_CORNER_RADIUS_DP = 34f
 
-    // ── 当前页柔影 / 白边（微图纸 docs/handoff/2026-09-28-预测返回舞台底.md §4·对比稿逐值）──
-    // 对比稿 CSS 模糊 B 按 σ = B/2 换算成安卓 BlurMaskFilter 半径 r（σ = 0.57735r + 0.5px）。
-    /** 柔影下移。 */
-    const val SHADOW_Y_DP = 16f
-    /** 柔影模糊半径（稿 CSS 60dp）。 */
-    const val SHADOW_BLUR_DP = 52f
-    /** 贴边影模糊半径（稿 CSS 6.3dp·不下移）。 */
-    const val CONTACT_BLUR_DP = 5f
-    /** 贴边影浓度 = 柔影浓度 × 本值。 */
+    const val PARALLAX_FACTOR = 0.28f
+    const val PEEL_CORNER_DP = 22f
+    const val SHEET_CORNER_DP = 26f
+    const val SHEET_DOCK_FRACTION = 0.12f
+    const val SHEET_BACK_SCALE = 0.965f
+    const val THEATER_ENTER_SCALE = 1.04f
+    const val THEATER_EXIT_SCALE = 1.04f
+    const val THEATER_BACK_SCALE = 0.97f
+    const val THEATER_FADE_RATE = 1.15f
+    const val STATUS_BAR_SWITCH_PROGRESS = 0.35f
+
+    const val EDGE_SHADOW_BLUR_DP = 18f
+    const val CONTACT_BLUR_DP = 4f
+    const val EDGE_SHADOW_OFFSET_DP = 6f
     const val CONTACT_ALPHA_RATIO = 0.35f
-    /** 影 / 白边随卡片缩小浮现的速率：缩到全程 1 / 1.6 处满值。 */
-    const val EDGE_EMERGE_RATE = 1.6f
-    /** 琉璃白边可见宽（描边 2 倍宽居中画，外半被卡片裁掉）。 */
     const val RIM_DP = 1f
+}
 
-    /** `Interpolators.BACK_GESTURE` = PathInterpolator(0.1, 0.1, 0, 1)。 */
-    val BackGesture: Easing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
+internal enum class NavTransitionFamily { TabCrossfade, LateralParallax, VerticalSheet, TheaterVeil }
 
-    // EMPHASIZED 两段：各段按自身跨度归一成标准三次贝塞尔（逐轴仿射缩放不改曲线）。
-    // 段 1 (0,0)→(0.166666,0.4)，控制点 (0.05,0)(0.133333,0.06) → 归一 (0.3,0)(0.8,0.15)
-    // 段 2 (0.166666,0.4)→(1,1)，控制点 (0.208333,0.82)(0.25,1) → 归一 (0.05,0.7)(0.1,1)
-    private const val EMPH_JOINT_X = 0.166666f
-    private const val EMPH_JOINT_Y = 0.4f
-    private val emphSeg1 = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
-    private val emphSeg2 = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+internal fun isVerticalSheetRoute(route: String?): Boolean = when {
+    route == null -> false
+    route == "momentCompose" || route == "diaryCompose" || route.startsWith("diaryCompose/") -> true
+    route == "character/new" || route.startsWith("character/edit/") -> true
+    route == "userProfile/edit" || route.startsWith("memoryEdit/") -> true
+    route == "redeemCode" || route == "apiConfig/scan" || route.startsWith("petAdoption/") -> true
+    else -> false
+}
 
-    /** `Interpolators.EMPHASIZED`（= fast_out_extra_slow_in）。 */
-    val Emphasized: Easing = Easing { x ->
-        if (x <= EMPH_JOINT_X) {
-            EMPH_JOINT_Y * emphSeg1.transform(x / EMPH_JOINT_X)
-        } else {
-            EMPH_JOINT_Y + (1f - EMPH_JOINT_Y) * emphSeg2.transform((x - EMPH_JOINT_X) / (1f - EMPH_JOINT_X))
-        }
+internal fun isTheaterRoute(route: String?): Boolean =
+    route == "world" || route?.startsWith("voiceCall/") == true || route?.startsWith("starfield/") == true
+
+/** 唯一路由转场归类入口（push / 按钮 pop / 手势返回共用，严禁第二处手写判断·图纸 §3.1）。 */
+internal fun resolveTransitionFamily(
+    fromRoute: String?,
+    toRoute: String?,
+    isPop: Boolean,
+    isGesture: Boolean,
+    topRoutes: Set<String>,
+): NavTransitionFamily {
+    if (!isGesture && fromRoute != null && toRoute != null && fromRoute in topRoutes && toRoute in topRoutes) {
+        return NavTransitionFamily.TabCrossfade
     }
-
-    /** `android.view.animation.DecelerateInterpolator()`（factor 1）：1 − (1 − x)²。 */
-    fun decelerate(x: Float): Float = 1f - (1f - x) * (1f - x)
+    if (isTheaterRoute(fromRoute) || isTheaterRoute(toRoute)) return NavTransitionFamily.TheaterVeil
+    val foregroundRoute = if (isPop) fromRoute else toRoute
+    return if (isVerticalSheetRoute(foregroundRoute)) NavTransitionFamily.VerticalSheet else NavTransitionFamily.LateralParallax
 }
 
-/** 一张卡在某一帧的变换（graphicsLayer 口径：transformOrigin = 中心；平移单位 px）。 */
-internal data class CardTransform(val scale: Float, val translationX: Float, val translationY: Float, val alpha: Float = 1f)
-
-internal data class BackCardFrame(val closing: CardTransform, val entering: CardTransform)
-
-internal data class CornerRadiiPx(val topLeft: Float, val topRight: Float, val bottomRight: Float, val bottomLeft: Float)
-
-internal enum class BackCardRole { Closing, Entering }
-
-internal enum class BackCardPhase { Gesture, Committed, Cancelled }
-
-/** 手势期（AOSP `onGestureProgress` + `getYOffset`）。[progress] 原始进度；[touchDeltaY] = 当前手指 Y − 起手 Y。 */
-internal fun gestureFrame(
-    progress: Float, touchDeltaY: Float, rightEdge: Boolean,
-    width: Float, height: Float, marginPx: Float, enteringOffsetPx: Float,
-): BackCardFrame {
-    val g = BackCardSpec.BackGesture.transform(progress.coerceIn(0f, 1f))
-    val scale = 1f - (1f - BackCardSpec.MAX_SCALE) * g
-    val closingX = if (rightEdge) 0f else g * (width * (1f - BackCardSpec.MAX_SCALE) / 2f - marginPx)
-    val half = height / 2f
-    val ratio = if (half > 0f) min(half, abs(touchDeltaY)) / half else 0f
-    val direction = if (touchDeltaY < 0f) -1f else 1f
-    val y = max(0f, (height - scale * height) / 2f - marginPx) * BackCardSpec.decelerate(ratio) * direction
-    return BackCardFrame(
-        closing = CardTransform(scale, closingX, y),
-        entering = CardTransform(scale, -enteringOffsetPx, y),
-    )
-}
-
-/** 松手确认后第 [t]（0..1·线性时间）帧（AOSP `onGestureCommitted` + `onPostCommitProgress`·不含甩动回弹）。 */
-internal fun commitFrame(
-    release: BackCardFrame, releaseProgress: Float, t: Float, width: Float, enteringOffsetPx: Float,
-): BackCardFrame {
-    val lt = t.coerceIn(0f, 1f)
-    val e = BackCardSpec.Emphasized.transform(lt)
-    val c = release.closing
-    // 目标 = 全屏大小、左边 = 松手时左边 + 96dp → 平移 = 松手左边 + 96dp
-    val closingTargetX = c.translationX + (1f - c.scale) * width / 2f + enteringOffsetPx
-    val n = release.entering
-    return BackCardFrame(
-        closing = CardTransform(
-            lerp(c.scale, 1f, e), lerp(c.translationX, closingTargetX, e), lerp(c.translationY, 0f, e),
-            alpha = closingCommitAlpha(releaseProgress, lt),
-        ),
-        entering = CardTransform(lerp(n.scale, 1f, e), lerp(n.translationX, 0f, e), lerp(n.translationY, 0f, e)),
-    )
-}
-
-/**
- * 当前页收尾淡出：原生 1 − 5t（90ms 全透明）。导航库只再留旧页 (1 − p) × HOLD_MS，扣 [BackCardSpec.FADE_SAFETY_MS]
- * 后不足 90ms 则按余量压缩——保证被移除前已全透明（图纸 §0.2-7）。
- */
-internal fun closingCommitAlpha(releaseProgress: Float, t: Float): Float {
-    val nativeFadeMs = BackCardSpec.COMMIT_MS / BackCardSpec.CLOSING_FADE_RATE
-    val lifetimeMs = (1f - releaseProgress.coerceIn(0f, 1f)) * BackCardSpec.HOLD_MS - BackCardSpec.FADE_SAFETY_MS
-    val fadeMs = min(nativeFadeMs, lifetimeMs)
-    if (fadeMs <= 0f) return 0f
-    return max(0f, 1f - t.coerceIn(0f, 1f) * BackCardSpec.COMMIT_MS / fadeMs)
-}
-
-/**
- * 遮罩 / 舞台加深 / 柔影的浓度（按脸 × 深浅·微图纸 2026-09-28-预测返回舞台底 §4·对比稿逐值）。
- * 浅色不再用安卓原生的纯黑 0.2（压在琉璃柔光上发灰），改主题影色的较轻一档；深色遮罩仍 0.5
- * （用户 2026-09-25 拍板·安卓原生 `MAX_SCRIM_ALPHA_DARK` = 0.8，后面那页压得太暗）。
- * [stageDeepen] 只压缝里的舞台（画在上一页卡片之下），让舞台比上一页再深一层。
- */
-internal enum class BackCardTone(val scrim: Float, val stageDeepen: Float, val shadow: Float) {
-    LiuliLight(scrim = 0.16f, stageDeepen = 0.06f, shadow = 0.38f),
-    LiuliDark(scrim = 0.5f, stageDeepen = 0.10f, shadow = 0.55f),
-    ClayLight(scrim = 0.15f, stageDeepen = 0.05f, shadow = 0.24f),
-    ClayDark(scrim = 0.5f, stageDeepen = 0.10f, shadow = 0.60f),
+/** 暗纱与侧影浓度表（按脸 × 深浅锁定·图纸 §4.3）。 */
+internal enum class BackStageTone(
+    val parallaxVeil: Float,
+    val sheetVeil: Float,
+    val theaterVeil: Float,
+    val edgeShadow: Float,
+) {
+    LiuliLight(0.10f, 0.12f, 0.22f, 0.26f),
+    LiuliDark(0.28f, 0.36f, 0.42f, 0.55f),
+    ClayLight(0.10f, 0.12f, 0.22f, 0.20f),
+    ClayDark(0.28f, 0.36f, 0.42f, 0.58f),
     ;
 
     companion object {
-        fun of(liuli: Boolean, dark: Boolean): BackCardTone = when {
+        fun of(liuli: Boolean, dark: Boolean): BackStageTone = when {
             liuli && dark -> LiuliDark
             liuli -> LiuliLight
             dark -> ClayDark
@@ -150,36 +91,95 @@ internal enum class BackCardTone(val scrim: Float, val stageDeepen: Float, val s
     }
 }
 
-/** 遮罩与舞台加深的时间系数（AOSP：手势期恒为 1；确认后 1 − 线性进度）。 */
-internal fun scrimFraction(phase: BackCardPhase, t: Float): Float =
-    if (phase == BackCardPhase.Committed) 1f - t.coerceIn(0f, 1f) else 1f
+internal enum class BackCardRole { Closing, Entering }
+internal enum class BackCardPhase { Gesture, Committed, Cancelled }
 
-/** 当前页柔影 / 白边的浮现度 0..1：随卡片缩小浮现，静止（scale = 1）恒为 0。 */
-internal fun cardEdgeEmergence(scale: Float): Float =
-    ((1f - scale) / (1f - BackCardSpec.MAX_SCALE) * BackCardSpec.EDGE_EMERGE_RATE).coerceIn(0f, 1f)
+internal data class CardTransform(
+    val scale: Float = 1f,
+    val translationX: Float = 0f,
+    val translationY: Float = 0f,
+    val alpha: Float = 1f,
+    val topLeftCornerPx: Float = 0f,
+    val topRightCornerPx: Float = 0f,
+    val bottomRightCornerPx: Float = 0f,
+    val bottomLeftCornerPx: Float = 0f,
+    val edgeEmergence: Float = 0f,
+) {
+    val hasClip: Boolean get() = topLeftCornerPx > 0f || topRightCornerPx > 0f || bottomRightCornerPx > 0f || bottomLeftCornerPx > 0f
+}
 
-/** 某页在某阶段的变换（图纸 §3.2 表）。[clock] = 会话收尾时钟 0..1（Gesture 期不读）。 */
-internal fun backCardTransform(
-    role: BackCardRole, phase: BackCardPhase, progress: Float, clock: Float, touchDeltaY: Float, rightEdge: Boolean,
-    width: Float, height: Float, marginPx: Float, enteringOffsetPx: Float,
-): CardTransform {
-    val frame = when (phase) {
-        BackCardPhase.Gesture ->
-            gestureFrame(progress, touchDeltaY, rightEdge, width, height, marginPx, enteringOffsetPx)
-        BackCardPhase.Cancelled ->
-            gestureFrame(progress * (1f - clock), touchDeltaY, rightEdge, width, height, marginPx, enteringOffsetPx)
-        BackCardPhase.Committed -> commitFrame(
-            gestureFrame(progress, touchDeltaY, rightEdge, width, height, marginPx, enteringOffsetPx),
-            progress, clock, width, enteringOffsetPx,
-        )
+internal data class TransitionFrame(
+    val closing: CardTransform,
+    val entering: CardTransform,
+    val veilAlpha: Float,
+    val useScrimForVeil: Boolean,
+    val drawStageUnderEntering: Boolean,
+)
+
+internal fun commitDurationMs(releaseProgress: Float): Int {
+    val rp = releaseProgress.coerceIn(0f, 1f)
+    val desired = ((1f - 0.45f * rp) * BackCardSpec.BASE_COMMIT_MS).roundToInt()
+    val budget = ((1f - rp) * BackCardSpec.HOLD_MS - BackCardSpec.COMMIT_SAFETY_MS).roundToInt()
+    return max(0, min(desired, budget))
+}
+
+internal fun effectiveBackProgress(phase: BackCardPhase, progress: Float, clock: Float): Float {
+    val rp = progress.coerceIn(0f, 1f)
+    val c = clock.coerceIn(0f, 1f)
+    return when (phase) {
+        BackCardPhase.Gesture -> rp
+        BackCardPhase.Cancelled -> (rp * (1f - c)).coerceIn(0f, 1f)
+        BackCardPhase.Committed -> lerp(rp, 1f, c).coerceIn(0f, 1f)
     }
-    return if (role == BackCardRole.Closing) frame.closing else frame.entering
 }
 
-/** 屏幕圆角逐角取值：读不到（null）或 ≤ 0 用默认值（用户拍板：识别不到就用默认圆角）。 */
-internal fun resolveCornerRadii(topLeft: Int?, topRight: Int?, bottomRight: Int?, bottomLeft: Int?, defaultPx: Float): CornerRadiiPx {
-    fun pick(r: Int?): Float = if (r != null && r > 0) r.toFloat() else defaultPx
-    return CornerRadiiPx(pick(topLeft), pick(topRight), pick(bottomRight), pick(bottomLeft))
+internal fun resolveStatusBarLight(progress: Float, closingLight: Boolean, enteringLight: Boolean): Boolean =
+    if (progress >= BackCardSpec.STATUS_BAR_SWITCH_PROGRESS) enteringLight else closingLight
+
+@Suppress("UNUSED_PARAMETER") // rightEdge 有意忽略：左/右双缘严格同向（图纸 §4.4 / §5 E1 / §7 T1-2）
+internal fun familyFrame(
+    family: NavTransitionFamily,
+    progress: Float,
+    width: Float,
+    height: Float,
+    peelCornerPx: Float,
+    sheetCornerPx: Float,
+    tone: BackStageTone,
+    rightEdge: Boolean = false,
+): TransitionFrame {
+    val p = progress.coerceIn(0f, 1f)
+    val inFlight = p > 0f && p < 1f
+    val arch = if (inFlight) sin(p * PI).toFloat().coerceIn(0f, 1f) else 0f
+    return when (family) {
+        NavTransitionFamily.LateralParallax -> {
+            val leftR = arch * peelCornerPx
+            TransitionFrame(
+                closing = CardTransform(translationX = p * width, topLeftCornerPx = leftR, bottomLeftCornerPx = leftR, edgeEmergence = arch),
+                entering = CardTransform(translationX = -BackCardSpec.PARALLAX_FACTOR * (1f - p) * width),
+                veilAlpha = tone.parallaxVeil * (1f - p),
+                useScrimForVeil = false,
+                drawStageUnderEntering = false,
+            )
+        }
+        NavTransitionFamily.VerticalSheet -> {
+            val topR = if (inFlight) min(1f, p / BackCardSpec.SHEET_DOCK_FRACTION) * sheetCornerPx else 0f
+            TransitionFrame(
+                closing = CardTransform(translationY = p * height, topLeftCornerPx = topR, topRightCornerPx = topR, edgeEmergence = arch),
+                entering = CardTransform(scale = lerp(BackCardSpec.SHEET_BACK_SCALE, 1f, p)),
+                veilAlpha = tone.sheetVeil * (1f - p),
+                useScrimForVeil = false,
+                drawStageUnderEntering = inFlight,
+            )
+        }
+        NavTransitionFamily.TheaterVeil -> TransitionFrame(
+            closing = CardTransform(scale = lerp(1f, BackCardSpec.THEATER_EXIT_SCALE, p), alpha = (1f - BackCardSpec.THEATER_FADE_RATE * p).coerceIn(0f, 1f)),
+            entering = CardTransform(scale = lerp(BackCardSpec.THEATER_BACK_SCALE, 1f, p)),
+            veilAlpha = arch * tone.theaterVeil,
+            useScrimForVeil = true,
+            drawStageUnderEntering = inFlight,
+        )
+        NavTransitionFamily.TabCrossfade -> TransitionFrame(CardTransform(alpha = 1f - p), CardTransform(alpha = p), 0f, false, false)
+    }
 }
 
-private fun lerp(start: Float, stop: Float, fraction: Float): Float = start + (stop - start) * fraction
+internal fun lerp(start: Float, stop: Float, fraction: Float): Float = start + (stop - start) * fraction

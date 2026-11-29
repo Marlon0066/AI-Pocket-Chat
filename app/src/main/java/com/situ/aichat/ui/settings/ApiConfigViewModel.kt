@@ -3,6 +3,8 @@ package com.situ.aichat.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.situ.aichat.data.local.entity.ApiConfigEntity
+import com.situ.aichat.data.local.entity.resolvedConfigHasVision
+import com.situ.aichat.data.local.entity.resolvedConfigOrNull
 import com.situ.aichat.data.model.APIModelOption
 import com.situ.aichat.data.model.ApiFunction
 import com.situ.aichat.data.model.ApiProviderType
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -99,9 +102,35 @@ class ApiConfigViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setCacheSaverEnabled(enabled) }
     }
 
-    /** 功能→配置 显式分配映射，配置卡「用于：…」承接提示用（settings-api-3）。 */
+    /** 功能→配置 显式分配映射，配置卡「用于：…」承接提示与 3 大类快速分工共用。 */
     val assignments: StateFlow<Map<ApiFunction, String>> =
         functionRouter.assignments.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    val chatVisionHint: StateFlow<FunctionVisionHint> = visionHintOf(ApiFunction.CHAT)
+
+    val imageUnderstandingVisionHint: StateFlow<FunctionVisionHint> =
+        visionHintOf(ApiFunction.IMAGE_UNDERSTANDING)
+
+    private fun visionHintOf(function: ApiFunction): StateFlow<FunctionVisionHint> = combine(
+        functionRouter.assignments,
+        repo.observeAll(),
+        repo.observeActive(),
+    ) { assignedMap, all, active ->
+        val assigned = assignedMap[function]
+        when {
+            resolvedConfigOrNull(assigned, all, active) == null -> FunctionVisionHint.NO_CONFIG
+            resolvedConfigHasVision(assigned, all, active) -> FunctionVisionHint.HAS_VISION
+            else -> FunctionVisionHint.NO_VISION
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FunctionVisionHint.NO_CONFIG)
+
+    fun setAssignment(function: ApiFunction, uuid: String?) {
+        viewModelScope.launch { functionRouter.setAssignment(function, uuid) }
+    }
+
+    fun setGroupAssignment(group: ApiFunctionGroup, uuid: String?) {
+        viewModelScope.launch { functionRouter.setAssignments(group.functions, uuid) }
+    }
 
     /** UUIDs whose capability detection is currently running (drives the per-card spinner). */
     private val _detecting = MutableStateFlow<Set<String>>(emptySet())

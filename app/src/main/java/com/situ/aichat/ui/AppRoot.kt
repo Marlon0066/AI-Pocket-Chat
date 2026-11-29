@@ -14,8 +14,8 @@ import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.components.rememberAppHaptics
 import com.situ.aichat.ui.designsystem.AppLoadingRing
 import com.situ.aichat.ui.designsystem.AppLoadingRingSize
-import com.situ.aichat.ui.onboarding.EulaScreen
-import com.situ.aichat.ui.onboarding.OnboardingScreen
+import com.situ.aichat.ui.liuli.onboarding.SkinnedEulaScreen
+import com.situ.aichat.ui.liuli.onboarding.SkinnedOnboardingScreen
 import com.situ.aichat.ui.theme.AIPocketChatTheme
 
 /** Root gate: shows the user agreement on first launch / version bump, otherwise the main UI. */
@@ -40,10 +40,10 @@ fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
             // 门控顺序 1:1 iOS：用户协议 → 首启欢迎引导 → 主界面。
             when (showAgreement) {
                 null -> LoadingGate()
-                true -> EulaScreen(onAccept = viewModel::acceptAgreement)
+                true -> SkinnedEulaScreen(onAccept = viewModel::acceptAgreement)
                 false -> when (showOnboarding) {
                     null -> LoadingGate()
-                    true -> OnboardingScreen(onComplete = viewModel::completeOnboarding)
+                    true -> SkinnedOnboardingScreen(onComplete = viewModel::completeOnboarding)
                     false -> AIChatApp(
                         pendingNavConversation = viewModel.pendingNavConversation,
                         onNavConsumed = viewModel::consumeNavConversation,

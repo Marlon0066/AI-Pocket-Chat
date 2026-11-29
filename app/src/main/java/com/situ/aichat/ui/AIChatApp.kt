@@ -1,29 +1,17 @@
 package com.situ.aichat.ui
 
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -32,7 +20,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.situ.aichat.R
 import com.situ.aichat.ui.designsystem.AppBottomNavHeight
-import com.situ.aichat.ui.designsystem.AppBottomNavItem
 import com.situ.aichat.ui.designsystem.AppNavIcons
 import com.situ.aichat.ui.liuli.character.SkinnedCharacterEditScreen
 import com.situ.aichat.ui.liuli.character.SkinnedCharacterProfileScreen
@@ -49,12 +36,10 @@ import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.ui.liuli.chat.LiuliChatScreen
 import com.situ.aichat.ui.liuli.designsystem.LocalAppSkin
 import com.situ.aichat.ui.liuli.home.LiuliHomeHost
-import com.situ.aichat.ui.liuli.home.SkinnedBottomNav
 import com.situ.aichat.ui.liuli.home.SkinnedChatListScreen
 import com.situ.aichat.ui.liuli.home.SkinnedContactsScreen
 import com.situ.aichat.ui.liuli.home.SkinnedMomentsHubScreen
 import com.situ.aichat.ui.liuli.home.SkinnedProfileScreen
-import com.situ.aichat.ui.liuli.home.rememberLiuliHomeChrome
 import com.situ.aichat.ui.voicecall.VoiceCallScreen
 import com.situ.aichat.ui.liuli.diary.SkinnedComposeDiaryScreen
 import com.situ.aichat.ui.liuli.diary.SkinnedDiaryDetailScreen
@@ -140,7 +125,9 @@ import com.situ.aichat.ui.liuli.settings.SkinnedTtsConfigurationScreen
 import com.situ.aichat.ui.liuli.settings.SkinnedVoiceCallSettingsScreen
 import com.situ.aichat.ui.liuli.settings.SkinnedVoiceSettingsScreen
 import com.situ.aichat.ui.navigation.BackCardHoldEnter
+import com.situ.aichat.ui.navigation.HomeTabSpec
 import com.situ.aichat.ui.navigation.LocalPredictiveBackMotion
+import com.situ.aichat.ui.navigation.SyncedHomeBottomBar
 import com.situ.aichat.ui.navigation.appEnterTransition
 import com.situ.aichat.ui.navigation.appExitTransition
 import com.situ.aichat.ui.navigation.appPopEnterTransition
@@ -151,11 +138,11 @@ import com.situ.aichat.ui.navigation.rememberPredictiveBackMotion
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-private sealed class TopDest(val route: String, val labelRes: Int, val icon: ImageVector) {
-    data object Chats : TopDest("chats", R.string.tab_chats, AppNavIcons.Chat)
-    data object Contacts : TopDest("contacts", R.string.tab_contacts, AppNavIcons.Contacts)
-    data object Moments : TopDest("moments", R.string.tab_moments, AppNavIcons.Moments)
-    data object Profile : TopDest("profile", R.string.tab_profile, AppNavIcons.Profile)
+private sealed class TopDest(val route: String, val labelRes: Int, val icon: ImageVector, val selectedIcon: ImageVector) {
+    data object Chats : TopDest("chats", R.string.tab_chats, AppNavIcons.Chat, AppNavIcons.ChatFilled)
+    data object Contacts : TopDest("contacts", R.string.tab_contacts, AppNavIcons.Contacts, AppNavIcons.ContactsFilled)
+    data object Moments : TopDest("moments", R.string.tab_moments, AppNavIcons.Moments, AppNavIcons.MomentsFilled)
+    data object Profile : TopDest("profile", R.string.tab_profile, AppNavIcons.Profile, AppNavIcons.ProfileFilled)
 }
 
 private val topDestinations = listOf(TopDest.Chats, TopDest.Contacts, TopDest.Moments, TopDest.Profile)
@@ -191,15 +178,12 @@ fun AIChatApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = currentRoute in topRoutes
 
     // nav-shell-2：底部「聊天」/「动态」Tab 未读角标（对齐 iOS MainTabView chats/moments .badge）。
     val chatsUnread by navBadgeViewModel.chatsUnread.collectAsStateWithLifecycle()
     val momentsUnread by navBadgeViewModel.momentsUnread.collectAsStateWithLifecycle()
     // 过渡丝滑化·A1：悬浮底栏背景不透明度（外观设置可调·即时生效）。
     val bottomNavOpacity by navBadgeViewModel.bottomNavOpacity.collectAsStateWithLifecycle()
-    // 琉璃卷三：底栏缩丸的滚动信号（暖陶下建了也不挂·[LiuliHomeHost] 只在琉璃分支接 nestedScroll）。
-    val homeChrome = rememberLiuliHomeChrome()
 
     // P6.1d：通知点击 → 跳转到对应会话（[NotificationNavigator] 由点击物化后投放目标 uuid）。
     val navTarget by pendingNavConversation.collectAsStateWithLifecycle()
@@ -295,74 +279,49 @@ fun AIChatApp(
     }
 
     Scaffold { innerPadding ->
-        val topLevelRoutes = setOf(
-            TopDest.Chats.route, TopDest.Contacts.route, TopDest.Moments.route, TopDest.Profile.route,
-        )
-        // 预测返回原生卡片（图纸 2026-09-24-预测性返回原生卡片）：会话状态机；由 NavHost 的 predictivePopExitTransition 喂入。
-        val backMotion = rememberPredictiveBackMotion(navController)
-        // A0·叠加层变体：Box 容纳 NavHost + 悬浮底栏叠加层。NavHost 仍按系统栏 inset 垫（保留 consume/E3），
-        // 但底栏不再占 Scaffold 的 bottomBar 槽 → innerPadding 不随底栏显隐变化 → 详情页可用高度恒定（无沉降）。
+        val backMotion = rememberPredictiveBackMotion(navController, topRoutes)
+        val homeBarActive = backMotion.isHomeBarActive(currentRoute, topRoutes)
         LiuliHomeHost(
             modifier = Modifier.fillMaxSize(),
-            chrome = homeChrome,
-            active = showBottomBar,
+            active = homeBarActive,
             bottomBar = {
-            // A0·叠加层变体：底栏移出 Scaffold 槽 → 浮在 NavHost 之上的叠加层（align 底部·自带 navigationBarsPadding）。
-            // 只在 4 个 Tab 路由显示；进/出详情时它自己在这层淡入淡出，不再改变 NavHost 内容高度（=进会话输入框不再下降）。
-            AnimatedVisibility(
-                visible = showBottomBar,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                enter = slideInVertically(
-                    animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium),
-                ) { it } + fadeIn(spring(stiffness = Spring.StiffnessMedium)),
-                exit = slideOutVertically(
-                    animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium),
-                ) { it } + fadeOut(spring(stiffness = Spring.StiffnessMedium)),
-            ) {
-                val currentDestination = backStackEntry?.destination
-                SkinnedBottomNav(
-                    items = topDestinations.map { dest ->
-                        val selected = currentDestination?.hierarchy?.any { it.route == dest.route } == true
-                        // nav-shell-2：聊天=未读消息总数、动态=未读通知条数；其余 Tab 无角标（对齐 iOS）。
-                        val badgeCount = when (dest) {
-                            TopDest.Chats -> chatsUnread
-                            TopDest.Moments -> momentsUnread
-                            else -> 0
-                        }
-                        AppBottomNavItem(
+                SyncedHomeBottomBar(
+                    motion = backMotion,
+                    currentRoute = currentRoute,
+                    topRoutes = topRoutes,
+                    tabs = topDestinations.map { dest ->
+                        HomeTabSpec(
+                            route = dest.route,
                             icon = dest.icon,
                             label = stringResource(dest.labelRes),
-                            selected = selected,
-                            badgeCount = badgeCount,
-                            onClick = {
-                                navController.navigate(dest.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
+                            badgeCount = when (dest) {
+                                TopDest.Chats -> chatsUnread
+                                TopDest.Moments -> momentsUnread
+                                else -> 0
                             },
+                            selectedIcon = dest.selectedIcon,
                         )
                     },
                     opacity = bottomNavOpacity,
-                    chrome = homeChrome,
+                    onSelectTab = { route ->
+                        navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                 )
-            }
             },
         ) {
         CompositionLocalProvider(LocalPredictiveBackMotion provides backMotion) {
         NavHost(
             navController = navController,
             startDestination = TopDest.Chats.route,
-            // 壁纸全屏沉浸重构②（参照 RikkaHub·2026-06-28）：NavHost 不再垫系统栏 inset、也不 consume——
-            // 各屏自管 inset（M3 Scaffold/TopAppBar 默认 contentWindowInsets 自垫；4 个沉浸屏背景 fillMaxSize
-            // 自然铺满系统栏后、顶/底栏各自 statusBarsPadding/navigationBarsPadding）。取代旧 E3 的 padding+consume。
             modifier = Modifier.fillMaxSize(),
-            // 常规转场（push / 非手势 pop）照旧——2026-09-24 原样搬到 ui/navigation/AppNavTransitions.kt（只搬不改）。
-            enterTransition = { appEnterTransition(topLevelRoutes) },
-            exitTransition = { appExitTransition(topLevelRoutes) },
-            popEnterTransition = { appPopEnterTransition(topLevelRoutes) },
-            popExitTransition = { appPopExitTransition(topLevelRoutes) },
-            // 手势返回：导航库只拿占位转场保两页存活，画面由 backCardComposable 的卡片包装自画（占位与会话同生）。
+            enterTransition = { appEnterTransition(topRoutes, backMotion) },
+            exitTransition = { appExitTransition(topRoutes, backMotion) },
+            popEnterTransition = { appPopEnterTransition(topRoutes, backMotion) },
+            popExitTransition = { appPopExitTransition(topRoutes, backMotion) },
             predictivePopEnterTransition = { BackCardHoldEnter },
             predictivePopExitTransition = { edge -> backCardHoldExit(backMotion, edge) },
         ) {
@@ -743,30 +702,34 @@ fun AIChatApp(
                         val route = when (entry) {
                             SettingsHubEntry.AI_SERVICE -> "apiConfig"
                             SettingsHubEntry.APPEARANCE -> "appearance"
-                            SettingsHubEntry.REPLY -> "replyRuleSettings"
+                            SettingsHubEntry.CHAT_AND_STICKERS -> "replyRuleSettings"
                             SettingsHubEntry.VOICE -> "voiceSettings"
                             SettingsHubEntry.OFFLINE_MEETING -> "immersiveSettings"
-                            SettingsHubEntry.STICKERS -> "stickerManagement"
                             SettingsHubEntry.MEMORY -> "memorySettings"
                             SettingsHubEntry.WORLDBOOKS -> "worldBooks"
-                            SettingsHubEntry.SCHEDULE -> "scheduleSettings"
-                            SettingsHubEntry.GROWTH -> "growthSettings"
-                            SettingsHubEntry.PET -> "petSettings"
-                            SettingsHubEntry.WALLET -> "walletSettings"
+                            SettingsHubEntry.COMPANION -> "companionSettings"
                             SettingsHubEntry.WORLD -> "worldSettings"
-                            SettingsHubEntry.DIARY -> "diarySettings"
-                            SettingsHubEntry.MOMENTS -> "momentSettings"
+                            SettingsHubEntry.DIARY_MOMENTS -> "diaryMomentSettings"
                             SettingsHubEntry.STORY -> "storyGlobalSettings"
                             SettingsHubEntry.NOTIFICATIONS -> "notificationSettings"
-                            SettingsHubEntry.CALENDAR -> "calendarAwareness"
-                            SettingsHubEntry.BACKGROUND_RELIABILITY -> "backgroundReliability"
                             SettingsHubEntry.BACKUP -> "backup"
-                            SettingsHubEntry.LANGUAGE -> null
                             SettingsHubEntry.ADVANCED -> "advancedSettings"
                             SettingsHubEntry.ABOUT -> "about"
                         }
-                        if (route != null) navController.navigate(route)
+                        navController.navigate(route)
                     },
+                )
+            }
+            backCardComposable("companionSettings") {
+                com.situ.aichat.ui.liuli.settings.SkinnedCompanionSettingsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenObservatory = { navController.navigate("kernelObservatory") },
+                )
+            }
+            backCardComposable("diaryMomentSettings") {
+                com.situ.aichat.ui.liuli.settings.SkinnedDiaryAndMomentSettingsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenWritingRules = { navController.navigate("diaryWritingRules") },
                 )
             }
             backCardComposable("advancedSettings") {
@@ -889,7 +852,10 @@ fun AIChatApp(
                 SkinnedKernelObservatoryScreen(onBack = { navController.popBackStack() })
             }
             backCardComposable("replyRuleSettings") {
-                SkinnedReplyRuleSettingsScreen(onBack = { navController.popBackStack() })
+                SkinnedReplyRuleSettingsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenStickerManagement = { navController.navigate("stickerManagement") },
+                )
             }
             backCardComposable("contentFilterSettings") {
                 SkinnedContentFilterSettingsScreen(onBack = { navController.popBackStack() })

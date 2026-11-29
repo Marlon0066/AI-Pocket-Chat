@@ -5,6 +5,7 @@ import androidx.compose.animation.core.TweenSpec
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import com.situ.aichat.prompt.growth.AffectMoodTone
 import com.situ.aichat.tts.EmotionType
 import com.situ.aichat.ui.components.AppMotion
 import com.situ.aichat.ui.designsystem.DarkAppColors
@@ -146,5 +147,38 @@ class LiuliMoodPaletteTest {
         assertEquals(2600, tween.durationMillis)
         assertEquals(0, tween.delay)
         assertEquals(AppMotion.EaseOut, tween.easing)
+    }
+
+    // MARK: - 卷一 T2-4：AffectMoodTone 5 档 1:1 映射与心情环取色（E3）
+
+    @Test fun affectMoodTone_maps1to1ToLiuliMoodFamily_exhaustively() {
+        val expected = mapOf(
+            AffectMoodTone.JOY to LiuliMoodFamily.JOY,
+            AffectMoodTone.SHY to LiuliMoodFamily.SHY,
+            AffectMoodTone.SAD to LiuliMoodFamily.SAD,
+            AffectMoodTone.ANGER to LiuliMoodFamily.ANGER,
+            AffectMoodTone.CALM to LiuliMoodFamily.CALM,
+        )
+        assertEquals(AffectMoodTone.entries.size, expected.size)
+        AffectMoodTone.entries.forEach { tone ->
+            assertEquals("$tone 色族映射错误", expected[tone], liuliMoodFamilyOf(tone))
+        }
+    }
+
+    @Test fun liuliMoodRingColorFor_prefersAffectTone_andFallsBackCleanly_E3() {
+        listOf(LiuliLightAppColors, LiuliDarkAppColors).forEach { scheme ->
+            // 5 档情绪场色族优先于旧 fallbackEmoji
+            assertEquals(scheme.emotion.joy, liuliMoodRingColorFor(AffectMoodTone.JOY, "😢", scheme))
+            assertEquals(scheme.emotion.shy, liuliMoodRingColorFor(AffectMoodTone.SHY, "😡", scheme))
+            assertEquals(scheme.emotion.sad, liuliMoodRingColorFor(AffectMoodTone.SAD, "😊", scheme))
+            assertEquals(scheme.emotion.anger, liuliMoodRingColorFor(AffectMoodTone.ANGER, "😊", scheme))
+            assertEquals(scheme.emotion.calm, liuliMoodRingColorFor(AffectMoodTone.CALM, "😊", scheme))
+
+            // E3：新角色/成长关（affectTone == null 且无旧 emoji）→ accent.primary
+            assertEquals(scheme.accent.primary, liuliMoodRingColorFor(null, "", scheme))
+
+            // 升级过渡兼容：affectTone == null 但会话残留旧 emoji → 仍按旧表取色
+            assertEquals(scheme.emotion.joy, liuliMoodRingColorFor(null, "😊", scheme))
+        }
     }
 }

@@ -29,7 +29,11 @@ keystore.properties
 *.jks
 *.keystore
 
-# Claude Code 本地状态（skills 是项目工作流的一部分，放行进版本库）
+# Antigravity 工作区配置（skills 是项目常驻工作流，放行进版本库）
+.agents/*
+!.agents/skills/
+
+# 历史工具本地状态（兼容存档）
 .claude/*
 !.claude/skills/
 

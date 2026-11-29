@@ -46,6 +46,7 @@ class GrowthWindowIntegrationTest {
     private val coordinator = GrowthAnalysisCoordinator(
         service, characterDao, milestoneDao, CharacterWriteLock(), settingsRepo, throttle, AffectKernel(characterDao), IntentKernel(characterDao),
         Clock.systemDefaultZone(),
+        mockk(relaxed = true),
     )
 
     private val config = ApiConfigValues(

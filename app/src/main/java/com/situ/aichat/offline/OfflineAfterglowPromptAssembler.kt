@@ -70,6 +70,11 @@ class OfflineAfterglowPromptAssembler @Inject constructor(
         val userProfile = userProfileDao.get()
         val userName = (userProfile?.nickname ?: "").ifEmpty { context.getString(R.string.pb_user_fallback) }
         val history = messageRepo.recentChronological(convo.uuid, HISTORY_FETCH_LIMIT)
+        val totalChatRounds = if (settings.cacheSaverEnabled && !convo.isInOfflineMode && history.size >= HISTORY_FETCH_LIMIT) {
+            messageRepo.totalOnlineChatRounds(convo.uuid)
+        } else {
+            null
+        }
         val queryMessage = history.lastOrNull {
             val kind = MessageKind.fromRaw(it.messageKindRaw)
             it.roleRaw == "user" && kind != MessageKind.SYSTEM_HINT && !kind.isStructuredCard
@@ -91,10 +96,13 @@ class OfflineAfterglowPromptAssembler @Inject constructor(
         )
         val todaySchedule = scheduleDao.scheduleFor(character.uuid, todayStart)
         val todayScheduleEvents = todaySchedule?.let { scheduleDao.eventsForSchedule(it.uuid) } ?: emptyList()
-        val calendarUpcoming = if (settings.calendarIntegrationEnabled) calendarReader.upcomingEvents(nowMillis)?.text else null
+        val calendarUpcoming = if (settings.calendarIntegrationEnabled) {
+            calendarReader.upcomingEvents(nowMillis, stableDailyWindow = settings.cacheSaverEnabled)?.text
+        } else null
         val momentChatContext = momentChatContextService.buildMomentContext(
             character = character, userNickname = userName,
             scheduleSystemEnabled = settings.scheduleSystemEnabled, nowMillis = nowMillis,
+            stableTimeLabels = settings.cacheSaverEnabled,
         )
         val worldInfo = worldBookPromptService.activateForTurn(
             characterUuid = character.uuid, conversationUuid = convo.uuid, sortedMessages = history,
@@ -122,6 +130,7 @@ class OfflineAfterglowPromptAssembler @Inject constructor(
             retrievedMemorySnippets = retrievedSnippets,
             offlineMeetingMemoryText = offlineMeetingMemoryRepository.renderedForInjection(character.uuid),
             unsummarizedRoundsOutsideBaseWindow = unsummarizedRounds,
+            totalChatRounds = totalChatRounds,
             scene = PromptScene.ONLINE_CHAT,
             // 余温消息是 TA **主动**发起（见 [OfflineAfterglowService] KDoc），不是在「回」用户——
             // 方向化间隔行「…隔了约 X 才回你」在这条路上事实即错，须走中性措辞

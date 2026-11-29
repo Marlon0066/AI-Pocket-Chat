@@ -49,6 +49,7 @@ internal fun Modifier.liuliFrostedGlass(
     dark: Boolean,
     role: LiuliGlassRole,
     backdrop: BackdropState?,
+    softFloatingShadow: Boolean = false,
 ): Modifier {
     val blurLayer = rememberGraphicsLayer()
     var sliceOffset by remember { mutableStateOf(Offset.Zero) }
@@ -61,7 +62,7 @@ internal fun Modifier.liuliFrostedGlass(
         ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(LiuliGlassSpec.SATURATION) })
     }
     return this
-        .shadow(liuliGlassElevation(role), shape, clip = false)
+        .shadow(liuliGlassElevation(role, softFloating = softFloatingShadow), shape, clip = false)
         .onGloballyPositioned { if (backdrop != null) sliceOffset = liuliSliceOffset(it, backdrop) }
         .graphicsLayer {
             this.shape = shape

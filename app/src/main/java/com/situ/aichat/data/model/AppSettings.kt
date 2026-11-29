@@ -22,24 +22,22 @@ data class AppSettings(
     /** 两次记忆总结之间的最小间隔（分钟）。0 = 不限（时间轨恒就绪，攒够轮数即总结）。 */
     val memorySummaryCooldownMinutes: Int = DEFAULT_MEMORY_SUMMARY_COOLDOWN_MINUTES,
     /**
-     * 智能渐进压缩（2026-06-20 新增）。开=记忆接近上限时按四级渐进话术逐级压缩(合并日期/每天留一句/不整段删);
-     * 关=只给一句硬字数要求,如何取舍交给 LLM。**默认 false（关）**——有意改变默认行为(此前等于恒「开」),
-     * 老用户升级后默认走朴素硬字数要求。仅切换提取提示词的压缩话术,**不**在代码层截断存储(两态都照存 LLM 实际返回长度)。
-     * 用户自定义了 [memoryExtractionPrompt] 时开关让位(UI 置灰+逻辑走 NONE)。
+     * 智能渐进压缩（卷二锁定黄金默认值 true）：记忆接近上限时按四级渐进话术逐级压缩（合并日期/每天留一句/不整段删）；
+     * 用户自定义了 [memoryExtractionPrompt] 时逻辑仍自动走 NONE 旁路。
      */
-    val progressiveCompressionEnabled: Boolean = false,
+    val progressiveCompressionEnabled: Boolean = DEFAULT_PROGRESSIVE_COMPRESSION,
     val memoryExtractionPrompt: String = "",    // 自定义抽取 prompt（空=默认模板）
     val structuredMemoryInterval: Int = 30,     // 结构化记忆触发下限（轮），0=关
-    // 见面记忆字数预算（梦剧场 B 部·§3.4）：注入文本的字数上限（超出时最早的完整摘要降为存档行·由 Renderer 承担）。
-    // 默认 1200。（旧 meetingRetentionDays「原文保留期」已随原文通道退役删除·§3.6。）
-    val meetingMemoryMaxLength: Int = 1200,
+    // 见面记忆字数预算（梦剧场 B 部·§3.4；卷二均衡推荐档升至 1500）：注入文本的字数上限（超出时最早的完整摘要降为存档行）。
+    val meetingMemoryMaxLength: Int = DEFAULT_MEETING_MEMORY_MAX_LENGTH,
     // 普通聊天注入「最近 N 次见面完整摘要」的 N（梦剧场 B 部·契约 §B2 决议 B-2·图纸 §3.4）：默认 3·范围 1–10；
     // 更早的合并为一行存档；meetingMemoryMaxLength 语义改为注入文本字数预算（超出时最早完整摘要降为存档行）。
     val meetingMemoryInjectCount: Int = 3,
     // 见面后余温消息开关（梦剧场 B 部·涟漪①·图纸 §3.10）：开 → 见面结束几小时后 TA 主动发一条回味见面的短消息。默认 true。
     val offlineAfterglowEnabled: Boolean = true,
     val memoryInjectionPrompt: String = "",
-    val moodHistoryMaxCount: Int = 200,
+    /** 已退役（卷一·成长与关系页移除滑杆，落库固定走 DEFAULT_MOOD_HISTORY_MAX_COUNT）；仅保 DataStore/老备份线格式兼容。 */
+    val moodHistoryMaxCount: Int = DEFAULT_MOOD_HISTORY_MAX_COUNT,
 
     /** 向量检索余弦阈值（整数百分比 0-100，0=关闭）。对齐 iOS：默认 65（= 0.65）。 */
     val vectorSearchThreshold: Int = 65,
@@ -185,21 +183,21 @@ data class AppSettings(
     /** 线下沉浸粒子风格 raw（"stars"/"firefly"/"dust"，默认 stars = iOS :288）。 */
     val offlineParticleStyleRaw: String = "stars",
 
-    // 成长 / 关系分析（M14；默认对齐 iOS AppSettings.swift）
-    val growthAnalysisInterval: Int = 30,                // 成长分析触发下限（轮），0=关
-    val growthLogMaxCount: Int = 100,                    // 成长日志保留上限
-    val interestCooldownDays: Int = 14,                  // 兴趣冷却天数
+    // 成长 / 关系分析（M14；卷二锁定黄金默认值 25 / 150 / 21）
+    val growthAnalysisInterval: Int = DEFAULT_GROWTH_ANALYSIS_INTERVAL,   // 成长分析触发下限（轮），0=关
+    val growthLogMaxCount: Int = DEFAULT_GROWTH_LOG_MAX_COUNT,            // 成长日志保留上限
+    val interestCooldownDays: Int = DEFAULT_INTEREST_COOLDOWN_DAYS,       // 兴趣冷却天数
     val relationshipAutoAdvanceEnabled: Boolean = true,  // 关系自动评估（4.2b 用）
 
-    // 聊天动效（P1-5·批5）
-    /** 消息情绪动画：角色消息出现时按 mood emoji 播放入场动画；同一开关亦门控线下沉浸块入场（=iOS OfflineModeView.swift:144）。1:1 iOS AppSettings.swift:122，默认开。 */
+    // 聊天动效（P1-5·批5；卷一已退役：线上气泡情绪抖动已停用，线下入场常开仅受 reduceMotion 控制）
+    /** 已退役（卷一）：仅保留字段以维持 DataStore 与老备份线格式兼容。 */
     val emotionAnimationEnabled: Boolean = true,
 
     // 口吻（活人感一期 P1）
     /** 自然短句口吻：开 → 回复风格块追加「像手机打字那样说话」全局规则（pb_style_l3）；关 → 风格块与旧值逐字节一致。默认开，书面风角色可关。 */
     val textingToneEnabled: Boolean = true,
-    /** 省钱模式（时间感知四期·图纸二）：开 → 每轮都会变的检索内容挪到最新用户消息前、聊天片段改叙述句、朋友圈首行只写日期。默认关。 */
-    val cacheSaverEnabled: Boolean = false,
+    /** 智能缓存优化（卷二拍板改名并默认开启）：开 → 静态规则前移吃缓存、每轮易变动态内容收口至 P4、朋友圈/日历去抖、8 轮阶梯窗口。 */
+    val cacheSaverEnabled: Boolean = DEFAULT_CACHE_SAVER,
 
     // 主动消息通知（P6.1c）
     /** 全局主动消息通知开关（关 = 不为任何角色调度续火花 / 主动消息）。默认开（实际仍受系统 POST_NOTIFICATIONS 授权约束）。 */
@@ -245,8 +243,8 @@ data class AppSettings(
     val diaryCharacterInteractionEnabled: Boolean = true,
     /** 允许评论的角色 uuid（逗号分隔，**空 = 全部角色**，对齐 iOS）。 */
     val diaryInteractingCharacterUUIDs: String = "",
-    /** AI 评论延迟（分钟），默认 5，UI 滑块 1~15（对齐 iOS）。 */
-    val diaryCommentDelay: Int = 5,
+    /** AI 评论延迟（分钟），卷二锁定黄金默认值 2。 */
+    val diaryCommentDelay: Int = DEFAULT_DIARY_COMMENT_DELAY,
     /**
      * 日记本最后查看时刻（epoch millis；diary-1，对齐 iOS lastViewedDiaryDate）。0L = 从未看过（≈ distantPast），
      * 此时所有评论都算未读。枢纽日记卡未读角标 = 评论 timestamp > 本值的条数（严格 >）。进/出日记列表都会写为 now。
@@ -269,10 +267,10 @@ data class AppSettings(
     val momentAutoPostFrequency: Int = 2,
     /** 每帖 AI 评论人数上限，默认 2，UI 滑块 0~3（0=关，语义=上限非固定数）。7.2.4 消费。 */
     val momentAutoCommentFrequency: Int = 2,
-    /** 自动点赞开关，默认开。7.2.4 消费。 */
-    val momentAutoLikeEnabled: Boolean = true,
-    /** 首条评论基础延迟（分钟），默认 3，UI 滑块 1~10。7.2.4 消费。 */
-    val momentCommentDelay: Int = 3,
+    /** 自动点赞开关，卷二锁定黄金默认值 true。7.2.4 消费。 */
+    val momentAutoLikeEnabled: Boolean = DEFAULT_MOMENT_AUTO_LIKE,
+    /** 首条评论基础延迟（分钟），卷二锁定黄金默认值 1。7.2.4 消费。 */
+    val momentCommentDelay: Int = DEFAULT_MOMENT_COMMENT_DELAY,
     /**
      * 「X 发了新动态」系统通知开关（13.7e，**安卓超越 iOS**：iOS 对角色自己的新帖零提醒、只在 feed 静默出现）。
      * 默认开；仅后台周期 worker 发的帖推（回前台补发不推），每角色每天≤1、多角色合并。仍受系统 POST_NOTIFICATIONS 约束。
@@ -363,8 +361,20 @@ data class AppSettings(
         const val DEFAULT_MEMORY_SUMMARY_MAX_LENGTH = 5000
         // 短期记忆窗口默认轮数（2026-09-05 拍板 20→30；默认参与 SettingsRepository 回退的单源）
         const val DEFAULT_SHORT_TERM_MEMORY_LENGTH = 30
-        // 两次记忆总结的最小间隔默认分钟（2026-09-05 拍板：原硬编码 30 分钟成功冷却做成可调项；0=不限）
+        // 两次记忆总结的最小间隔默认分钟（2026-09-05 拍板：原硬编码 30 分钟成功冷却；卷二锁定 30 分钟双轨兜底）
         const val DEFAULT_MEMORY_SUMMARY_COOLDOWN_MINUTES = 30
+        // 卷二锁定黄金默认值单源常量
+        const val DEFAULT_PROGRESSIVE_COMPRESSION = true
+        const val DEFAULT_MEETING_MEMORY_MAX_LENGTH = 1500
+        const val DEFAULT_MOOD_HISTORY_MAX_COUNT = 200
+        const val DEFAULT_GROWTH_ANALYSIS_INTERVAL = 25
+        const val DEFAULT_GROWTH_LOG_MAX_COUNT = 150
+        const val DEFAULT_INTEREST_COOLDOWN_DAYS = 21
+        const val DEFAULT_DIARY_COMMENT_DELAY = 2
+        const val DEFAULT_MOMENT_AUTO_LIKE = true
+        const val DEFAULT_MOMENT_COMMENT_DELAY = 1
+        /** 智能缓存优化默认开启（卷二 §9 锁定单源常量）。 */
+        const val DEFAULT_CACHE_SAVER = true
 
         /** 日记篇幅默认（两套共用·1000 = 与写作规则可编辑之前逐字节相同）。 */
         const val DEFAULT_DIARY_WORD_COUNT = 1000

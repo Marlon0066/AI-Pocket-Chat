@@ -82,52 +82,77 @@ internal fun appendConversationMessages(
     quotedRefs: Map<String, QuotedMessageRef> = emptyMap(),
 ) {
     var pendingAssistant = mutableListOf<String>()
+    var pendingAssistantLastTs: Long? = null
     var pendingUser = mutableListOf<String>()
+    var pendingUserLastTs: Long? = null
     var pendingPet = mutableListOf<String>()
+    var pendingPetLastTs: Long? = null
+
+    val dividerZone = ZoneId.systemDefault()
 
     // 红包系统事件文案指名（图纸一 R1 承接·人称=角色「你」+ 用户名·空昵称回退 pb_user_fallback）：函数级解析一次，供下方 system-event 分支。
     val resolvedUserName = userProfile?.nickname?.takeIf { it.isNotEmpty() } ?: strings.s(R.string.pb_user_fallback)
 
     fun flushUser() {
         if (pendingUser.isEmpty()) return
-        chatMessages.add(ChatMessageDto(role = PromptBuilder.ROLE_USER, content = pendingUser.joinToString("\n\n")))
+        val joined = pendingUser.joinToString("\n\n")
+        val ts = pendingUserLastTs
+        val content = if (now != null && ts != null) {
+            "$joined\n${MessageTimestampTag.format(ts, dividerZone)}"
+        } else {
+            joined
+        }
+        chatMessages.add(ChatMessageDto(role = PromptBuilder.ROLE_USER, content = content))
         pendingUser = mutableListOf()
+        pendingUserLastTs = null
     }
     fun flushAssistant() {
         if (pendingAssistant.isEmpty()) return
         chatMessages.add(ChatMessageDto(role = PromptBuilder.ROLE_ASSISTANT, content = pendingAssistant.joinToString("\n\n")))
         pendingAssistant = mutableListOf()
+        pendingAssistantLastTs = null
     }
     fun flushPet() {
         if (pendingPet.isEmpty()) return
-        chatMessages.add(ChatMessageDto(role = PromptBuilder.ROLE_USER, content = pendingPet.joinToString("\n")))
-        pendingPet = mutableListOf()
-    }
-
-    // 时间分割线（Fable-5 时间感知）：相邻消息间隔够久 / 跨天处插一条独立 system 旁白，把按 role 合并时
-    // 丢弃的逐条时刻还给 LLM。now=null（沉浸 / 线下模式，由调用方门控）时整体关闭。详见 [HistoryTimeDivider]。
-    val dividerZone = ZoneId.systemDefault()
-    var previousTimestamp: Long? = null
-    val historyStartIndex = chatMessages.size  // A1：清理悬空分割线时不越界到本函数之前的前置内容。
-
-    // 场边界注记（时间感知三期 §3.3）：主循环前预扫一遍时间戳，算出全部「新的一场」的下标
-    //（判据单源 = [TimeAnchorFormatter.gapTier] >= MOST_OF_DAY；null 与 FEW_HOURS 都算同一场），
-    // 只给**最后 2 个**加长版换算注记——20 轮历史横跨 10 天会有 10 个边界，全插会淹没提示词，
-    // 而模型主要接着最后一场往下演。now=null（非在线聊天）时整体跳过，恒空。
-    val regroundingIndices: Set<Int> = if (now == null) {
-        emptySet()
-    } else {
-        val boundaries = mutableListOf<Int>()
-        for (i in 1 until recentMessages.size) {
-            val tier = TimeAnchorFormatter.gapTier(
-                recentMessages[i - 1].timestamp,
-                recentMessages[i].timestamp,
-                dividerZone,
-            )
-            if (tier != null && tier >= TimeAnchorFormatter.GapTier.MOST_OF_DAY) boundaries.add(i)
+        val joined = pendingPet.joinToString("\n")
+        val ts = pendingPetLastTs
+        val content = if (now != null && ts != null) {
+            "$joined\n${MessageTimestampTag.format(ts, dividerZone)}"
+        } else {
+            joined
         }
-        boundaries.takeLast(2).toSet()
+        chatMessages.add(ChatMessageDto(role = PromptBuilder.ROLE_USER, content = content))
+        pendingPet = mutableListOf()
+        pendingPetLastTs = null
     }
+    fun appendUserText(text: String, timestamp: Long) {
+        val lastTs = pendingUserLastTs
+        if (now != null && pendingUser.isNotEmpty() && lastTs != null &&
+            (timestamp - lastTs) >= MessageTimestampTag.USER_MERGE_GAP_MS
+        ) {
+            flushUser()
+        }
+        pendingUser.add(text)
+        pendingUserLastTs = timestamp
+    }
+    fun appendAssistantText(text: String, timestamp: Long) {
+        val lastTs = pendingAssistantLastTs
+        if (now != null && pendingAssistant.isNotEmpty() && lastTs != null) {
+            val gapMs = timestamp - lastTs
+            val crossDay = Instant.ofEpochMilli(lastTs).atZone(dividerZone).toLocalDate() !=
+                Instant.ofEpochMilli(timestamp).atZone(dividerZone).toLocalDate()
+            if (gapMs >= MessageTimestampTag.ASSISTANT_SPLIT_GAP_MS || crossDay) {
+                flushAssistant()
+            }
+        }
+        pendingAssistant.add(text)
+        pendingAssistantLastTs = timestamp
+    }
+
+    // 历史时间感知（卷二 §3.2）：在线聊天停止插中途 system 时间分割线，改在 user/pet 末尾附不可变 <time> 尾标、
+    // 绝不给 assistant 挂 <time>；见面时间线注记仍按开区间 (previousTimestamp, message.timestamp) 发射。
+    var previousTimestamp: Long? = null
+    val historyStartIndex = chatMessages.size  // A1：清理悬空注记时不越界到本函数之前的前置内容。
 
     // 见面时间线注记（记忆改造二期·部件④·§3.1-C）：now 非空 + 有档案行 + 有历史时，先算好本窗口跨度内的候选见面
     // （selectEligible 自筛 kind/跨度/上限 5）；遍历时在相邻两条消息的时间缝里逐条升序发（发射后移除，每行只发一次）。
@@ -146,9 +171,9 @@ internal fun appendConversationMessages(
     //（O(消息数×表情数)）。输出与逐条建表版逐字节同（StickerServiceTest 等价锁）。
     val uuidToAlias = StickerService.buildUuidToAliasMap(customStickers)
 
-    for ((messageIndex, message) in recentMessages.withIndex()) {
+    for (message in recentMessages) {
         if (now != null) {
-            // §3.1-C：注记在前、分割线在后。取落在 (previousTimestamp, message.timestamp) 开区间的见面（首条 null 跳过），
+            // §3.1-C：取落在 (previousTimestamp, message.timestamp) 开区间的见面（首条 null 跳过），
             // 按升序逐条 flush 各 bucket 后发 system 注记行；每行发射后从待发集合移除。
             val prevTs = previousTimestamp
             if (prevTs != null && meetingAnnotations.isNotEmpty()) {
@@ -168,18 +193,6 @@ internal fun appendConversationMessages(
                         annotationIterator.remove()
                     }
                 }
-            }
-            HistoryTimeDivider.lineFor(
-                message.timestamp,
-                previousTimestamp,
-                now,
-                dividerZone,
-                withRegrounding = messageIndex in regroundingIndices,
-            )?.let { divider ->
-                flushAssistant()
-                flushUser()
-                flushPet()
-                chatMessages.add(ChatMessageDto(role = PromptBuilder.ROLE_SYSTEM, content = divider))
             }
             previousTimestamp = message.timestamp
         }
@@ -265,11 +278,11 @@ internal fun appendConversationMessages(
             if (event != null && systemEventTargetIsAssistant(event)) {
                 flushUser()
                 flushPet()
-                pendingAssistant.add(normalizedContent)
+                appendAssistantText(normalizedContent, message.timestamp)
             } else {
                 flushAssistant()
                 flushPet()
-                pendingUser.add(normalizedContent)
+                appendUserText(normalizedContent, message.timestamp)
             }
             continue
         }
@@ -284,6 +297,7 @@ internal fun appendConversationMessages(
                 // 1:1 iOS PromptBuilder.swift:606 `character?.pet?.name ?? "宠物"`
                 val resolvedPetName = petName ?: "宠物"
                 pendingPet.add("[宠物·$resolvedPetName 说]: $normalizedContent")
+                pendingPetLastTs = message.timestamp
                 continue
             }
 
@@ -302,7 +316,7 @@ internal fun appendConversationMessages(
             }
             flushUser()
             flushPet()
-            pendingAssistant.add(normalizedContent)
+            appendAssistantText(normalizedContent, message.timestamp)
         } else {
             flushAssistant()
             flushPet()
@@ -319,11 +333,16 @@ internal fun appendConversationMessages(
                     promptPrefix = strings.s(R.string.pb_voice_msg_audio_prompt),
                     noTranscriptMarker = strings.s(R.string.pb_voice_msg_no_transcript),
                 )
+                val taggedAudioPrompt = if (now != null) {
+                    "$audioPrompt\n${MessageTimestampTag.format(message.timestamp, dividerZone)}"
+                } else {
+                    audioPrompt
+                }
                 chatMessages.add(
                     ChatMessageDto(
                         role = PromptBuilder.ROLE_USER,
                         contentParts = listOf(
-                            ChatContentPart.Text(audioPrompt),
+                            ChatContentPart.Text(taggedAudioPrompt),
                             ChatContentPart.InputAudio(base64 = audioBase64, format = PromptBuilder.AUDIO_FORMAT_WAV),
                         ),
                     ),
@@ -332,11 +351,17 @@ internal fun appendConversationMessages(
                 // 图片多模态：与音频同构——独立成条，text 段在前、image 段在后（OpenAI 兼容口径）。
                 // text 用用户配文；纯图片（正文=占位）则用与不带图时**同一句**语义文案，模型两种情况下读到的措辞一致。
                 flushUser()
+                val caption = imageMessageCaption(normalizedContent)
+                val taggedCaption = if (now != null) {
+                    "$caption\n${MessageTimestampTag.format(message.timestamp, dividerZone)}"
+                } else {
+                    caption
+                }
                 chatMessages.add(
                     ChatMessageDto(
                         role = PromptBuilder.ROLE_USER,
                         contentParts = listOf(
-                            ChatContentPart.Text(imageMessageCaption(normalizedContent)),
+                            ChatContentPart.Text(taggedCaption),
                             ChatContentPart.ImageUrl(imageDataUri),
                         ),
                     ),
@@ -349,7 +374,7 @@ internal fun appendConversationMessages(
                     normalizedContent
                 }
                 // 批3 3-10：解析失败置空的结构化卡整条跳过（user 侧礼物/红包卡），不给桶里塞空串。
-                if (text.isNotEmpty()) pendingUser.add(text)
+                if (text.isNotEmpty()) appendUserText(text, message.timestamp)
             }
         }
     }

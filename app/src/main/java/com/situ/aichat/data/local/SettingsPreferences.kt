@@ -112,14 +112,22 @@ class SettingsPreferences @Inject constructor(
     }
 
     /**
-     * 悬浮底栏背景不透明度（过渡丝滑化·A1）。默认 0.88=内容隐隐透到胶囊栏后；1.0=实色（旧观感）。
-     * 用户在外观设置拖动调节（范围 0.5–1.0）；底栏观察此偏好即时反映。
+     * 悬浮底栏背景不透明度（过渡丝滑化·A1；卷二退役 UI 滑杆并锁定黄金值 0.90f）。
      */
     val bottomNavOpacity: Flow<Float> =
-        dataStore.data.map { it[KEY_BOTTOM_NAV_OPACITY] ?: 0.88f }
+        dataStore.data.map { it[KEY_BOTTOM_NAV_OPACITY] ?: DEFAULT_BOTTOM_NAV_OPACITY }
 
     suspend fun setBottomNavOpacity(opacity: Float) {
         dataStore.edit { it[KEY_BOTTOM_NAV_OPACITY] = opacity }
+    }
+
+    /** 一次性幂等迁移（卷二）：移除历史旧滑杆值使读侧统一回落黄金值 0.90f。 */
+    suspend fun migrateBottomNavOpacityV1Once() {
+        dataStore.edit { p ->
+            if (p[KEY_BOTTOM_NAV_OPACITY_MIGRATED_V1] == true) return@edit
+            p.remove(KEY_BOTTOM_NAV_OPACITY)
+            p[KEY_BOTTOM_NAV_OPACITY_MIGRATED_V1] = true
+        }
     }
 
     /** 上下文日志首页上次停留的分段（四期·图纸四·设备本地·不进备份）；取值 = `LogHomeTab.raw`，空串 = 从没选过。 */
@@ -141,7 +149,10 @@ class SettingsPreferences @Inject constructor(
         private val KEY_USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
         private val KEY_THEME_PALETTE = stringPreferencesKey("theme_palette")
         private val KEY_GLASS_TIER = stringPreferencesKey("glass_tier")
+        /** 暖陶悬浮底栏黄金默认不透明度（卷二锁定 0.90f）。 */
+        const val DEFAULT_BOTTOM_NAV_OPACITY = 0.90f
         private val KEY_BOTTOM_NAV_OPACITY = floatPreferencesKey("bottom_nav_opacity")
+        private val KEY_BOTTOM_NAV_OPACITY_MIGRATED_V1 = booleanPreferencesKey("bottom_nav_opacity_migrated_v1")
         private val KEY_CONTEXT_LOG_HOME_TAB = stringPreferencesKey("context_log_home_tab")
     }
 }

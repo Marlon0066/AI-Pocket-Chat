@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalHazeApi::class)
-
 package com.situ.aichat.ui.liuli.glass
 
 import android.os.Build
@@ -24,11 +22,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import com.situ.aichat.ui.liuli.designsystem.LiuliShapes
 import com.situ.aichat.ui.liuli.designsystem.LocalGlassTier
-import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.glass.GlassOptics
 import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.OpticalSizeValue
 import dev.chrisbanes.haze.glass.hazeGlass
 
 /** 屏边模糊最浓处的模糊半径 = 自研毛玻璃同一个半径（卷四复核 R1·Haze 玻璃默认 14dp 压不住状态栏下的字）。 */
@@ -70,15 +69,17 @@ private fun Modifier.hazeEdgeBlur(haze: HazeState, fadeFromPx: Float, fadeToPx: 
             shape(LiuliShapes.rect)
             tint(Color.Transparent)
             optics(
-                refractionStrength = 0f,
-                refractionDetailIntensity = 0f,
-                blurRadius = EDGE_BLUR_RADIUS,
-                progressive = HazeProgressive.verticalGradient(
-                    easing = EaseInOut,
-                    startY = fadeFromPx,
-                    startIntensity = if (blurAtEnd) 0f else 1f,
-                    endY = fadeToPx,
-                    endIntensity = if (blurAtEnd) 1f else 0f,
+                GlassOptics(
+                    refractionStrength = 0f,
+                    refractionDetailIntensity = 0f,
+                    blurRadius = OpticalSizeValue.Fixed(EDGE_BLUR_RADIUS),
+                    progressive = HazeProgressive.verticalGradient(
+                        easing = EaseInOut,
+                        startY = fadeFromPx,
+                        startIntensity = if (blurAtEnd) 0f else 1f,
+                        endY = fadeToPx,
+                        endIntensity = if (blurAtEnd) 1f else 0f,
+                    ),
                 ),
             )
             specularIntensity(0f)

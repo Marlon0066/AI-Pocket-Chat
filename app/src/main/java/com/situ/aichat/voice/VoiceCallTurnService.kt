@@ -156,6 +156,11 @@ class VoiceCallTurnService @Inject constructor(
         // VoiceCallPersistence.saveUserMessage) BEFORE this turn started, so the fetch already includes it
         // — 1:1 iOS streamLLMResponse (saveUserMessage runs first, then the context fetch). No synthetic msg.
         val history = messageRepo.recentChronological(conversationUuid, HISTORY_FETCH_LIMIT)
+        val totalChatRounds = if (settings.cacheSaverEnabled && history.size >= HISTORY_FETCH_LIMIT) {
+            messageRepo.totalOnlineChatRounds(conversationUuid)
+        } else {
+            null
+        }
         // 记忆改造二期·部件⑤ 前情提要门控（§3.2-E 通话）：本场通话块 key = 尾部连续通话段首条 timestamp（无通话段 → null）。
         val callKey = InSceneRecapCoordinator.currentCallBlockKey(history)
 
@@ -184,7 +189,7 @@ class VoiceCallTurnService @Inject constructor(
         val todaySchedule = scheduleDao.scheduleFor(character.uuid, todayStartMillis)
         val todayScheduleEvents = todaySchedule?.let { scheduleDao.eventsForSchedule(it.uuid) } ?: emptyList()
         val calendarUpcomingEvents = if (settings.calendarIntegrationEnabled) {
-            calendarReader.upcomingEvents(nowInstant.toEpochMilli())?.text
+            calendarReader.upcomingEvents(nowInstant.toEpochMilli(), stableDailyWindow = settings.cacheSaverEnabled)?.text
         } else {
             null
         }
@@ -193,6 +198,7 @@ class VoiceCallTurnService @Inject constructor(
             userNickname = userName.ifEmpty { promptStrings.s(R.string.pb_user_fallback) },
             scheduleSystemEnabled = settings.scheduleSystemEnabled,
             nowMillis = nowInstant.toEpochMilli(),
+            stableTimeLabels = settings.cacheSaverEnabled,
         )
         val customStickers = stickerRepo.getAllForPrompt()
         val disabledStickers = DisabledBuiltInStickerStore.disabledIds(context)
@@ -246,6 +252,7 @@ class VoiceCallTurnService @Inject constructor(
             miniMaxVoiceTagsCapability = null,
             scene = PromptScene.VOICE_CALL,
             unsummarizedRoundsOutsideBaseWindow = unsummarizedRounds,
+            totalChatRounds = totalChatRounds,
             worldInfo = worldInfo,
             now = nowInstant,
             // 记忆改造二期·部件⑤ 前情提要门控（§3.2-E 通话）：本场（key==callKey）且提要非空才注入。

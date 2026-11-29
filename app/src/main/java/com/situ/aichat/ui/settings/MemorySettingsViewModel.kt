@@ -23,6 +23,18 @@ class MemorySettingsViewModel @Inject constructor(
     val state: StateFlow<AppSettings> = settings.appSettings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
+    fun applyPreset(preset: MemoryPreset) = launch {
+        settings.applyMemoryPreset(
+            shortTermLength = preset.shortTermLength,
+            autoSummarizeInterval = preset.autoSummarizeInterval,
+            summaryMaxLength = preset.summaryMaxLength,
+            structuredInterval = preset.structuredInterval,
+            meetingInjectCount = preset.meetingInjectCount,
+            meetingMaxLength = preset.meetingMaxLength,
+            vectorThreshold = preset.vectorThreshold,
+        )
+    }
+
     fun setShortTermMemoryLength(rounds: Int) = launch { settings.setShortTermMemoryLength(rounds) }
     fun setAutoSummarizeInterval(rounds: Int) = launch { settings.setAutoSummarizeInterval(rounds) }
     fun setMemorySummaryMaxLength(chars: Int) = launch { settings.setMemorySummaryMaxLength(chars) }

@@ -1,5 +1,6 @@
 package com.situ.aichat.prompt
 
+import com.situ.aichat.data.local.dao.MessageRoundSlot
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.model.MessageKind
@@ -26,8 +27,9 @@ internal fun prepareFilteredRecentMessages(
     currentOfflineSessionId: String?,
     unsummarizedRoundsOutsideBaseWindow: Int,
     now: Instant,
+    totalChatRounds: Int? = null,
 ): Triple<List<MessageEntity>, List<MessageEntity>, List<String>> {
-    val effectiveMemoryLength = calculateEffectiveMemoryLength(appSettings, unsummarizedRoundsOutsideBaseWindow)
+    val baseTarget = calculateEffectiveMemoryLength(appSettings, unsummarizedRoundsOutsideBaseWindow)
 
     val truncationNotes = mutableListOf<String>()
 
@@ -51,6 +53,12 @@ internal fun prepareFilteredRecentMessages(
             !it.isOfflineMode || it.kind() == MessageKind.OFFLINE_MARKER_END
         }
         recentMeetingMessages = emptyList()
+    }
+    val effectiveMemoryLength = if (appSettings.cacheSaverEnabled && !isCurrentlyInOfflineMode) {
+        val monotonicTotalRounds = totalChatRounds ?: countChatRounds(chatOnlyMessages)
+        calculateCacheAlignedMemoryLength(monotonicTotalRounds, baseTarget)
+    } else {
+        baseTarget
     }
     val recentChatMessages = truncateToRecentRounds(
         messages = chatOnlyMessages,
@@ -87,6 +95,73 @@ internal fun prepareFilteredRecentMessages(
 internal fun calculateEffectiveMemoryLength(appSettings: AppSettings, unsummarizedRounds: Int): Int {
     val base = appSettings.shortTermMemoryLength
     return base + minOf(unsummarizedRounds, base)
+}
+
+/** 智能缓存优化阶梯批量滑动窗口步长（卷二 §3.3 / §9 锁定）。 */
+internal const val WINDOW_TRIM_BATCH_ROUNDS = 8
+
+/**
+ * 无状态阶梯批量滑动窗口目标轮数（纯数学函数·零 DB/内存态·抗进程死亡）：
+ * `totalRounds <= baseTarget` 或 `batchSize <= 1` 时返回 [baseTarget]；
+ * 否则按 [batchSize] 整数批淘汰头部，使连续 [batchSize] 轮窗口头保持稳定。
+ */
+internal fun calculateCacheAlignedMemoryLength(
+    totalRounds: Int,
+    baseTarget: Int,
+    batchSize: Int = WINDOW_TRIM_BATCH_ROUNDS,
+): Int {
+    if (totalRounds <= baseTarget || batchSize <= 1) return baseTarget
+    val dropped = ((totalRounds - baseTarget) / batchSize) * batchSize
+    return totalRounds - dropped
+}
+
+/** 与 [truncateToRecentRounds] 同口径的轮数统计（特殊块算 1 轮，倒序 `user → assistant` 交界算 1 轮）。 */
+internal fun countChatRounds(messages: List<MessageEntity>): Int = countChatRoundsDesc(
+    size = messages.size,
+    roleAtDesc = { i -> messages[messages.size - 1 - i].roleRaw },
+    specialBlockAtDesc = { i -> SpecialBlockKind.classify(messages[messages.size - 1 - i]) },
+)
+
+/** 同口径倒序轻投影轮数统计（卷二 R1：长会话突破 500 条上限时由 DB 全会话投影算单调总轮数，与 [countChatRounds] 同源）。 */
+internal fun countChatRoundsFromDescSlots(slotsDesc: List<MessageRoundSlot>): Int = countChatRoundsDesc(
+    size = slotsDesc.size,
+    roleAtDesc = { i -> slotsDesc[i].roleRaw },
+    specialBlockAtDesc = { i ->
+        val slot = slotsDesc[i]
+        SpecialBlockKind.classify(slot.isPartOfVoiceCall, slot.isOfflineMode)
+    },
+)
+
+private inline fun countChatRoundsDesc(
+    size: Int,
+    roleAtDesc: (Int) -> String,
+    specialBlockAtDesc: (Int) -> SpecialBlockKind?,
+): Int {
+    var roundCount = 0
+    var lastRole: String? = null
+    var pendingBlockType: SpecialBlockKind? = null
+    for (i in 0 until size) {
+        val currentBlockType = specialBlockAtDesc(i)
+        if (currentBlockType != null) {
+            if (pendingBlockType != null && pendingBlockType != currentBlockType) {
+                roundCount += 1
+            }
+            pendingBlockType = currentBlockType
+            continue
+        }
+        if (pendingBlockType != null) {
+            roundCount += 1
+            pendingBlockType = null
+            lastRole = null
+        }
+        val currentRole = roleAtDesc(i)
+        if (lastRole == PromptBuilder.ROLE_USER && currentRole == PromptBuilder.ROLE_ASSISTANT) {
+            roundCount += 1
+        }
+        lastRole = currentRole
+    }
+    if (pendingBlockType != null) roundCount += 1
+    return roundCount
 }
 
 // MARK: - 截断（核心算法，整段特殊块算 1 轮）

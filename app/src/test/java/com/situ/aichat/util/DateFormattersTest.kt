@@ -73,4 +73,18 @@ class DateFormattersTest {
         val future = at(2026, 3, 16, 12, 0)    // 未来 → 仅绝对时间
         assertEquals(abs(future), DateFormatters.momentTimeDescription(future, now, zone))
     }
+
+    @Test fun momentTimeDescriptionStable_sameDayFixedToday_futurePureAbsolute() {
+        val postAt = at(2026, 11, 28, 10, 0)
+        // E13：同一天 10:04 与 13:20 均输出「11月28日 10:00 · 今天」，零分钟/小时级抖动
+        assertEquals("11月28日 10:00 · 今天", DateFormatters.momentTimeDescriptionStable(postAt, at(2026, 11, 28, 10, 4), zone))
+        assertEquals("11月28日 10:00 · 今天", DateFormatters.momentTimeDescriptionStable(postAt, at(2026, 11, 28, 13, 20), zone))
+        assertEquals("11月28日 10:00 · 今天", DateFormatters.momentTimeDescriptionStable(postAt, postAt, zone))
+        // 昨天 / 3天前 / >7天
+        assertEquals("11月28日 10:00 · 昨天", DateFormatters.momentTimeDescriptionStable(postAt, at(2026, 11, 29, 9, 0), zone))
+        assertEquals("11月28日 10:00 · 3天前", DateFormatters.momentTimeDescriptionStable(postAt, at(2026, 12, 1, 9, 0), zone))
+        assertEquals("11月28日 10:00", DateFormatters.momentTimeDescriptionStable(postAt, at(2026, 12, 6, 9, 0), zone))
+        // E18：未来时间戳退回纯绝对时间
+        assertEquals("11月28日 10:00", DateFormatters.momentTimeDescriptionStable(postAt, at(2026, 11, 28, 9, 59), zone))
+    }
 }

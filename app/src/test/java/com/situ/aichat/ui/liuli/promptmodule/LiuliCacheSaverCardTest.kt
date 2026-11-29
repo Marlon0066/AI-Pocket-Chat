@@ -47,15 +47,15 @@ class LiuliCacheSaverCardTest {
         }
     }
 
-    private val note = "打开后，每轮都会变的记忆内容（相关的旧聊天、提到的日期、世界书条目）会挪到你最新一条消息前面，前面不变的部分就能被服务商缓存。\n" +
-        "代价：测试中回复质量没有变化，但个别场景下角色更新心情的频率会略有不同。\n" +
-        "只对会自动缓存的服务商有效，如 DeepSeek、GLM、Grok；Claude 等无效。"
+    private val note = "开启后，静态规则会前移吃缓存，每轮会变的动态内容（召回旧聊、触发世界书、世界近况、惦记与日子）会挪到你最新消息之后，前缀与历史就能高比例命中缓存。\n" +
+        "效果：保持对话质量不变的同时，显著降低重复计费并加快首字响应，满窗后按批次平滑淘汰历史。\n" +
+        "适配主流缓存服务商：DeepSeek、OpenAI、Gemini、GLM、Grok、Kimi 与经 OpenRouter 的 Claude 均可生效。"
 
     @Test
     fun `关着_无命中行_有标题副标题与说明全文`() {
         show(CacheSaverCardState(visible = true, enabled = false, recent = RecentCacheLine.Rate(20, 68)))
-        compose.onNodeWithText("省钱模式", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("提高缓存命中，重复的内容按缓存价计费", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("智能缓存优化", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("重排易变内容，提高缓存命中、提速并省费", substring = true).assertIsDisplayed()
         compose.onNodeWithText(note).assertIsDisplayed()
         compose.onNodeWithText("最近", substring = true).assertDoesNotExist()
         compose.onNodeWithText("看日志 ›", substring = true).assertDoesNotExist()
@@ -89,7 +89,7 @@ class LiuliCacheSaverCardTest {
     @Test
     fun `点开关行_onToggle收到true`() {
         show(CacheSaverCardState(visible = true, enabled = false))
-        compose.onNodeWithText("省钱模式", substring = true).performClick()
+        compose.onNodeWithText("智能缓存优化", substring = true).performClick()
         compose.waitForIdle()
         assertEquals(listOf(true), toggles)
         assertEquals(0, logOpens)
@@ -98,18 +98,18 @@ class LiuliCacheSaverCardTest {
     @Test
     fun `E23_服务商不会缓存_灰字开关开关都在_深色也在`() {
         show(CacheSaverCardState(visible = true, enabled = false, providerWontCache = true), dark = true)
-        compose.onNodeWithText("当前服务商不会因此省钱").assertIsDisplayed()
+        compose.onNodeWithText("当前直连端点不支持自动或显式缓存").assertIsDisplayed()
     }
 
     @Test
     fun `E23_服务商不会缓存_开着也有灰字`() {
         show(CacheSaverCardState(visible = true, enabled = true, providerWontCache = true))
-        compose.onNodeWithText("当前服务商不会因此省钱").assertIsDisplayed()
+        compose.onNodeWithText("当前直连端点不支持自动或显式缓存").assertIsDisplayed()
     }
 
     @Test
     fun `服务商会缓存_无灰字`() {
         show(CacheSaverCardState(visible = true, enabled = true, providerWontCache = false))
-        compose.onNodeWithText("当前服务商不会因此省钱").assertDoesNotExist()
+        compose.onNodeWithText("当前直连端点不支持自动或显式缓存").assertDoesNotExist()
     }
 }

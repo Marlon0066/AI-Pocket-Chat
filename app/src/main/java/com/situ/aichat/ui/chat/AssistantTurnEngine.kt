@@ -175,6 +175,7 @@ internal class AssistantTurnEngine(
         }
         val promptStrings = PromptStrings(appContext)
         val history = messageRepo.recentChronological(conversationUuid, HISTORY_FETCH_LIMIT)
+        val totalChatRounds = if (settings.cacheSaverEnabled && !convo.isInOfflineMode && history.size >= HISTORY_FETCH_LIMIT) messageRepo.totalOnlineChatRounds(conversationUuid) else null
         // 引用一期：窗口内带引用的消息，其「被引用那条」的时间戳 + 原始正文预取一次（窗口内命中零查库、
         // 一条引用都没有时零查库）——引用行的时间锚与表情语义都靠它（图纸 §3.1）。
         val quotedRefs = messageRepo.quotedRefs(history)
@@ -278,7 +279,7 @@ internal class AssistantTurnEngine(
         // M12 日历感知（P5.3a）：已授权 + 开启时注入设备日历近期事件（calendarAwareness）。
         // P5.3b：同时刷新 #E{n} → 事件 id 映射，供写入闭环解析 ref（对齐 iOS fetchCalendarContext）。
         val calendarUpcomingEvents = if (settings.calendarIntegrationEnabled) {
-            val upcoming = calendarReader.upcomingEvents(nowInstant.toEpochMilli())
+            val upcoming = calendarReader.upcomingEvents(nowInstant.toEpochMilli(), stableDailyWindow = settings.cacheSaverEnabled)
             calendarHandler.calendarEventRefMap = upcoming?.eventRefMap ?: emptyMap()
             upcoming?.text
         } else {
@@ -292,6 +293,7 @@ internal class AssistantTurnEngine(
             userNickname = userName.ifEmpty { promptStrings.s(R.string.pb_user_fallback) },
             scheduleSystemEnabled = settings.scheduleSystemEnabled,
             nowMillis = nowInstant.toEpochMilli(),
+            stableTimeLabels = settings.cacheSaverEnabled,
         )
         // M17 表情包：自定义贴纸（createdAt 升序）+ 被隐藏的内置 → STICKER_LIBRARY 模块 + 历史别名转换。
         val customStickers = stickerRepo.getAllForPrompt()
@@ -359,7 +361,7 @@ internal class AssistantTurnEngine(
             assistantDeliveryMode = if (voicePlan.plan.isVoice) AssistantDeliveryMode.VOICE else AssistantDeliveryMode.TEXT,
             miniMaxVoiceTagsCapability = voicePlan.capability,
             toolCallingEnabled = toolCallingEnabled,
-            unsummarizedRoundsOutsideBaseWindow = unsummarizedRounds,
+            unsummarizedRoundsOutsideBaseWindow = unsummarizedRounds, totalChatRounds = totalChatRounds,
             // P13.4b：withMedia=false（媒体降级重试）时强制按纯文本（转写）装配。
             audioInputEnabled = config.audioInputEnabled && withMedia,
             audioAttachments = if (withMedia) audioAttachments else emptyMap(),

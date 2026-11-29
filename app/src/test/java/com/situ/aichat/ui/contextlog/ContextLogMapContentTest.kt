@@ -25,7 +25,7 @@ internal abstract class LogMapContentCases : LogPageTestBase() {
 
     private fun show(state: ContextLogEntryUiState) = host { Content(state, onOpenSaver = { events += "saver" }) }
 
-    private val saverNav = "想提高命中？打开「省钱模式」"
+    private val saverNav = "想提高命中？打开「智能缓存优化」"
 
     @Test
     fun cut_systemPromptModule() {

@@ -68,74 +68,63 @@ class CacheSaverLayoutTest {
         assertEquals("前面有字 [2026-06-14 22:31] 阿远：x", CacheSaverLayout.narrate("前面有字 [2026-06-14 22:31] 阿远：x", "夏晴子", today))
     }
 
-    // MARK: - insertIndex
+    // MARK: - insertIndex（卷二 §3.3 锁定 P4：恒插在列表末尾，位于全部对话历史与最新 user 之后）
 
     private fun m(role: String, content: String = role) = ChatMessageDto(role = role, content = content)
 
     @Test
-    fun `插入点_最后一条非system是用户_插它前面`() {
-        val msgs = listOf(m("system", "sys"), m("assistant"), m("user", "u2"), m("system", "tail"))
-        assertEquals(2, CacheSaverLayout.insertIndex(msgs, historyStart = 1))
-    }
-
-    @Test
-    fun `R1_一轮多条用户消息_插在这段用户消息第一条前面_不拆开`() {
-        // 图片 + 文字各自成条（多模态独立成条）：[sys, 角色, 用户图, 用户字, 后置]
-        val imageThenText = listOf(m("system", "sys"), m("assistant"), m("user", "img"), m("user", "你看这个"), m("system", "tail"))
-        assertEquals(2, CacheSaverLayout.insertIndex(imageThenText, historyStart = 1))
-        // 跨 5 分钟停顿连发：中间的时间标记一并越过，块在停顿前那条之前、第一条之前的时间标记之后。
-        val acrossPause = listOf(
-            m("system", "sys"), m("assistant"), m("system", "【时间 · 今天 21:30】"), m("user", "在吗"),
-            m("system", "【时间 · 今天 21:39】"), m("user", "今天好累"), m("system", "tail"),
-        )
-        assertEquals(3, CacheSaverLayout.insertIndex(acrossPause, historyStart = 1))
-        // 历史全是用户消息：插在第一条前面。
-        val onlyUsers = listOf(m("system", "sys"), m("user", "u1"), m("user", "u2"))
-        assertEquals(1, CacheSaverLayout.insertIndex(onlyUsers, historyStart = 1))
-    }
-
-    @Test
-    fun `E8_最后一条非system是角色_插它后面`() {
-        val msgs = listOf(m("system", "sys"), m("user"), m("assistant", "a1"), m("assistant", "a2"), m("system", "tail"))
-        assertEquals(4, CacheSaverLayout.insertIndex(msgs, historyStart = 1))
-    }
-
-    @Test
-    fun `E9_历史为空_插在列表末尾`() {
-        val msgs = listOf(m("system", "sys"), m("system", "截断提示"))
-        assertEquals(2, CacheSaverLayout.insertIndex(msgs, historyStart = 2))
-    }
-
-    @Test
-    fun `历史开始前的非system不算`() {
-        // historyStart 之前的消息（理论上全是 system）即使不是 system 也不参与查找。
-        val msgs = listOf(m("user", "早于历史"), m("system", "a"), m("system", "b"))
+    fun `P4_插入点_恒落在全部历史与最新user之后`() {
+        val msgs = listOf(m("system", "sys"), m("assistant"), m("user", "u2"))
         assertEquals(3, CacheSaverLayout.insertIndex(msgs, historyStart = 1))
+        val multiUsers = listOf(m("system", "sys"), m("assistant"), m("user", "img"), m("user", "你看这个"))
+        assertEquals(4, CacheSaverLayout.insertIndex(multiUsers, historyStart = 1))
+        val trailingAssistant = listOf(m("system", "sys"), m("user"), m("assistant", "a1"), m("assistant", "a2"))
+        assertEquals(4, CacheSaverLayout.insertIndex(trailingAssistant, historyStart = 1))
+        val emptyHistory = listOf(m("system", "sys"), m("system", "截断提示"))
+        assertEquals(2, CacheSaverLayout.insertIndex(emptyHistory, historyStart = 2))
+    }
+
+    @Test
+    fun `isSavedBlockSegmentName_同时识别新旧分段名`() {
+        assertEquals("每轮会变的内容（智能缓存）", CacheSaverLayout.SEGMENT_NAME)
+        assertEquals("每轮会变的内容（省钱模式）", CacheSaverLayout.LEGACY_SEGMENT_NAME)
+        assertTrue(CacheSaverLayout.isSavedBlockSegmentName("每轮会变的内容（智能缓存）"))
+        assertTrue(CacheSaverLayout.isSavedBlockSegmentName("每轮会变的内容（省钱模式）"))
+        assertEquals(false, CacheSaverLayout.isSavedBlockSegmentName("对话历史"))
+        assertEquals(false, CacheSaverLayout.isSavedBlockSegmentName("回复防线守卫"))
     }
 
     // MARK: - insertBlock
 
     @Test
-    fun `插入一条system并记挪位分段`() {
+    fun `P4_插入一条system在最新user之后并记新分段名`() {
         val msgs = mutableListOf(m("system", "sys"), m("assistant"), m("user", "最新"))
         val sink = mutableListOf<ContextSegment>()
         val block = "## 与当前话题相关的历史对话片段\n6月14日，你说过：「好想看看」"
         CacheSaverLayout.insertBlock(msgs, historyStart = 1, block = block, segmentSink = sink)
-        assertEquals(listOf("sys", "assistant", block, "最新"), msgs.map { it.content })
-        assertEquals("system", msgs[2].role)
+        assertEquals(listOf("sys", "assistant", "最新", block), msgs.map { it.content })
+        assertEquals("system", msgs[3].role)
         assertEquals(
-            // 复核 R1：挪位段指纹 = 这条 system 消息的指纹（图纸三 §3.5 原料「角色␀正文␀思考␀工具调用id␀工具调用」），与请求形状同源
-            listOf(ContextSegment("每轮会变的内容（省钱模式）", null, block.length, TokenEstimator.estimate(block), "history", fingerprint = ContextSegment.fingerprintOf("system\u0000" + block + "\u0000\u0000\u0000"))),
+            listOf(
+                ContextSegment(
+                    "每轮会变的内容（智能缓存）",
+                    null,
+                    block.length,
+                    TokenEstimator.estimate(block),
+                    "history",
+                    fingerprint = ContextSegment.fingerprintOf("system\u0000" + block + "\u0000\u0000\u0000"),
+                ),
+            ),
             sink,
         )
-        assertEquals(LogRequestShape.of(msgs).fingerprints[2], sink.single().fingerprint)
-        assertTrue(CacheSaverLayout.SEGMENT_NAME == "每轮会变的内容（省钱模式）")
+        assertEquals(LogRequestShape.of(msgs).fingerprints[3], sink.single().fingerprint)
+        assertTrue(CacheSaverLayout.SEGMENT_NAME == "每轮会变的内容（智能缓存）")
     }
 
     @Test
-    fun `无日志收集器时只插消息`() {
+    fun `无日志收集器时只插消息到P4末尾`() {
         val msgs = mutableListOf(m("user", "u"))
         CacheSaverLayout.insertBlock(msgs, historyStart = 0, block = "B", segmentSink = null)
-        assertEquals(listOf("B", "u"), msgs.map { it.content })
+        assertEquals(listOf("u", "B"), msgs.map { it.content })
     }
 }

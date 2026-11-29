@@ -42,7 +42,7 @@ import com.situ.aichat.ui.components.contentMaxWidth
 import com.situ.aichat.ui.designsystem.AppDialog
 
 // Display order mirrors iOS UserAgreementView (note: third-party shown as 6, then 6/7/governing-law).
-private val agreementSections = listOf(
+internal val agreementSections = listOf(
     Triple("1", R.string.agreement_section_1_title, R.string.agreement_section_1_body),
     Triple("2", R.string.agreement_section_2_title, R.string.agreement_section_2_body),
     Triple("3", R.string.agreement_section_3_title, R.string.agreement_section_3_body),

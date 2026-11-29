@@ -176,6 +176,7 @@ internal fun ChatMessageList(
                             flightUuid == msg.messageUUID
                         // P1-5：情绪入场门控（=iOS shouldAnimate EmotionAnimationModifier.swift:78-86 + §10#11）：可见期到达 /
                         // 开屏 <1h 历史播；不可见期插入（timestamp 落任一已记录不可见区间）永不播也不标记（防回屏爆串）。
+                        // 卷一：线上情绪气泡抖动已退役（ChatScreen 固定传 emotionAnimationEnabled = false；保参防破既有测试构造）。
                         val emotionPlay = !reduceMotion && emotionAnimationEnabled &&
                             msg.emotionTag != null && msg.messageUUID !in emotionPlayed &&
                             msg.timestamp > System.currentTimeMillis() - 3_600_000L &&

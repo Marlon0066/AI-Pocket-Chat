@@ -89,12 +89,49 @@ class ProviderFamilyTest {
     }
 
     @Test
-    fun `自动缓存_Claude兼容层与经OpenRouter的Claude为false_其余true`() {
-        // 四期·图纸二 §3.4 / T1-4：Claude 要显式缓存标记（App 不发）→ 不会因省钱模式省钱。
-        assertFalse(ProviderFamily.cachesPromptAutomatically(cfg(ApiProviderType.ANTHROPIC, "claude-sonnet-4-5")))
+    fun `自动缓存与协议层门控矩阵_卷二E14`() {
+        // 1. OpenRouter + Claude：App 注入显式断点 → supportsOpenRouterCacheControl=true, cachesPromptAutomatically=true
+        val orClaude = cfg(openRouter, "anthropic/claude-sonnet-4-5", "https://openrouter.ai/api/v1")
+        assertTrue(ProviderFamily.supportsOpenRouterCacheControl(orClaude))
+        assertTrue(ProviderFamily.cachesPromptAutomatically(orClaude))
+        assertFalse(ProviderFamily.supportsOpenAiPromptCacheKey(orClaude))
+
+        val compatOrClaude = cfg(compat, "  Claude-Opus-4 ", "https://OpenRouter.ai/api/v1")
+        assertTrue(ProviderFamily.supportsOpenRouterCacheControl(compatOrClaude))
+        assertTrue(ProviderFamily.cachesPromptAutomatically(compatOrClaude))
+
+        // 2. OpenRouter + DeepSeek：不发 cache_control，但自动缓存为 true
+        val orDeepSeek = cfg(openRouter, "deepseek/deepseek-v4-flash", "https://openrouter.ai/api/v1")
+        assertFalse(ProviderFamily.supportsOpenRouterCacheControl(orDeepSeek))
+        assertTrue(ProviderFamily.cachesPromptAutomatically(orDeepSeek))
+
+        // 3. 直连 OpenAI：发 prompt_cache_key（截 64 字），不发 cache_control
+        val directOpenAi = cfg(compat, "gpt-5", "https://api.openai.com/v1")
+        assertTrue(ProviderFamily.supportsOpenAiPromptCacheKey(directOpenAi))
+        assertFalse(ProviderFamily.supportsOpenRouterCacheControl(directOpenAi))
+        assertEquals("apc-conv-1", ProviderFamily.openAiPromptCacheKey(directOpenAi, " conv-1 "))
+        assertEquals(null, ProviderFamily.openAiPromptCacheKey(directOpenAi, null))
+        assertEquals(null, ProviderFamily.openAiPromptCacheKey(directOpenAi, "   "))
+        val capped = ProviderFamily.openAiPromptCacheKey(directOpenAi, "x".repeat(100))!!
+        assertEquals(64, capped.length)
+        assertEquals("apc-" + "x".repeat(60), capped)
+
+        // 4. 第三方中转站：既不发 prompt_cache_key，也不发 cache_control；中转 Claude 仍报不支持自动缓存
+        val relayOpenAi = cfg(compat, "gpt-5", "https://relay.example.com/v1")
+        assertFalse(ProviderFamily.supportsOpenAiPromptCacheKey(relayOpenAi))
+        assertEquals(null, ProviderFamily.openAiPromptCacheKey(relayOpenAi, "conv-1"))
+        val relayClaude = cfg(compat, "  Claude-Opus-4 ", "https://relay.example.com/v1")
+        assertFalse(ProviderFamily.supportsOpenRouterCacheControl(relayClaude))
+        assertFalse(ProviderFamily.cachesPromptAutomatically(relayClaude))
+
+        // 5. 直连 Anthropic：不发 cache_control，cachesPromptAutomatically=false
+        val directAnthropic = cfg(ApiProviderType.ANTHROPIC, "claude-sonnet-4-5", "https://api.anthropic.com")
+        assertFalse(ProviderFamily.supportsOpenRouterCacheControl(directAnthropic))
+        assertFalse(ProviderFamily.supportsOpenAiPromptCacheKey(directAnthropic))
+        assertFalse(ProviderFamily.cachesPromptAutomatically(directAnthropic))
         assertFalse("ANTHROPIC 服务商无论模型名", ProviderFamily.cachesPromptAutomatically(cfg(ApiProviderType.ANTHROPIC, "whatever")))
-        assertFalse(ProviderFamily.cachesPromptAutomatically(cfg(openRouter, "anthropic/claude-sonnet-4-5")))
-        assertFalse("大小写与空白容错", ProviderFamily.cachesPromptAutomatically(cfg(compat, "  Claude-Opus-4 ")))
+
+        // 其余主流服务商维持 true
         assertTrue(ProviderFamily.cachesPromptAutomatically(cfg(ApiProviderType.DEEPSEEK, "deepseek-v4-flash")))
         assertTrue(ProviderFamily.cachesPromptAutomatically(cfg(openRouter, "z-ai/glm-4.6")))
         assertTrue(ProviderFamily.cachesPromptAutomatically(cfg(ApiProviderType.GEMINI, "gemini-2.5-pro")))

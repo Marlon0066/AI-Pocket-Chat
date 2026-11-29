@@ -2,47 +2,30 @@ package com.situ.aichat.ui.settings.hub
 
 import androidx.annotation.ArrayRes
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Book
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Insights
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Mood
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.situ.aichat.R
 import com.situ.aichat.ui.designsystem.AppActionIcons
 import com.situ.aichat.ui.designsystem.AppFeatureIcons
+import com.situ.aichat.ui.designsystem.AppMomentIcons
+import com.situ.aichat.ui.designsystem.AppNavIcons
+import com.situ.aichat.ui.designsystem.AppProfileIcons
+import com.situ.aichat.ui.designsystem.AppSettingsIcons
 import com.situ.aichat.ui.liuli.designsystem.LiuliTileTone
 
 /**
- * 设置主页五组（单源·暖陶与琉璃共用·总规划 §2）。
- * 大卡（AI 服务 / 外观）与页底两张独立卡（高级 / 关于）不属于这五组，单独渲染。
+ * 设置主页 4 组核心分组（单源·暖陶与琉璃共用·卷二 §4.2 / §9 锁定顺序）。
+ * 顶部双大卡（AI 服务 / 外观与语言）与底部 2 页脚（高级调优与诊断 / 关于）不属于这 4 组，单独渲染。
  */
 enum class SettingsHubGroup(@param:StringRes val titleRes: Int) {
-    CHAT(R.string.settings_hub_group_chat),
-    MEMORY(R.string.settings_hub_group_memory),
-    LIFE(R.string.settings_hub_group_life),
-    WRITING(R.string.settings_hub_group_writing),
-    SYSTEM(R.string.settings_hub_group_system),
+    INTERACTION(R.string.settings_hub_group_interaction),
+    MEMORY_AND_LORE(R.string.settings_hub_group_memory_lore),
+    LIFE_AND_CREATION(R.string.settings_hub_group_life_creation),
+    SYSTEM_AND_DATA(R.string.settings_hub_group_system_data),
 }
 
 /**
- * 设置主页全部 23 个入口的唯一真相源（顺序即草图顺序）。
- * 两张脸都由此渲染分组、图标、砖色与搜索关键词，彻底杜绝两张脸漂移。
+ * 设置主页全部 15 个入口（2 大卡 + 11 分组 = 13 核心 + 2 页脚）唯一真相源。
+ * 全族使用自绘 1.7px 圆头线性图标，0 处 `Icons.Filled.*`（卷二 §4.1 / §9）。
  */
 enum class SettingsHubEntry(
     val group: SettingsHubGroup?,
@@ -52,178 +35,120 @@ enum class SettingsHubEntry(
     val tileTone: LiuliTileTone,
     @param:ArrayRes val keywordsRes: Int,
 ) {
-    // ── 顶部两张大卡 ──
+    // ── 顶部 2 列双大卡 ──
     AI_SERVICE(
         group = null,
         titleRes = R.string.settings_hub_ai_service,
-        icon = Icons.Filled.AutoAwesome,
+        icon = AppSettingsIcons.Sparkle,
         tileTone = LiuliTileTone.Lilac,
         keywordsRes = R.array.settings_kw_ai_service,
     ),
     APPEARANCE(
         group = null,
-        titleRes = R.string.appearance_title,
-        icon = Icons.Filled.Palette,
+        titleRes = R.string.appearance_lang_title,
+        icon = AppSettingsIcons.Palette,
         tileTone = LiuliTileTone.Peach,
         keywordsRes = R.array.settings_kw_appearance,
     ),
 
-    // ── ① 聊天 ──
-    REPLY(
-        group = SettingsHubGroup.CHAT,
-        titleRes = R.string.reply_rule_title,
-        icon = Icons.Filled.Forum,
+    // ── ① 互动与陪伴（3）──
+    CHAT_AND_STICKERS(
+        group = SettingsHubGroup.INTERACTION,
+        titleRes = R.string.chat_and_stickers_title,
+        icon = AppNavIcons.Chat,
         tileTone = LiuliTileTone.Sky,
-        keywordsRes = R.array.settings_kw_reply,
+        keywordsRes = R.array.settings_kw_chat_stickers,
     ),
     VOICE(
-        group = SettingsHubGroup.CHAT,
+        group = SettingsHubGroup.INTERACTION,
         titleRes = R.string.settings_hub_voice,
-        icon = Icons.Filled.GraphicEq,
+        icon = AppActionIcons.Mic,
         tileTone = LiuliTileTone.Sky,
         keywordsRes = R.array.settings_kw_voice,
     ),
     OFFLINE_MEETING(
-        group = SettingsHubGroup.CHAT,
+        group = SettingsHubGroup.INTERACTION,
         titleRes = R.string.immersive_settings_title,
-        icon = Icons.Filled.Bedtime,
+        icon = AppSettingsIcons.Moon,
         tileTone = LiuliTileTone.Sky,
         keywordsRes = R.array.settings_kw_offline,
     ),
-    STICKERS(
-        group = SettingsHubGroup.CHAT,
-        titleRes = R.string.settings_sticker_title,
-        icon = Icons.Filled.Mood,
-        tileTone = LiuliTileTone.Sky,
-        keywordsRes = R.array.settings_kw_stickers,
-    ),
 
-    // ── ② 记忆 ──
+    // ── ② 记忆与设定（2）──
     MEMORY(
-        group = SettingsHubGroup.MEMORY,
+        group = SettingsHubGroup.MEMORY_AND_LORE,
         titleRes = R.string.mem_settings_title,
-        icon = Icons.Filled.Memory,
+        icon = AppSettingsIcons.MemoryCrystal,
         tileTone = LiuliTileTone.Lilac,
         keywordsRes = R.array.settings_kw_memory,
     ),
     WORLDBOOKS(
-        group = SettingsHubGroup.MEMORY,
+        group = SettingsHubGroup.MEMORY_AND_LORE,
         titleRes = R.string.wb_hub_title,
         icon = AppFeatureIcons.Worldbook,
         tileTone = LiuliTileTone.Lilac,
         keywordsRes = R.array.settings_kw_worldbooks,
     ),
 
-    // ── ③ TA 们的生活 ──
-    SCHEDULE(
-        group = SettingsHubGroup.LIFE,
-        titleRes = R.string.settings_hub_schedule,
-        icon = Icons.Filled.Schedule,
+    // ── ③ 生活与创作（4）──
+    COMPANION(
+        group = SettingsHubGroup.LIFE_AND_CREATION,
+        titleRes = R.string.companion_settings_title,
+        icon = AppMomentIcons.Heart,
         tileTone = LiuliTileTone.Mint,
-        keywordsRes = R.array.settings_kw_schedule,
-    ),
-    GROWTH(
-        group = SettingsHubGroup.LIFE,
-        titleRes = R.string.growth_settings_title,
-        icon = Icons.Filled.Insights,
-        tileTone = LiuliTileTone.Mint,
-        keywordsRes = R.array.settings_kw_growth,
-    ),
-    PET(
-        group = SettingsHubGroup.LIFE,
-        titleRes = R.string.settings_hub_pet,
-        icon = AppFeatureIcons.Pet,
-        tileTone = LiuliTileTone.Mint,
-        keywordsRes = R.array.settings_kw_pet,
-    ),
-    WALLET(
-        group = SettingsHubGroup.LIFE,
-        titleRes = R.string.settings_hub_wallet,
-        icon = Icons.Filled.AccountBalanceWallet,
-        tileTone = LiuliTileTone.Mint,
-        keywordsRes = R.array.settings_kw_wallet,
+        keywordsRes = R.array.settings_kw_companion,
     ),
     WORLD(
-        group = SettingsHubGroup.LIFE,
-        titleRes = R.string.world_settings_title,
-        icon = Icons.Filled.Public,
+        group = SettingsHubGroup.LIFE_AND_CREATION,
+        titleRes = R.string.settings_hub_world,
+        icon = AppSettingsIcons.Globe,
         tileTone = LiuliTileTone.Mint,
         keywordsRes = R.array.settings_kw_world,
     ),
-
-    // ── ④ TA 写的东西 ──
-    DIARY(
-        group = SettingsHubGroup.WRITING,
-        titleRes = R.string.diary_settings_title,
-        icon = Icons.Filled.Book,
+    DIARY_MOMENTS(
+        group = SettingsHubGroup.LIFE_AND_CREATION,
+        titleRes = R.string.diary_moment_title,
+        icon = AppMomentIcons.Quill,
         tileTone = LiuliTileTone.Rose,
-        keywordsRes = R.array.settings_kw_diary,
-    ),
-    MOMENTS(
-        group = SettingsHubGroup.WRITING,
-        titleRes = R.string.moment_settings_title,
-        icon = Icons.Filled.Groups,
-        tileTone = LiuliTileTone.Rose,
-        keywordsRes = R.array.settings_kw_moments,
+        keywordsRes = R.array.settings_kw_diary_moments,
     ),
     STORY(
-        group = SettingsHubGroup.WRITING,
+        group = SettingsHubGroup.LIFE_AND_CREATION,
         titleRes = R.string.story_global_settings_title,
         icon = AppFeatureIcons.Story,
         tileTone = LiuliTileTone.Rose,
         keywordsRes = R.array.settings_kw_story,
     ),
 
-    // ── ⑤ 系统 ──
+    // ── ④ 系统与数据（2）──
     NOTIFICATIONS(
-        group = SettingsHubGroup.SYSTEM,
-        titleRes = R.string.notif_settings_title,
-        icon = Icons.Filled.Notifications,
+        group = SettingsHubGroup.SYSTEM_AND_DATA,
+        titleRes = R.string.notif_bg_page_title,
+        icon = AppMomentIcons.Bell,
         tileTone = LiuliTileTone.Gold,
         keywordsRes = R.array.settings_kw_notifications,
     ),
-    CALENDAR(
-        group = SettingsHubGroup.SYSTEM,
-        titleRes = R.string.cal_title,
-        icon = AppActionIcons.Calendar,
-        tileTone = LiuliTileTone.Gold,
-        keywordsRes = R.array.settings_kw_calendar,
-    ),
-    BACKGROUND_RELIABILITY(
-        group = SettingsHubGroup.SYSTEM,
-        titleRes = R.string.bg_title,
-        icon = Icons.Filled.Bolt,
-        tileTone = LiuliTileTone.Gold,
-        keywordsRes = R.array.settings_kw_background,
-    ),
     BACKUP(
-        group = SettingsHubGroup.SYSTEM,
+        group = SettingsHubGroup.SYSTEM_AND_DATA,
         titleRes = R.string.backup_title,
-        icon = Icons.Filled.Backup,
+        icon = AppSettingsIcons.CloudBackup,
         tileTone = LiuliTileTone.Gold,
         keywordsRes = R.array.settings_kw_backup,
     ),
-    LANGUAGE(
-        group = SettingsHubGroup.SYSTEM,
-        titleRes = R.string.settings_language,
-        icon = Icons.Filled.Language,
-        tileTone = LiuliTileTone.Gold,
-        keywordsRes = R.array.settings_kw_language,
-    ),
 
-    // ── 底部独立卡片 ──
+    // ── 底部 2 页脚项 ──
     ADVANCED(
         group = null,
         titleRes = R.string.settings_hub_advanced,
         subtitleRes = R.string.settings_hub_advanced_subtitle,
-        icon = Icons.Filled.Tune,
+        icon = AppProfileIcons.Tune,
         tileTone = LiuliTileTone.Lilac,
         keywordsRes = R.array.settings_kw_advanced,
     ),
     ABOUT(
         group = null,
         titleRes = R.string.about_title,
-        icon = Icons.Filled.Info,
+        icon = AppSettingsIcons.InfoCircle,
         tileTone = LiuliTileTone.Lilac,
         keywordsRes = R.array.settings_kw_about,
     ),

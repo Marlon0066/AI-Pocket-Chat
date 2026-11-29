@@ -59,19 +59,18 @@ internal abstract class LiuliScreenTestBase {
 @Config(sdk = [34], qualifiers = "zh-rCN-w411dp-h891dp")
 internal class LiuliMemoryHubContentTest : LiuliScreenTestBase() {
 
+    private val appliedPresets = mutableListOf<com.situ.aichat.ui.settings.MemoryPreset>()
     private val setLength = mutableListOf<Int>()
-    private val progressive = mutableListOf<Boolean>()
     private val resets = mutableListOf<String>()
 
     private fun show(settings: AppSettings) = host {
         LiuliMemoryHubContent(
             settings = settings,
             memoryCallbacks = LiuliMemoryCallbacks(
+                onApplyPreset = { appliedPresets += it },
                 onSetShortTermLength = { setLength += it },
                 onSetAutoSummarizeInterval = {},
-                onSetCooldownMinutes = {},
                 onSetSummaryMaxLength = {},
-                onSetProgressive = { progressive += it },
                 onSetStructuredInterval = {},
                 onSetVectorThreshold = {},
                 onSetMeetingMemoryInjectCount = {},
@@ -95,26 +94,26 @@ internal class LiuliMemoryHubContentTest : LiuliScreenTestBase() {
         )
     }
 
-    @org.junit.Test fun 自定义提取prompt为空时渐进压缩可点() {
-        show(AppSettings(memoryExtractionPrompt = "", progressiveCompressionEnabled = false))
-        compose.onNodeWithText("智能渐进压缩").performClick()
-        compose.waitForIdle()
-        org.junit.Assert.assertEquals(listOf(true), progressive)
-    }
-
-    @org.junit.Test fun 有自定义提取prompt时渐进压缩置灰且点不动() {
-        show(AppSettings(memoryExtractionPrompt = "我自己的提取模板", progressiveCompressionEnabled = true))
-        compose.onNodeWithText("智能渐进压缩").assertIsNotEnabled()
-        compose.onNodeWithText("智能渐进压缩").performClick()
-        compose.waitForIdle()
-        org.junit.Assert.assertEquals(emptyList<Boolean>(), progressive)
-        org.junit.Assert.assertEquals(1, countText("你自定义了提取提示词，压缩方式改由你的模板决定，此开关暂不适用；恢复默认提示词后即可正常使用。"))
-    }
-
-    @org.junit.Test fun 记忆页包含见面记忆() {
+    @org.junit.Test fun 三档预设卡可点回调且默认收起微调抽屉() {
         show(AppSettings())
+        org.junit.Assert.assertEquals(1, countText("轻快省流"))
+        org.junit.Assert.assertEquals(1, countText("均衡推荐"))
+        org.junit.Assert.assertEquals(1, countText("超长深情"))
+        org.junit.Assert.assertEquals(0, countText("注入最近见面次数"))
+        compose.onNodeWithText("轻快省流").performClick()
+        compose.waitForIdle()
+        org.junit.Assert.assertEquals(listOf(com.situ.aichat.ui.settings.MemoryPreset.LITE), appliedPresets)
+    }
+
+    @org.junit.Test fun 展开微调抽屉含见面记忆且移除退役控件() {
+        show(AppSettings(shortTermMemoryLength = 35))
+        org.junit.Assert.assertEquals(1, countText("展开底层参数微调（当前：自定义）"))
+        compose.onNodeWithText("展开底层参数微调（当前：自定义）").performScrollTo().performClick()
+        compose.waitForIdle()
         org.junit.Assert.assertEquals(1, countText("见面记忆"))
         org.junit.Assert.assertEquals(1, countText("注入最近见面次数"))
+        org.junit.Assert.assertEquals(0, countText("智能渐进压缩"))
+        org.junit.Assert.assertEquals(0, countText("两次总结至少间隔"))
     }
 
     @org.junit.Test fun 独立记忆提示词页九个宏字面量一个不少() {
@@ -169,16 +168,17 @@ internal class LiuliGrowthContentTest : LiuliScreenTestBase() {
     @org.junit.Test fun 成长关时参数仍可见且显示置灰原因() {
         show(enabled = false, debug = false)
         org.junit.Assert.assertEquals(1, countText("性格分析频率"))
-        org.junit.Assert.assertEquals(1, countText("情绪记录数量"))
+        org.junit.Assert.assertEquals(0, countText("情绪记录数量"))
         org.junit.Assert.assertEquals(1, countText("成长记录数量"))
         org.junit.Assert.assertEquals(1, countText("先开启上方的角色成长，才能调整这些参数"))
     }
 
-    @org.junit.Test fun 成长开时三枚滑杆与通知入口都在() {
+    @org.junit.Test fun 成长开时记忆滑杆与通知入口都在且无退役情绪记录数量() {
         show(enabled = true, debug = false)
         org.junit.Assert.assertEquals(1, countText("性格分析频率"))
-        org.junit.Assert.assertEquals(1, countText("情绪记录数量"))
+        org.junit.Assert.assertEquals(0, countText("情绪记录数量"))
         org.junit.Assert.assertEquals(1, countText("成长记录数量"))
+        org.junit.Assert.assertEquals(1, countText("兴趣遗忘周期"))
         org.junit.Assert.assertEquals(0, countText("开发者"))
         compose.onNodeWithText("关系里程碑通知").performScrollTo().performClick()
         compose.waitForIdle()
@@ -195,20 +195,23 @@ internal class LiuliGrowthContentTest : LiuliScreenTestBase() {
 }
 
 /**
- * T2：线下见面设置页（屏 3）。E2：`custom` 档才出三个编辑器；背景三分支各出各的（粒子三选一 /
- * 纯色输入格 / 自定义图片说明），一次只出一支。
+ * T2-4：线下见面设置页（卷二 §4.7 / E8）：叙事 4 档分段 + 4 张剧场氛围卡，彻底移除 6 位色号框。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "zh-rCN-w411dp-h891dp")
 internal class LiuliImmersiveContentTest : LiuliScreenTestBase() {
 
     private val narrativePicks = mutableListOf<String>()
+    private val bgStyles = mutableListOf<String>()
+    private val particleStyles = mutableListOf<String>()
+    private val bgColors = mutableListOf<String>()
 
-    private fun show(narrativeRaw: String, backgroundRaw: String) = host {
+    private fun show(narrativeRaw: String, backgroundRaw: String, particleRaw: String = "stars") = host {
         LiuliImmersiveSettingsContent(
             settings = AppSettings(
                 offlineNarrativeDetailRaw = narrativeRaw,
                 offlineBackgroundStyleRaw = backgroundRaw,
+                offlineParticleStyleRaw = particleRaw,
             ),
             callbacks = LiuliImmersiveCallbacks(
                 onSetCharacterCanInitiate = {},
@@ -220,9 +223,9 @@ internal class LiuliImmersiveContentTest : LiuliScreenTestBase() {
                 onSetMeetingMemoryInjectCount = {},
                 onSetMeetingMemoryMaxLength = {},
                 onSetAfterglowEnabled = {},
-                onSetBackgroundStyle = {},
-                onSetParticleStyle = {},
-                onSetBackgroundColor = {},
+                onSetBackgroundStyle = { bgStyles += it },
+                onSetParticleStyle = { particleStyles += it },
+                onSetBackgroundColor = { bgColors += it },
             ),
             onBack = {},
         )
@@ -233,7 +236,6 @@ internal class LiuliImmersiveContentTest : LiuliScreenTestBase() {
         org.junit.Assert.assertEquals(0, countText("写作风格指导"))
         org.junit.Assert.assertEquals(0, countText("每轮叙事指令"))
         org.junit.Assert.assertEquals(0, countText("情绪底色"))
-        // 脚注跟着档位走（借的是暖陶 narrativeDetailFooter·换脸后仍是同一句）。
         org.junit.Assert.assertEquals(1, countText("像真人约会的自然对话风格，偶尔有环境描写和心理活动。"))
     }
 
@@ -244,66 +246,74 @@ internal class LiuliImmersiveContentTest : LiuliScreenTestBase() {
         org.junit.Assert.assertEquals(1, countText("情绪底色"))
     }
 
-    @org.junit.Test fun 点叙事档位回填raw值() {
+    @org.junit.Test fun 点叙事分段回填raw值() {
         show(narrativeRaw = "plain", backgroundRaw = "particle")
         compose.onNodeWithText("细腻").performScrollTo().performClick()
         compose.waitForIdle()
         org.junit.Assert.assertEquals(listOf("detailed"), narrativePicks)
     }
 
-    @org.junit.Test fun 背景粒子档只出三枚粒子选项() {
+    @org.junit.Test fun 四张氛围卡齐全且无6位色号框点击纯净暗夜写纯色与默认夜色() {
         show(narrativeRaw = "plain", backgroundRaw = "particle")
-        org.junit.Assert.assertEquals(1, countText("✦ 星光"))
+        org.junit.Assert.assertEquals(1, countText("✦ 微光星夜"))
+        org.junit.Assert.assertEquals(1, countText("✧ 仲夏萤火"))
+        org.junit.Assert.assertEquals(1, countText("· 暖光微尘"))
+        org.junit.Assert.assertEquals(1, countText("◐ 纯净暗夜"))
         org.junit.Assert.assertEquals(0, countText("背景色"))
-        org.junit.Assert.assertEquals(0, countText("自定义背景图请在对应角色的档案中设置（每个角色独立）；未设置时回退到柔和粒子。"))
+
+        compose.onNodeWithText("◐ 纯净暗夜").performScrollTo().performClick()
+        compose.waitForIdle()
+        org.junit.Assert.assertEquals(listOf("solidColor"), bgStyles)
+        org.junit.Assert.assertEquals(listOf("120F0E"), bgColors)
     }
 
-    @org.junit.Test fun 背景纯色档只出输入格() {
-        show(narrativeRaw = "plain", backgroundRaw = "solidColor")
-        org.junit.Assert.assertEquals(1, countText("背景色"))
-        org.junit.Assert.assertEquals(0, countText("✦ 星光"))
-    }
-
-    @org.junit.Test fun 旧存量自定义图片档自动回退为柔和粒子() {
+    @org.junit.Test fun 旧存量自定义图片档回落选中微光星夜且点仲夏萤火写粒子() {
         show(narrativeRaw = "plain", backgroundRaw = "customImage")
-        org.junit.Assert.assertEquals(0, countText("自定义图片"))
-        org.junit.Assert.assertEquals(1, countText("✦ 星光"))
         org.junit.Assert.assertEquals(0, countText("背景色"))
+        compose.onNodeWithText("✧ 仲夏萤火").performScrollTo().performClick()
+        compose.waitForIdle()
+        org.junit.Assert.assertEquals(listOf("particle"), bgStyles)
+        org.junit.Assert.assertEquals(listOf("firefly"), particleStyles)
     }
 }
 
 /**
- * T2：回复规则页（屏 4·卷二已将语音轮次迁至独立「语音」页，本页聚焦回复条数范围与说话方式）。
+ * T2-4：聊天与表情页（原回复规则页·卷二 §4.7）：已移除消息发送等待时间滑杆，新增表情包开关与管理入口。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "zh-rCN-w411dp-h891dp")
 internal class LiuliReplyRuleContentTest : LiuliScreenTestBase() {
 
     private val segmentRanges = mutableListOf<Pair<Int, Int>>()
+    private val stickerToggles = mutableListOf<Boolean>()
+    private var openStickerCount = 0
 
-    private fun show(min: Int, max: Int, thinking: Boolean) = host {
+    private fun show(min: Int, max: Int, thinking: Boolean, stickersOn: Boolean = false) = host {
         LiuliReplyRuleContent(
-            settings = AppSettings(replySegmentMin = min, replySegmentMax = max),
-            waitSeconds = 1.5f,
+            settings = AppSettings(
+                replySegmentMin = min,
+                replySegmentMax = max,
+                characterCanSendStickersEnabled = stickersOn,
+            ),
             chatModelIsThinking = thinking,
-            onSetWaitSeconds = {},
             onSetSegmentRange = { a, b -> segmentRanges += a to b },
             onSetTemperature = {},
+            onSetCanSendStickers = { stickerToggles += it },
+            onOpenStickerManagement = { openStickerCount++ },
             onBack = {},
         )
     }
 
-    @org.junit.Test fun 当前范围行按真值回显() {
+    @org.junit.Test fun 当前范围行按真值回显且已移除等待时间滑杆() {
         show(min = 2, max = 5, thinking = false)
         org.junit.Assert.assertEquals(1, countText("当前范围"))
         org.junit.Assert.assertEquals(1, countText("2-5 条"))
+        org.junit.Assert.assertEquals(0, countText("消息发送等待时间"))
     }
 
     @org.junit.Test fun 最少条数加到max减一即封顶() {
-        // min = 4、max = 5 → 「最少条数」的允许上界 = max − 1 = 4，已到界 ⇒ 加号禁用。
         show(min = 4, max = 5, thinking = false)
         val plus = compose.onAllNodesWithContentDescription("增加")
-        // 四枚步进器共八枚钮，第 0/1 枚属「最少条数」（+ 在后）。
         plus[0].performScrollTo().assertIsNotEnabled()
     }
 
@@ -319,9 +329,15 @@ internal class LiuliReplyRuleContentTest : LiuliScreenTestBase() {
         org.junit.Assert.assertEquals(1, countText("当前聊天模型为思考模型，创造力对其不生效。"))
     }
 
-    @org.junit.Test fun 非思考模型时没有那行警示() {
-        show(min = 2, max = 5, thinking = false)
-        org.junit.Assert.assertEquals(0, countText("当前聊天模型为思考模型，创造力对其不生效。"))
+    @org.junit.Test fun 表情包开关与管理入口均正确回调() {
+        show(min = 2, max = 5, thinking = false, stickersOn = false)
+        compose.onNodeWithText("允许角色发表情包").performScrollTo().performClick()
+        compose.waitForIdle()
+        org.junit.Assert.assertEquals(listOf(true), stickerToggles)
+
+        compose.onNodeWithText("管理自定义与预置表情包").performScrollTo().performClick()
+        compose.waitForIdle()
+        org.junit.Assert.assertEquals(1, openStickerCount)
     }
 }
 

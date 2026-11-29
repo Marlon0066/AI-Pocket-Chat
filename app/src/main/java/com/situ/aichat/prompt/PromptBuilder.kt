@@ -187,12 +187,11 @@ object PromptBuilder {
                 it.systemModuleType == SystemModuleType.CURRENT_MOMENT
         }
 
-    /** 规则卡成员（刀2 装订过审名单）：非线下时这五个规则系统模块（+ module==null 的 MiniMax 教学）拼成一条。 */
-    private val RULE_CARD_TYPES = setOf(
+    /** 规则卡 / 可前移吃缓存的静态规则模块名单（卷一退役情绪表达；卷二开智能缓存优化时自动前移进前缀）。 */
+    internal val CACHEABLE_RULE_MODULE_TYPES = setOf(
         SystemModuleType.RESPONSE_STYLE,
         SystemModuleType.CHAT_FORMAT,
         SystemModuleType.QUALITY_CONTROL,
-        SystemModuleType.MOOD_EXPRESSION,
         SystemModuleType.GENERAL_INSTRUCTIONS,
     )
 
@@ -314,6 +313,7 @@ object PromptBuilder {
         inSceneRecap: String? = null,
         /** 延迟生成路标记（仅进程恢复补生成传 true）：时间锚间隔行用中性措辞。 */
         delayedGeneration: Boolean = false,
+        totalChatRounds: Int? = null,
         /**
          * 批 D 上下文日志（内部管线，调用方一般经 [buildMessagesWithSegments]）：非 null 时本次构建顺带把各启用模块 +
          * 对话历史的结构化分段收集进来（仅聊天管线产生，1:1 iOS `buildMessagesWithSegments`）。收集完按
@@ -350,6 +350,7 @@ object PromptBuilder {
             currentOfflineSessionId = conversation?.currentOfflineSessionId,
             unsummarizedRoundsOutsideBaseWindow = unsummarizedRoundsOutsideBaseWindow,
             now = now,
+            totalChatRounds = totalChatRounds,
         )
         val timeSnapshot = ConversationTimeSnapshot.from(filteredMessages)
         val timeSense = if (effectiveScene == PromptScene.ONLINE_CHAT && !delayedGeneration) com.situ.aichat.prompt.timesense.ChatTimeSense.from(sortedMessages, now, ZoneId.systemDefault()) else null // 四期·图纸一 §3.5
@@ -410,6 +411,10 @@ object PromptBuilder {
             segmentSink = segmentSink,
             worldInfoBefore = activeWorldInfo?.before?.takeIf { it.isNotBlank() }?.let(::resolveWorld) ?: "",
             worldInfoAfter = activeWorldInfo?.after?.takeIf { it.isNotBlank() }?.let(::resolveWorld) ?: "",
+            worldInfoConstantBefore = activeWorldInfo?.constantBefore?.takeIf { it.isNotBlank() }?.let(::resolveWorld) ?: "",
+            worldInfoConstantAfter = activeWorldInfo?.constantAfter?.takeIf { it.isNotBlank() }?.let(::resolveWorld) ?: "",
+            worldInfoDynamicBefore = activeWorldInfo?.effectiveDynamicBefore?.takeIf { it.isNotBlank() }?.let(::resolveWorld) ?: "",
+            worldInfoDynamicAfter = activeWorldInfo?.effectiveDynamicAfter?.takeIf { it.isNotBlank() }?.let(::resolveWorld) ?: "",
             recentCharacterLines = recentCharacterLines,
             timeSense = timeSense,
         )
@@ -523,7 +528,7 @@ object PromptBuilder {
             // 遇到非规则条目（自定义模块，或被用户手动挪进后置的见面记忆）先落卡再单发，保持用户自定义顺序的相对语义。
             val ruleBuffer = mutableListOf<SuffixModuleEntry>()
             for (entry in bodyEntries) {
-                val isRuleType = entry.module == null || entry.systemModuleType in RULE_CARD_TYPES
+                val isRuleType = entry.module == null || entry.systemModuleType in CACHEABLE_RULE_MODULE_TYPES
                 if (isRuleType) {
                     ruleBuffer.add(entry)
                 } else {
@@ -603,7 +608,12 @@ object PromptBuilder {
                 canInitiateOffline = appSettings.characterCanInitiateOfflineMeeting,
                 voiceCall = isVoiceCallScene, // 通话回合无人解析暗号 → 约定 / 约见面 / 线下邀约规则都不注入（图纸 2026-09-06 §0.②-7 · 2026-09-18）
             )
-            val guardParts = mutableListOf(buildAntiMetaCognitiveGuard(character.name, userProfile?.nickname))
+            val headGuard = if (appSettings.cacheSaverEnabled) {
+                buildCompactTailReminder(character.name, userProfile?.nickname)
+            } else {
+                buildAntiMetaCognitiveGuard(character.name, userProfile?.nickname)
+            }
+            val guardParts = mutableListOf(headGuard)
             for (tool in chatToolRegistry) {
                 tool.stepFiveGuardPrompt(toolGuardCtx)?.let { guardParts.add(it) }
             }
@@ -727,6 +737,7 @@ object PromptBuilder {
         inSceneRecap: String? = null,
         /** 「我们的日子」卷二：透传给 [buildMessages]（见其同名参数·语音路走本包装·W-10 只加此一参）。 */
         ourDays: List<com.situ.aichat.data.local.entity.OurDayEntity> = emptyList(),
+        totalChatRounds: Int? = null,
     ): PromptBuildResult {
         val segments = mutableListOf<ContextSegment>()
         val messages = buildMessages(
@@ -768,6 +779,7 @@ object PromptBuilder {
             quotedRefs = quotedRefs,
             inSceneRecap = inSceneRecap,
             ourDays = ourDays,
+            totalChatRounds = totalChatRounds,
             segmentSink = segments,
         )
         return PromptBuildResult(messages, segments)
@@ -982,7 +994,7 @@ object PromptBuilder {
         put(PromptMacros.PET_STATUS) { buildPetContent(ctx) }
         put(PromptMacros.GIFT_HISTORY) { ctx.giftHistory ?: "" }
         put(PromptMacros.ECONOMIC_STATE) { buildCharacterEconomicStateContent(ctx) }
-        put(PromptMacros.MOOD_FORMAT) { buildMoodExpressionContent(ctx.strings) }
+        put(PromptMacros.MOOD_FORMAT) { "" }
         put(PromptMacros.REPLY_SEGMENTS) { replySegmentInstruction(ctx) }
         // 场景宏（忙碌回复等）真实值：由调用方经 extraMacros 传入
         ctx.extraMacros.forEach { (k, v) -> put(k) { v } }

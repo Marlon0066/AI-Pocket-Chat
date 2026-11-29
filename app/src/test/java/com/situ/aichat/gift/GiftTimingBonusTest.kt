@@ -1,8 +1,10 @@
 package com.situ.aichat.gift
 
+import com.situ.aichat.data.model.AffectField
 import com.situ.aichat.data.model.MoodHistoryEntry
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.ZoneId
 import java.util.Calendar
 
 /**
@@ -158,5 +160,50 @@ class GiftTimingBonusTest {
         )
         // 生日 3.0 vs 情绪 1.5 → max 3.0（不是 4.5）
         assertEquals(3.0, GiftTimingBonusService.multiplier(millis(1990, 6, 15), history, now), 0.0)
+    }
+
+    // MARK: - T1-3：AffectField 实时松弛低落加成（卷一 · E3/E4/E6）
+
+    @Test fun affectField_valence_boundary_minus20_vs_minus19() {
+        val now = fixedNow()
+        val zone = ZoneId.of("Asia/Shanghai")
+        val atThreshold = AffectField(valence = -20, updatedAt = now)
+        val aboveThreshold = AffectField(valence = -19, updatedAt = now)
+        val fresh = AffectField(valence = -40, updatedAt = 0L)
+
+        assertEquals(1.5, GiftTimingBonusService.moodLowMultiplier(emptyList(), now, atThreshold, zone), 0.0)
+        assertEquals(1.0, GiftTimingBonusService.moodLowMultiplier(emptyList(), now, aboveThreshold, zone), 0.0)
+        assertEquals(1.0, GiftTimingBonusService.moodLowMultiplier(emptyList(), now, fresh, zone), 0.0)
+    }
+
+    @Test fun affectField_relaxes_out_of_low_mood_after_24h_E4() {
+        val t0 = fixedNow()
+        val zone = ZoneId.of("Asia/Shanghai")
+        val field = AffectField(valence = -24, updatedAt = t0)
+        assertEquals(1.5, GiftTimingBonusService.multiplier(null, emptyList(), t0, field, zone), 0.0)
+        assertEquals(1.0, GiftTimingBonusService.multiplier(null, emptyList(), t0 + 24 * hour, field, zone), 0.0)
+    }
+
+    @Test fun affectField_low_and_birthday_take_max_3_not_45_E6() {
+        val now = fixedNow()
+        val zone = ZoneId.of("Asia/Shanghai")
+        val field = AffectField(valence = -30, updatedAt = now)
+        assertEquals(
+            3.0,
+            GiftTimingBonusService.multiplier(millis(1990, 6, 15), emptyList(), now, field, zone),
+            0.0,
+        )
+    }
+
+    @Test fun affectField_calm_still_falls_back_to_legacy_24h_3_red_history() {
+        val now = fixedNow()
+        val zone = ZoneId.of("Asia/Shanghai")
+        val calm = AffectField(valence = 0, updatedAt = now)
+        val legacyHistory = listOf(
+            mood(now - 1 * hour, "red"),
+            mood(now - 2 * hour, "red"),
+            mood(now - 3 * hour, "red"),
+        )
+        assertEquals(1.5, GiftTimingBonusService.multiplier(null, legacyHistory, now, calm, zone), 0.0)
     }
 }

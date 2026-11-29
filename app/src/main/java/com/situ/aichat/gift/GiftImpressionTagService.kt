@@ -5,6 +5,7 @@ import com.situ.aichat.data.local.entity.GiftRecordEntity
 import com.situ.aichat.data.model.GiftCategory
 import com.situ.aichat.data.model.GiftImpressionTag
 import com.situ.aichat.data.model.MoodHistoryEntry
+import com.situ.aichat.prompt.growth.AffectMoodBridge
 import java.time.Instant
 import java.time.MonthDay
 import java.time.ZoneId
@@ -156,11 +157,14 @@ object GiftImpressionTagService {
         return GiftCatalog.find(record.giftItemId)?.isHandmade == true
     }
 
-    /** 送礼时刻是否处于情绪低落期（与 GiftTimingBonusService 一致：礼物前 24h 内最近 5 条 mood ≥3 红）。 */
+    /** 送礼时刻是否处于情绪低落期：礼物前 24h 内含低频 `affect:` 红快照即命中，否则回退既有近 5 条 ≥3 红。 */
     private fun isDuringMoodLow(giftTimestamp: Long, moodHistory: List<MoodHistoryEntry>): Boolean {
         val oneDayBefore = giftTimestamp - 24L * 3600 * 1000
-        val redCount = moodHistory
-            .filter { it.timestamp in oneDayBefore..giftTimestamp }
+        val inWindow = moodHistory.filter { it.timestamp in oneDayBefore..giftTimestamp }
+        if (inWindow.any { it.id.startsWith(AffectMoodBridge.SNAPSHOT_ID_PREFIX) && it.colorName == AffectMoodBridge.COLOR_RED }) {
+            return true
+        }
+        val redCount = inWindow
             .sortedByDescending { it.timestamp }
             .take(5)
             .count { it.colorName == "red" }

@@ -1,8 +1,18 @@
 package com.situ.aichat.gift
 
+import com.situ.aichat.data.local.dao.CurrencyDao
+import com.situ.aichat.data.local.entity.CharacterEntity
+import com.situ.aichat.data.model.AffectField
+import com.situ.aichat.data.model.EconomicStatusTier
+import com.situ.aichat.data.model.GrowthJson
 import com.situ.aichat.data.model.MoodHistoryEntry
 import com.situ.aichat.data.model.ProactiveGiftTrigger
 import com.situ.aichat.data.model.ProactiveGiftTriggerType
+import com.situ.aichat.data.repository.CharacterRepository
+import com.situ.aichat.economy.CharacterEconomicStateService
+import io.mockk.coEvery
+import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -270,5 +280,94 @@ class ProactiveGiftSchedulerTest {
         // 防御：确保 GregorianCalendar 的 DAY_OF_WEEK_IN_MONTH 语义未变（节日母亲节/父亲节依赖它，间接由 festival 覆盖）
         val cal = GregorianCalendar(shanghai).apply { timeInMillis = gdate(2026, 5, 15) }
         assertTrue(cal.get(Calendar.DAY_OF_WEEK_IN_MONTH) in 1..5)
+    }
+
+    // ── T1-4：AffectField 驱动 SENSE_LOW_MOOD 与 recentMoodSummary（卷一 · E7） ──
+
+    private fun scheduler(): ProactiveGiftScheduler {
+        val currencyDao = mockk<CurrencyDao>(relaxed = true) {
+            coEvery { getCharacterWallet(any()) } returns null
+        }
+        val charRepo = mockk<CharacterRepository>(relaxed = true) {
+            coEvery { currentRelationship(any()) } returns "朋友"
+        }
+        val econ = mockk<CharacterEconomicStateService>(relaxed = true) {
+            coEvery { tier(any(), any(), any(), any()) } returns EconomicStatusTier.COMFORTABLE
+        }
+        return ProactiveGiftScheduler(currencyDao, charRepo, econ)
+    }
+
+    private fun charWithField(field: AffectField, now: Long) = CharacterEntity(
+        uuid = "c-affect",
+        name = "小雨",
+        creationDate = daysAgo(now, 1), // 新角色保护期屏蔽 missingYou，隔离低落触发
+        affectFieldJSON = GrowthJson.encode(field),
+    )
+
+    @Test fun affectField_low_mood_triggers_senseLowMood_with_fixed_metaId_current_E7() = runBlocking {
+        val now = gdate(2026, 7, 15) // 非节日
+        val s = scheduler()
+
+        // valence = -20 命中低落阈值
+        val atThreshold = s.candidateTriggers(
+            character = charWithField(AffectField(valence = -20, updatedAt = now), now),
+            userBirthday = null,
+            now = now,
+            randomValue = 0.9,
+        )
+        val low1 = atThreshold.singleOrNull { it.type == ProactiveGiftTriggerType.SENSE_LOW_MOOD }
+        assertEquals("察觉到 TA 最近心情低落", low1?.label)
+        assertEquals("current", low1?.metaId)
+
+        // valence = -19 不触发
+        val above = s.candidateTriggers(
+            character = charWithField(AffectField(valence = -19, updatedAt = now), now),
+            userBirthday = null,
+            now = now,
+            randomValue = 0.9,
+        )
+        assertFalse(above.any { it.type == ProactiveGiftTriggerType.SENSE_LOW_MOOD })
+
+        // valence = -30 进一步低落，metaId 仍锁定 "current"（防生成新幂等键重复送礼）
+        val deeper = s.candidateTriggers(
+            character = charWithField(AffectField(valence = -30, updatedAt = now), now),
+            userBirthday = null,
+            now = now,
+            randomValue = 0.9,
+        )
+        val low2 = deeper.singleOrNull { it.type == ProactiveGiftTriggerType.SENSE_LOW_MOOD }
+        assertEquals("current", low2?.metaId)
+        assertEquals(low1?.relatedEntityKey("c-affect"), low2?.relatedEntityKey("c-affect"))
+    }
+
+    @Test fun buildContext_recentMoodSummary_uses_affectField_summaryLabel_and_falls_back() = runBlocking {
+        val now = gdate(2026, 7, 15)
+        val s = scheduler()
+
+        val lowCtx = s.buildContext(
+            character = charWithField(AffectField(valence = -25, updatedAt = now), now),
+            userBirthday = null,
+            now = now,
+            randomValue = 0.9,
+        )
+        assertEquals("心情低落", lowCtx.recentMoodSummary)
+        assertTrue(lowCtx.candidateTriggers.any { it.type == ProactiveGiftTriggerType.SENSE_LOW_MOOD })
+
+        val joyCtx = s.buildContext(
+            character = charWithField(AffectField(valence = 45, updatedAt = now), now),
+            userBirthday = null,
+            now = now,
+            randomValue = 0.9,
+        )
+        assertEquals("非常开心", joyCtx.recentMoodSummary)
+        assertFalse(joyCtx.candidateTriggers.any { it.type == ProactiveGiftTriggerType.SENSE_LOW_MOOD })
+
+        val freshCtx = s.buildContext(
+            character = charWithField(AffectField(updatedAt = 0L), now),
+            userBirthday = null,
+            now = now,
+            randomValue = 0.9,
+        )
+        assertEquals("无记录", freshCtx.recentMoodSummary)
     }
 }

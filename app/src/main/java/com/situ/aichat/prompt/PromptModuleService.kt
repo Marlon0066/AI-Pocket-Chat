@@ -479,4 +479,45 @@ object PromptModuleService {
 
         return if (newGlobal == null && newCharacter == null) null else newGlobal to newCharacter
     }
+
+    /** 卷二 §3.6：STICKER_LIBRARY 在 PREFIX 且排在日程/朋友圈后时，移至 OUR_DAYS 后/日历前并重排 PREFIX 连续序（幂等）。 */
+    fun migrateStickerBeforeSchedule(modules: MutableList<PromptModule>): Boolean {
+        val sticker = modules.firstOrNull {
+            it.systemModuleType == SystemModuleType.STICKER_LIBRARY && it.position == PromptModulePosition.PREFIX
+        } ?: return false
+        val dynTypes = setOf(SystemModuleType.SCHEDULE_AWARENESS, SystemModuleType.MOMENTS_CONTEXT)
+        if (modules.none { it.position == PromptModulePosition.PREFIX && it.systemModuleType in dynTypes && sticker.sortOrder > it.sortOrder }) {
+            return false
+        }
+        val prefix = modules.filter { it.position == PromptModulePosition.PREFIX && it.id != sticker.id }.sortedBy { it.sortOrder }.toMutableList()
+        val ourIdx = prefix.indexOfFirst { it.systemModuleType == SystemModuleType.OUR_DAYS }
+        val calIdx = prefix.indexOfFirst { it.systemModuleType == SystemModuleType.CALENDAR_AWARENESS }
+        val insertAt = when {
+            ourIdx >= 0 && calIdx >= 0 && ourIdx < calIdx -> ourIdx + 1
+            calIdx >= 0 -> calIdx
+            ourIdx >= 0 -> ourIdx + 1
+            else -> prefix.indexOfFirst { it.systemModuleType in dynTypes }.coerceAtLeast(0)
+        }
+        prefix.add(insertAt, sticker)
+        val suffix = modules.filter { it.position == PromptModulePosition.SUFFIX }.sortedBy { it.sortOrder }
+        val newOrders = HashMap<String, Int>(modules.size)
+        prefix.forEachIndexed { idx, m -> newOrders[m.id] = idx }
+        val shiftSuffix = suffix.any { it.sortOrder < prefix.size }
+        suffix.forEachIndexed { idx, m -> newOrders[m.id] = if (shiftSuffix) prefix.size + idx else m.sortOrder }
+        for (i in modules.indices) newOrders[modules[i].id]?.takeIf { it != modules[i].sortOrder }?.let { modules[i] = modules[i].copy(sortOrder = it) }
+        return true
+    }
+
+    /** 对全局 + 每个角色覆盖应用 [migrateStickerBeforeSchedule]；语义同 [migratePromptModuleOurDays]。 */
+    fun migratePromptModuleCacheOrder(globalJson: String, characterJson: String): Pair<String?, String?>? {
+        val newGlobal = globalJson.takeIf { it.isNotEmpty() }?.let(::decodeModules)?.toMutableList()
+            ?.takeIf(::migrateStickerBeforeSchedule)?.let(::encodeModules)
+        var charChanged = false
+        val newDict = decodeCharacterDict(characterJson).mapValues { (_, mods) ->
+            val m = mods.toMutableList()
+            if (migrateStickerBeforeSchedule(m)) { charChanged = true; m.toList() } else mods
+        }
+        val newChar = if (charChanged) encodeCharacterDict(newDict) else null
+        return if (newGlobal == null && newChar == null) null else newGlobal to newChar
+    }
 }

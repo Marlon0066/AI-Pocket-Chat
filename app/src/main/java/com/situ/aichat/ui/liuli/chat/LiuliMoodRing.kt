@@ -19,7 +19,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.situ.aichat.prompt.growth.AffectMoodTone
 import com.situ.aichat.tts.EmotionType
+import com.situ.aichat.ui.designsystem.AppColors
 import com.situ.aichat.ui.designsystem.AppTheme
 
 /**
@@ -72,25 +74,47 @@ internal fun LiuliMoodRing(
     )
 }
 
-/**
- * 心情圈取色（自 `LiuliChatTopBar` 只搬不改）：无心情 emoji 时退 `accent.primary`，
- * 否则按 [liuliMoodFamily] 落到四色 + 平静。顶栏与空会话引导共用这一处，两处永不漂移。
- */
-@Composable
-internal fun liuliMoodRingColor(moodEmoji: String): Color {
-    val colors = AppTheme.colors
-    return if (moodEmoji.isEmpty()) {
-        colors.accent.primary
-    } else {
-        when (liuliMoodFamily(EmotionType.from(moodEmoji))) {
-            LiuliMoodFamily.JOY -> colors.emotion.joy
-            LiuliMoodFamily.SHY -> colors.emotion.shy
-            LiuliMoodFamily.SAD -> colors.emotion.sad
-            LiuliMoodFamily.ANGER -> colors.emotion.anger
-            LiuliMoodFamily.CALM -> colors.emotion.calm
-        }
+/** 情绪场五色族 → 琉璃色族（1:1 穷举，零 else 兜底）。 */
+internal fun liuliMoodFamilyOf(tone: AffectMoodTone): LiuliMoodFamily = when (tone) {
+    AffectMoodTone.JOY -> LiuliMoodFamily.JOY
+    AffectMoodTone.SHY -> LiuliMoodFamily.SHY
+    AffectMoodTone.SAD -> LiuliMoodFamily.SAD
+    AffectMoodTone.ANGER -> LiuliMoodFamily.ANGER
+    AffectMoodTone.CALM -> LiuliMoodFamily.CALM
+}
+
+/** 心情圈取色纯函数：优先情绪场色族，null 时兼容老 fallbackEmoji，皆空回退 `accent.primary`。 */
+internal fun liuliMoodRingColorFor(
+    affectTone: AffectMoodTone?,
+    fallbackEmoji: String,
+    colors: AppColors,
+): Color {
+    val family = when {
+        affectTone != null -> liuliMoodFamilyOf(affectTone)
+        fallbackEmoji.isNotEmpty() -> liuliMoodFamily(EmotionType.from(fallbackEmoji))
+        else -> return colors.accent.primary
+    }
+    return when (family) {
+        LiuliMoodFamily.JOY -> colors.emotion.joy
+        LiuliMoodFamily.SHY -> colors.emotion.shy
+        LiuliMoodFamily.SAD -> colors.emotion.sad
+        LiuliMoodFamily.ANGER -> colors.emotion.anger
+        LiuliMoodFamily.CALM -> colors.emotion.calm
     }
 }
+
+/**
+ * 心情圈取色（卷一升级）：优先由角色实时情绪场 [affectTone] 驱动，无场信号或成长关时兼容老 [fallbackEmoji]，
+ * 皆空退 `accent.primary`。顶栏与空会话引导共用这一处，两处永不漂移。
+ */
+@Composable
+internal fun liuliMoodRingColor(affectTone: AffectMoodTone?, fallbackEmoji: String): Color =
+    liuliMoodRingColorFor(affectTone, fallbackEmoji, AppTheme.colors)
+
+/** 兼容既有单参调用点（等价 `affectTone = null`）。 */
+@Composable
+internal fun liuliMoodRingColor(moodEmoji: String): Color =
+    liuliMoodRingColor(affectTone = null, fallbackEmoji = moodEmoji)
 
 /** 呼吸环落值（图纸 §9 ② 锁：2800ms · scale 1→1.5 · alpha .6→0）。 */
 private const val RING_CYCLE_MS = 2800

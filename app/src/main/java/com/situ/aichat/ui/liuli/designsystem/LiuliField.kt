@@ -49,19 +49,21 @@ import androidx.compose.ui.draw.alpha
 private val FIELD_HEIGHT = 44.dp
 private val FIELD_HEIGHT_BIG = 56.dp
 private val FIELD_SHAPE = RoundedCornerShape(14.dp)
-/** 未聚焦白边 1dp / 聚焦主色边 1.5dp / 聚焦外环外扩 4dp、圆角 18（卷二 §4.6-3）。 */
+/** 未聚焦柔墨细边 1dp / 聚焦主色边 1.5dp / 聚焦外环外扩 4dp、圆角 18 / 底沿迎光唇线左右内缩 14dp、高 1dp。 */
 private val FIELD_RIM = 1.dp
 private val FIELD_FOCUS_BORDER = 1.5.dp
 private val FOCUS_RING_SPREAD = 4.dp
 private val FOCUS_RING_CORNER = 18.dp
+private val FIELD_BOTTOM_LIP_INSET = 14.dp
+private val FIELD_BOTTOM_LIP_HEIGHT = 1.dp
 /** 禁用态透明度（与 [LiuliSwitch] / [LiuliButton] 同值）。 */
 private const val FIELD_DISABLED_ALPHA = 0.38f
 
 /**
  * 琉璃表单内衬框（图纸 2026-09-05 卷二C §4.11 · 落值 §3.2 · A-15）。
  *
- * 底座 = foundation [BasicTextField]（IME / 光标 / 选择 / 编辑语义由它保证·只重定义视觉），皮 = 琉璃 2.0 卷二 §4.6-3：
- * [LiuliMaterials.fieldFill] 半透明底 + 1dp [LiuliMaterials.cardRim] 白边；聚焦 = 1.5dp `accent.primary` 边 + 外扩 4dp 的
+ * 底座 = foundation [BasicTextField]（IME / 光标 / 选择 / 编辑语义由它保证·只重定义视觉），皮 = 琉璃 2.0 卷二 §4.6-3 + Haze 2.1 卷一 §4.3：
+ * [LiuliMaterials.fieldFill] 微凹槽底 + 1dp [LiuliMaterials.fieldRim] 柔墨轮廓边 + 底沿 1dp 迎光唇线；聚焦 = 1.5dp `accent.primary` 边 + 外扩 4dp 的
  * [LiuliMaterials.focusRing] 外环（画在裁切与底之前）。**禁 M3 `TextField`**（§9 ⑤）。
  *
  * [big] = 金额大字档（红包 composer）：56 高 + `titleMedium` + tnum 等宽数字。
@@ -273,12 +275,15 @@ fun LiuliField(
 }
 
 /**
- * 两枚 [LiuliField] 共用的内衬框皮（琉璃 2.0 卷二 §4.6-3）：聚焦外环（外扩 [FOCUS_RING_SPREAD]·圆角
- * [FOCUS_RING_CORNER]·**排在裁切与底之前**才画得到框外）→ 裁形 → [LiuliMaterials.fieldFill] 底 → 1dp 白边 →
- * 1.5dp 主色边（按 [focus] 淡入，满值时盖住白边）。
+ * 两枚 [LiuliField] 共用的内衬框皮（琉璃 2.0 卷二 §4.6-3 · Haze 2.1 卷一 §4.3 销挂账 A-1）：
+ * 聚焦外环（外扩 [FOCUS_RING_SPREAD]·圆角 [FOCUS_RING_CORNER]·**排在裁切与底之前**才画得到框外）+
+ * 框底外沿 1dp 迎光唇线（[LiuliMaterials.fieldBottomLip]，左右内缩 14dp 避开圆弧，聚焦时随 1−focus 淡出）→
+ * 裁形 → [LiuliMaterials.fieldFill] 微凹槽底 → 1dp [LiuliMaterials.fieldRim] 柔墨轮廓边 →
+ * 1.5dp 主色边（按 [focus] 淡入，满值时盖住轮廓边）。
  */
 private fun Modifier.liuliFieldSkin(dark: Boolean, focus: Float, focusBorder: Color): Modifier {
     val ring = LiuliMaterials.focusRing(dark)
+    val lip = LiuliMaterials.fieldBottomLip(dark)
     return this
         .drawBehind {
             if (focus > 0f) {
@@ -290,9 +295,21 @@ private fun Modifier.liuliFieldSkin(dark: Boolean, focus: Float, focusBorder: Co
                     cornerRadius = CornerRadius(FOCUS_RING_CORNER.toPx()),
                 )
             }
+            val lipAlpha = (1f - focus).coerceIn(0f, 1f)
+            if (lipAlpha > 0f) {
+                val inset = FIELD_BOTTOM_LIP_INSET.toPx()
+                val lipWidth = (size.width - inset * 2f).coerceAtLeast(0f)
+                if (lipWidth > 0f) {
+                    drawRect(
+                        color = lip.copy(alpha = lip.alpha * lipAlpha),
+                        topLeft = Offset(inset, size.height),
+                        size = Size(lipWidth, FIELD_BOTTOM_LIP_HEIGHT.toPx()),
+                    )
+                }
+            }
         }
         .clip(FIELD_SHAPE)
         .background(LiuliMaterials.fieldFill(dark))
-        .border(FIELD_RIM, LiuliMaterials.cardRim(dark), FIELD_SHAPE)
+        .border(FIELD_RIM, LiuliMaterials.fieldRim(dark), FIELD_SHAPE)
         .border(FIELD_FOCUS_BORDER, focusBorder.copy(alpha = focusBorder.alpha * focus), FIELD_SHAPE)
 }

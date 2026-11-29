@@ -37,6 +37,7 @@ class MomentChatContextService @Inject constructor(
         scheduleSystemEnabled: Boolean,
         nowMillis: Long = System.currentTimeMillis(),
         zone: ZoneId = ZoneId.systemDefault(),
+        stableTimeLabels: Boolean = false,
     ): MomentChatContext? {
         val sevenDaysAgo = nowMillis - SEVEN_DAYS_MS
         val charLines = mutableListOf<String>()
@@ -57,7 +58,7 @@ class MomentChatContextService @Inject constructor(
             val comments = momentRepo.commentsForPost(post.uuid)
             val userLike = likes.firstOrNull { it.authorTypeRaw == MomentAuthorType.USER.raw }
             val userComments = comments.filter { it.authorTypeRaw == MomentAuthorType.USER.raw }
-            charLines.add(formatCharacterOwnPostLine(post, userLike, userComments, userNickname, nowMillis, zone))
+            charLines.add(formatCharacterOwnPostLine(post, userLike, userComments, userNickname, nowMillis, zone, stableTimeLabels))
         }
 
         // 2. 用户发的帖中该角色有互动的（最近 7 天，max 3；多取 20 条从中筛）。
@@ -71,7 +72,7 @@ class MomentChatContextService @Inject constructor(
             }
             // 角色没互动过 → 跳过（只展示有互动的）。
             if (charLike == null && charComments.isEmpty()) continue
-            userLines.add(formatUserPostLine(post, charLike, charComments, userNickname, nowMillis, zone))
+            userLines.add(formatUserPostLine(post, charLike, charComments, userNickname, nowMillis, zone, stableTimeLabels))
         }
 
         if (charLines.isEmpty() && userLines.isEmpty()) return null
@@ -92,6 +93,13 @@ class MomentChatContextService @Inject constructor(
         private const val ARROW = " ← "
         private const val REACTION_SEP = "；"
 
+        private fun formatTimeDesc(millis: Long, nowMillis: Long, zone: ZoneId, stableTimeLabels: Boolean): String =
+            if (stableTimeLabels) {
+                DateFormatters.momentTimeDescriptionStable(millis, nowMillis, zone)
+            } else {
+                DateFormatters.momentTimeDescription(millis, nowMillis, zone)
+            }
+
         /**
          * 角色自己帖一行（1:1 iOS）：`时间 你发了动态：“内容”` + 可选 ` ← 用户在时间点赞了；用户在时间评论说：“内容”`。
          * 入参已由调用方筛好（[userLike]=用户的赞或 null，[userComments]=用户的评论）。
@@ -103,16 +111,17 @@ class MomentChatContextService @Inject constructor(
             userNickname: String,
             nowMillis: Long,
             zone: ZoneId,
+            stableTimeLabels: Boolean = false,
         ): String {
-            val timeDesc = DateFormatters.momentTimeDescription(post.timestamp, nowMillis, zone)
+            val timeDesc = formatTimeDesc(post.timestamp, nowMillis, zone, stableTimeLabels)
             var detail = "$timeDesc 你发了动态：$QUOTE_OPEN${post.content}$QUOTE_CLOSE"
             val reactions = mutableListOf<String>()
             if (userLike != null) {
-                val likeTime = DateFormatters.momentTimeDescription(userLike.timestamp, nowMillis, zone)
+                val likeTime = formatTimeDesc(userLike.timestamp, nowMillis, zone, stableTimeLabels)
                 reactions.add("${userNickname}在${likeTime}点赞了")
             }
             for (uc in userComments) {
-                val commentTime = DateFormatters.momentTimeDescription(uc.timestamp, nowMillis, zone)
+                val commentTime = formatTimeDesc(uc.timestamp, nowMillis, zone, stableTimeLabels)
                 reactions.add("${userNickname}在${commentTime}评论说：$QUOTE_OPEN${uc.content}$QUOTE_CLOSE")
             }
             if (reactions.isNotEmpty()) detail += ARROW + reactions.joinToString(REACTION_SEP)
@@ -130,18 +139,19 @@ class MomentChatContextService @Inject constructor(
             userNickname: String,
             nowMillis: Long,
             zone: ZoneId,
+            stableTimeLabels: Boolean = false,
         ): String {
-            val timeDesc = DateFormatters.momentTimeDescription(post.timestamp, nowMillis, zone)
+            val timeDesc = formatTimeDesc(post.timestamp, nowMillis, zone, stableTimeLabels)
             var detail = "$timeDesc ${userNickname}发了动态"
             if (post.imagePaths.isNotEmpty()) detail += "（附带图片）"
             detail += "：$QUOTE_OPEN${post.content}$QUOTE_CLOSE"
             val reactions = mutableListOf<String>()
             if (charLike != null) {
-                val likeTime = DateFormatters.momentTimeDescription(charLike.timestamp, nowMillis, zone)
+                val likeTime = formatTimeDesc(charLike.timestamp, nowMillis, zone, stableTimeLabels)
                 reactions.add("你在${likeTime}点赞了")
             }
             for (cc in charComments) {
-                val commentTime = DateFormatters.momentTimeDescription(cc.timestamp, nowMillis, zone)
+                val commentTime = formatTimeDesc(cc.timestamp, nowMillis, zone, stableTimeLabels)
                 reactions.add("你在${commentTime}评论说：$QUOTE_OPEN${cc.content}$QUOTE_CLOSE")
             }
             if (reactions.isNotEmpty()) detail += ARROW + reactions.joinToString(REACTION_SEP)

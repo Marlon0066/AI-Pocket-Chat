@@ -40,6 +40,7 @@ internal fun LiuliInputField(
     modifier: Modifier = Modifier,
     /** M3b ④：握手 / 飞行期抑制占位符视觉（本卷闸恒关，参数保留以免卷二B 再改签名）。 */
     hidePlaceholder: Boolean = false,
+    blurEnabled: Boolean = true,
 ) {
     val colors = AppTheme.colors
     val onGlass = LiuliTheme.onGlass
@@ -60,7 +61,7 @@ internal fun LiuliInputField(
         decorationBox = { innerTextField ->
             Box(
                 modifier = Modifier
-                    .liuliGlass(shape, dark = dark)
+                    .liuliGlass(shape, dark = dark, blurEnabled = blurEnabled)
                     .heightIn(min = LiuliChatGeometry.inputPieceSize)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 contentAlignment = Alignment.CenterStart,

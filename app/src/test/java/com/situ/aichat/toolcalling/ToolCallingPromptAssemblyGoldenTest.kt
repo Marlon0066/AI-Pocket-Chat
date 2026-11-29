@@ -170,10 +170,11 @@ class ToolCallingPromptAssemblyGoldenTest {
         assertEquals("线下暗号提示词应在且仅一条系统消息里", 1, msgs.count { it.contains(offline) })
         assertEquals("约定未来见面规则应在且仅一条系统消息里", 1, msgs.count { it.contains(future) })
         assertEquals("日历感知段(暗号版)应在且仅一条系统消息里", 1, msgs.count { it.contains(GoldenResources.read("calendar_awareness_marker.txt")) })
-        // 两段同属守卫卡（含反元守卫），卡内顺序冻结：线下（step5）在 约定未来见面（step5）之前。
+        // 两段同属守卫卡（卷二默认开智能缓存时完整反元前移至前缀、守卫卡以【回复提醒】打头），卡内顺序冻结：线下在约见之前。
         val guardCard = msgs.single { it.contains(offline) }
         assertTrue("线下与约见规则应同在守卫卡", guardCard.contains(future))
-        assertTrue("守卫卡应含反元守卫（刀2 装订）", guardCard.contains("绝对禁令"))
+        assertTrue("默认开智能缓存时完整反元守卫在前移前缀里", msgs.first().contains("绝对禁令"))
+        assertTrue("默认开智能缓存时守卫卡含精简【回复提醒】", guardCard.contains("【回复提醒】"))
         assertTrue("卡内顺序：线下在约见之前", guardCard.indexOf(offline) < guardCard.indexOf(future))
     }
 

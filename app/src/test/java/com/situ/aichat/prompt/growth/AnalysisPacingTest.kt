@@ -9,13 +9,13 @@ import org.junit.Test
  */
 class AnalysisPacingTest {
 
-    // ---- growthInterval：首次 10 / 第二次 25 / 之后 userInterval，且 userInterval 恒为上限 ----
+    // ---- growthInterval：首次 10 / 第二次 20 / 之后 userInterval（默认 25），且 userInterval 恒为上限 ----
 
-    @Test fun `growth ladder at default interval 30`() {
-        assertEquals(10, AnalysisPacing.growthInterval(totalAnalysisCount = 0, userInterval = 30))
-        assertEquals(25, AnalysisPacing.growthInterval(totalAnalysisCount = 1, userInterval = 30))
-        assertEquals(30, AnalysisPacing.growthInterval(totalAnalysisCount = 2, userInterval = 30))
-        assertEquals(30, AnalysisPacing.growthInterval(totalAnalysisCount = 9, userInterval = 30))
+    @Test fun `growth ladder at default interval 25`() {
+        assertEquals(10, AnalysisPacing.growthInterval(totalAnalysisCount = 0, userInterval = 25))
+        assertEquals(20, AnalysisPacing.growthInterval(totalAnalysisCount = 1, userInterval = 25))
+        assertEquals(25, AnalysisPacing.growthInterval(totalAnalysisCount = 2, userInterval = 25))
+        assertEquals(25, AnalysisPacing.growthInterval(totalAnalysisCount = 9, userInterval = 25))
     }
 
     @Test fun `growth ladder clamps to a smaller user interval`() {
@@ -27,14 +27,14 @@ class AnalysisPacingTest {
 
     @Test fun `growth ladder defends against negative count`() {
         // 防御：count<0 归入首次档。
-        assertEquals(10, AnalysisPacing.growthInterval(totalAnalysisCount = -1, userInterval = 30))
+        assertEquals(10, AnalysisPacing.growthInterval(totalAnalysisCount = -1, userInterval = 25))
     }
 
-    @Test fun `growth ladder with user interval between 10 and 25`() {
-        // interval=20：首次 min(10,20)=10，第二次 min(25,20)=20，之后 20。
-        assertEquals(10, AnalysisPacing.growthInterval(totalAnalysisCount = 0, userInterval = 20))
-        assertEquals(20, AnalysisPacing.growthInterval(totalAnalysisCount = 1, userInterval = 20))
-        assertEquals(20, AnalysisPacing.growthInterval(totalAnalysisCount = 2, userInterval = 20))
+    @Test fun `growth ladder with user interval between 10 and 20`() {
+        // interval=15：首次 min(10,15)=10，第二次 min(20,15)=15，之后 15。
+        assertEquals(10, AnalysisPacing.growthInterval(totalAnalysisCount = 0, userInterval = 15))
+        assertEquals(15, AnalysisPacing.growthInterval(totalAnalysisCount = 1, userInterval = 15))
+        assertEquals(15, AnalysisPacing.growthInterval(totalAnalysisCount = 2, userInterval = 15))
     }
 
     // ---- structuredInterval：首次 min(10, interval)，之后 interval ----

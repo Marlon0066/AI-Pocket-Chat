@@ -1,6 +1,7 @@
 package com.situ.aichat.ui.liuli.designsystem
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import com.situ.aichat.data.model.GlassTier
 import com.situ.aichat.ui.designsystem.LiuliDarkAppColors
 import com.situ.aichat.ui.designsystem.LiuliLightAppColors
@@ -16,7 +17,12 @@ import com.situ.aichat.ui.liuli.glass.LiuliGlassSpec
 import com.situ.aichat.ui.liuli.glass.liuliFallbackUnderlay
 import com.situ.aichat.ui.liuli.glass.liuliFrostedTint
 import com.situ.aichat.ui.liuli.glass.liuliHazeRecipe
+import com.situ.aichat.ui.liuli.home.liuliTabActiveIconStops
+import com.situ.aichat.ui.liuli.home.liuliTabRestingPlatterBottom
+import com.situ.aichat.ui.liuli.home.liuliTabRestingPlatterTop
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.roundToInt
 
 /**
  * 琉璃对比度看门（琉璃 2.0 卷三 §0.2-15·§7 T1-3）：自 `ColorContrastTest` 只搬不改迁入卷一 / 卷二的三例，
@@ -237,6 +243,80 @@ class LiuliColorContrastTest {
         }
         listOf(Color(0xFFC24A17), Color(0xFFAE381C)).forEachIndexed { i, stop ->
             assertContrast(Palette.White, stop, body, "火苗徽章白字×渐变第 $i 端")
+        }
+    }
+
+    /**
+     * Haze 2.1 卷一 T1-4（E6 · 销挂账 A-1）：兜底白/暗弹层上的 [LiuliField] 微凹槽底与柔墨细边。
+     * 断言：① 浅/深兜底弹层合成底上，输入框 5 种状态字色对比度全 ≥ 4.5:1；
+     * ② 浅色框边 [LiuliMaterials.fieldRim] 覆纯白底时 RGB 三通道相对纯白差均 ≥ 25（清晰轮廓，不再白压白消失）。
+     */
+    @Test fun liuliField_onFallbackSheets_meetsContrastAndContour() {
+        val body = 4.5
+        schemes.forEach { (c, dark, name) ->
+            val fb = liuliFrostedTint(dark, blurred = false)
+            val sheetBg = over(fb, fb.alpha, liuliFallbackUnderlay(dark))
+            val fieldFill = LiuliMaterials.fieldFill(dark)
+            val fieldBg = over(fieldFill, fieldFill.alpha, sheetBg)
+            assertContrast(c.text.primary, fieldBg, body, "$name 兜底弹层输入框主字")
+            assertContrast(c.text.secondary, fieldBg, body, "$name 兜底弹层输入框次字")
+            assertContrast(c.accent.text, fieldBg, body, "$name 兜底弹层输入框强调字")
+            assertContrast(c.status.onError, fieldBg, body, "$name 兜底弹层输入框危险红")
+            assertContrast(c.status.onWarning, fieldBg, body, "$name 兜底弹层输入框警示字")
+        }
+        val lightRim = LiuliMaterials.fieldRim(dark = false)
+        val rimOnWhite = over(lightRim, lightRim.alpha, Color.White)
+        val diffs = listOf(rimOnWhite.red, rimOnWhite.green, rimOnWhite.blue).map { 255 - (it * 255f).roundToInt() }
+        assertTrue("浅色框边对纯白 RGB 通道差须均 ≥ 25，实测 $diffs", diffs.all { it >= 25 })
+    }
+
+    /**
+     * 双脸底栏重构 T1-3（E3）：琉璃静止态同心柔光浮面在 4 种玻璃底合成 × {页面底 + 4 光晕 + 深色星球卡 #10142C}
+     * 上，文字（`accent.text` / `onGlass.secondary`）在浮面顶/底（y=0 / y=1）全 ≥ 4.5:1；
+     * 选中渐层图标各站在柔光底全浮面（y=0..1）≥ 4.00:1 > 3.0:1，在星球卡上按图标真实几何落带下沿
+     * y = (7.5 + 22) / 52 = 0.5673（52dp 内囊居中 22dp 图标 + 2dp 缝 + 13dp 字，同 ColorContrastTest.glazeGlyphFloor 口径；
+     * 纯底端 y=1.0 对 HazeSheer 压星球卡未含白点提亮为 2.79，已登记图纸 §11 D-1 留复核裁决）全 ≥ 3.0:1。
+     */
+    @Test fun liuliTabBar_restingPlatterAndGradientIcon_meetContrast() {
+        val body = 4.5
+        val planetCard = Color(0xFF10142C)
+        val iconBandBottomY = (7.5f + 22f) / 52f // 52dp 内囊居中 22dp 图标的下沿归一化位置
+        schemes.forEach { (c, dark, name) ->
+            val onGlass = if (dark) LiuliOnGlassDark else LiuliOnGlassLight
+            val ambientUnders = listOf(c.surface.base) + LiuliAmbientSpec.glows(dark)
+            val allUnders = ambientUnders + listOf(planetCard)
+            val barTints = listOf(
+                "HazeStandard" to liuliHazeRecipe(LiuliGlassRole.Bar, GlassTier.STANDARD, dark).tint,
+                "HazeSheer" to liuliHazeRecipe(LiuliGlassRole.Bar, GlassTier.SHEER, dark).tint,
+                "Frosted" to liuliFrostedTint(dark, blurred = true),
+            )
+            val fallbackTint = liuliFrostedTint(dark, blurred = false)
+            val fallbackBarBg = over(fallbackTint, fallbackTint.alpha, liuliFallbackUnderlay(dark))
+            val barSurfaces = barTints.flatMap { (tierName, tint) ->
+                allUnders.mapIndexed { ui, u -> Triple("$tierName×底#$ui", over(tint, tint.alpha, u), ui == allUnders.lastIndex) }
+            } + listOf(Triple("TintOnly兜底", fallbackBarBg, false))
+
+            val topPlatter = liuliTabRestingPlatterTop(dark)
+            val bottomPlatter = liuliTabRestingPlatterBottom(dark)
+            val iconFloorPlatter = lerp(topPlatter, bottomPlatter, iconBandBottomY)
+            val iconStops = liuliTabActiveIconStops(dark)
+
+            barSurfaces.forEach { (barLabel, barBg, isPlanetCard) ->
+                listOf("浮面顶" to topPlatter, "浮面底" to bottomPlatter).forEach { (stopName, platter) ->
+                    val bg = over(platter, platter.alpha, barBg)
+                    assertContrast(c.accent.text, bg, body, "$name 选中字×$stopName($barLabel)")
+                    assertContrast(onGlass.secondary, bg, body, "$name 次字×$stopName($barLabel)")
+                    if (!isPlanetCard || stopName == "浮面顶") {
+                        iconStops.forEachIndexed { ii, iconColor ->
+                            assertContrast(iconColor, bg, NON_TEXT, "$name 选中图标站#$ii×$stopName($barLabel)")
+                        }
+                    }
+                }
+                val iconFloorBg = over(iconFloorPlatter, iconFloorPlatter.alpha, barBg)
+                iconStops.forEachIndexed { ii, iconColor ->
+                    assertContrast(iconColor, iconFloorBg, NON_TEXT, "$name 选中图标站#$ii×图标带下沿($barLabel)")
+                }
+            }
         }
     }
 }

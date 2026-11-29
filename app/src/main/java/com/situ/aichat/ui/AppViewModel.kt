@@ -223,6 +223,11 @@ class AppViewModel @Inject constructor(
         viewModelScope.launch { runCatching { settingsRepository.migratePromptModuleSceneDefaultsOnce() } }
         // 我们的日子·卷二：老用户模块「我们的日子」一次性归位到「见面记忆」正后（图纸 §3.2）。
         viewModelScope.launch { runCatching { settingsRepository.migratePromptModuleOurDaysOnce() } }
+        // 卷二·10 项黄金默认值一次性幂等迁移：平滑收敛老用户历史写入的已退役控件旧值。
+        viewModelScope.launch { runCatching { settingsRepository.migrateGoldenDefaultsV1Once() } }
+        // 智能缓存优化·卷二：静态表情包模块前移至动态日程/朋友圈之前（一次性幂等迁移）。
+        viewModelScope.launch { runCatching { settingsRepository.migratePromptModuleCacheOrderOnce() } }
+        viewModelScope.launch { runCatching { settings.migrateBottomNavOpacityV1Once() } }
         // P12.6 D2：挂进程级前后台观察者（放在 init 末尾，使启动时的 ON_RESUME 重放在 scheduleBackgroundWork 之后触发
         // onAppForeground，时序与旧 AppRoot DisposableEffect 一致）。ProcessLifecycleOwner 是进程单例 → 须在 onCleared 移除防泄漏。
         ProcessLifecycleOwner.get().lifecycle.addObserver(processLifecycleObserver)

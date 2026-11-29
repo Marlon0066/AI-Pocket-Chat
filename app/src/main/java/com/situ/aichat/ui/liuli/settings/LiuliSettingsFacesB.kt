@@ -70,12 +70,15 @@ fun SkinnedImmersiveSettingsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-fun SkinnedReplyRuleSettingsScreen(onBack: () -> Unit) {
+fun SkinnedReplyRuleSettingsScreen(
+    onBack: () -> Unit,
+    onOpenStickerManagement: () -> Unit = {},
+) {
     if (LocalAppSkin.current == AppSkin.LIULI) {
-        LiuliReplyRuleScreen(onBack = onBack)
+        LiuliReplyRuleScreen(onBack = onBack, onOpenStickerManagement = onOpenStickerManagement)
         return
     }
-    ReplyRuleSettingsScreen(onBack = onBack)
+    ReplyRuleSettingsScreen(onBack = onBack, onOpenStickerManagement = onOpenStickerManagement)
 }
 
 @Composable

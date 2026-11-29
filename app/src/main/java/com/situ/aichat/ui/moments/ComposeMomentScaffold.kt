@@ -43,6 +43,8 @@ import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.designsystem.AppMomentIcons
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.diary.DiaryMicButton
+import com.situ.aichat.ui.navigation.LocalPredictiveBackMotion
+import com.situ.aichat.ui.navigation.RegisterPredictiveBackLightStatusBars
 import kotlinx.coroutines.delay
 import java.time.ZoneId
 
@@ -175,11 +177,13 @@ internal fun ComposeMomentScaffold(face: ComposeMomentFace, ui: ComposeMomentUi,
 @Composable
 private fun ComposeSkyStatusBarIcons(lightSky: Boolean) {
     val view = LocalView.current
-    val appIsDark = AppTheme.colors.isDark
+    val defaultLight = !AppTheme.colors.isDark
+    val motion = LocalPredictiveBackMotion.current
+    RegisterPredictiveBackLightStatusBars(lightSky)
     val controller = remember(view) { (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) } }
-    SideEffect { controller?.isAppearanceLightStatusBars = lightSky }
-    DisposableEffect(controller, appIsDark) {
-        onDispose { controller?.isAppearanceLightStatusBars = !appIsDark }
+    SideEffect { if (motion?.hasActiveGestureSession != true) controller?.isAppearanceLightStatusBars = lightSky }
+    DisposableEffect(controller, defaultLight) {
+        onDispose { if (motion?.hasActiveGestureSession != true) controller?.isAppearanceLightStatusBars = motion?.currentEntryLightStatusBars(defaultLight) ?: defaultLight }
     }
 }
 

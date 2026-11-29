@@ -26,29 +26,16 @@
     <string name="profile_stat_memories_unit">段</string>
     <string name="profile_settings_entry_preview">AI 服务 · 外观 · 聊天 · 记忆 · 系统</string>
     <!-- 设置首屏分组卡片标题（P15·P0-3） -->
-    <string name="settings_group_api">API 与模型</string>
-    <string name="settings_group_personalize">个性化</string>
     <string name="settings_group_chat_behavior">聊天行为</string>
-    <string name="settings_group_memory_lore">记忆与设定</string>
-    <string name="settings_group_system">系统与通知</string>
-    <string name="settings_group_voice">语音</string>
     <string name="settings_group_automation">自动化</string>
     <string name="settings_group_content">我的内容</string>
     <!-- SETTINGS_REORG D2：设置主页九组新序（日常优先）；旧「通用/角色与聊天/提示词/高级模式」组退役 -->
-    <string name="settings_group_auto_content">AI 自动创作</string>
-    <string name="settings_group_data">数据与诊断</string>
     <string name="settings_screen_title">设置</string>
     <string name="settings_search_hint">搜索设置</string>
     <string name="settings_search_no_results">没有找到相关设置</string>
-    <string name="settings_group_about">关于</string>
     <!-- 高级模式（SETTINGS_REORG D4：门后只剩提示词模块+上下文日志；开关行并入「关于」组） -->
-    <string name="settings_advanced_toggle_title">高级功能</string>
-    <string name="settings_advanced_toggle_subtitle">开启后显示两项深度工具：提示词模块、上下文日志。关闭不影响已有设置的运行。</string>
-    <string name="settings_advanced_badge">高级</string>
     <string name="settings_state_on">已开启</string>
     <string name="settings_state_off">已关闭</string>
-    <string name="settings_sticker_title">表情包管理</string>
-    <string name="settings_tts_row_title">语音 / TTS</string>
     <string name="settings_context_log_title">上下文日志</string>
     <string name="placeholder_coming_soon">即将推出</string>
 
@@ -241,7 +228,6 @@
         <item>快来看看这个！</item>
     </string-array>
     <string name="action_cancel">取消</string>
-    <string name="settings_api_config">API 配置</string>
     <string name="settings_api_not_configured">未配置，点此添加</string>
 
     <!-- User agreement (verbatim from iOS Localizable.xcstrings, zh-Hans source) -->
@@ -502,9 +488,6 @@
     <!-- 提示词模块编辑器 (P2.5) -->
     <string name="pm_title">提示词模块</string>
     <string name="pm_entry_subtitle">自定义 AI 的提示词组成</string>
-    <!-- P1-5 消息情绪动画（1:1 iOS ChatEffectSettingsView「聊天动效」页唯一开关，文案逐字） -->
-    <string name="chat_effect_emotion_title">消息情绪动画</string>
-    <string name="chat_effect_emotion_subtitle">角色消息出现时播放情绪动画</string>
     <!-- 活人感一期 P1 自然短句口吻开关（设置主页·聊天行为组） -->
     <string name="settings_texting_tone_title">自然短句口吻</string>
     <string name="settings_texting_tone_desc">让角色像发消息一样说话，长短随情境；书面风角色可关闭</string>
@@ -582,30 +565,29 @@
     <string name="scene_busy_reply">忙碌回复</string>
     <string name="pm_now_card_hint">默认在末位（贴近生成点，时间感知最准）；可自由上移</string>
     <!-- 省钱模式卡（时间感知四期·图纸二 §4.4） -->
-    <string name="pm_saver_title">省钱模式</string>
-    <string name="pm_saver_subtitle">提高缓存命中，重复的内容按缓存价计费</string>
-    <string name="pm_saver_no_cache_hint">当前服务商不会因此省钱</string>
+    <string name="pm_saver_title">智能缓存优化</string>
+    <string name="pm_saver_subtitle">重排易变内容，提高缓存命中、提速并省费</string>
+    <string name="pm_saver_no_cache_hint">当前直连端点不支持自动或显式缓存</string>
     <string name="pm_saver_recent_label">最近 %1$d 次对话 · 缓存命中</string>
     <string name="pm_saver_recent_percent">%1$d%%</string>
     <string name="pm_saver_recent_unknown">—</string>
     <string name="pm_saver_recent_none">还没有对话记录</string>
     <string name="pm_saver_open_log">看日志 ›</string>
     <string name="pm_saver_open_log_a11y">打开上下文日志</string>
-    <string name="pm_saver_note_1a">打开后，</string>
-    <string name="pm_saver_note_1b">每轮都会变的记忆内容</string>
-    <string name="pm_saver_note_1c">（相关的旧聊天、提到的日期、世界书条目）会挪到你最新一条消息前面，前面不变的部分就能被服务商缓存。</string>
-    <string name="pm_saver_note_2b">代价</string>
-    <string name="pm_saver_note_2c">：测试中回复质量没有变化，但个别场景下角色更新心情的频率会略有不同。</string>
-    <string name="pm_saver_note_3b">只对会自动缓存的服务商有效</string>
-    <string name="pm_saver_note_3c">，如 DeepSeek、GLM、Grok；Claude 等无效。</string>
-    <string name="pm_saver_module_hint">省钱模式：其中「相关的旧聊天」已挪到最新消息前，并改写成「6月14日，你说过：…」这样的叙述句</string>
+    <string name="pm_saver_note_1a">开启后，</string>
+    <string name="pm_saver_note_1b">静态规则会前移吃缓存，每轮会变的动态内容</string>
+    <string name="pm_saver_note_1c">（召回旧聊、触发世界书、世界近况、惦记与日子）会挪到你最新消息之后，前缀与历史就能高比例命中缓存。</string>
+    <string name="pm_saver_note_2b">效果</string>
+    <string name="pm_saver_note_2c">：保持对话质量不变的同时，显著降低重复计费并加快首字响应，满窗后按批次平滑淘汰历史。</string>
+    <string name="pm_saver_note_3b">适配主流缓存服务商</string>
+    <string name="pm_saver_note_3c">：DeepSeek、OpenAI、Gemini、GLM、Grok、Kimi 与经 OpenRouter 的 Claude 均可生效。</string>
+    <string name="pm_saver_module_hint">智能缓存优化：其中的「相关旧聊 / 世界近况 / 惦记」已移到最新消息后，静态记忆留在前缀吃缓存</string>
 
     <!-- 备份/恢复 (P2.6) -->
     <string name="backup_title">备份与恢复</string>
     <string name="backup_entry_subtitle">导出 / 导入角色与聊天记录</string>
     <string name="backup_desc">导出会把所有角色及其聊天记录、记忆、宠物、钱包、朋友圈、日记、故事、表情包与设置，连同媒体（头像 / 图片 / 语音）打包为一个 zip 备份。导入时可逐角色预览并选择处理方式（覆盖 / 创建副本 / 跳过）。</string>
     <string name="backup_export">导出全部角色</string>
-    <string name="backup_export_include_media">包含聊天图片和语音</string>
     <string name="backup_export_include_media_desc">关闭可大幅减小文件体积</string>
     <string name="backup_import">导入备份</string>
     <string name="backup_busy">处理中…</string>
@@ -1055,16 +1037,24 @@
 
     <!-- 功能 API 分配 (P3.5) -->
     <string name="api_fn_assign_title">功能 API 分配</string>
-    <string name="api_fn_assign_subtitle">给不同功能分配不同 API 配置</string>
-    <string name="api_fn_default">默认</string>
-    <string name="api_fn_default_named">默认（%1$s）</string>
+    <string name="api_fn_quick_section_title">各场景用哪个模型</string>
+    <string name="api_fn_group_conv_title">主对话与故事创作</string>
+    <string name="api_fn_group_conv_sub">聊天 · 通话 · 写故事 · 人设编译</string>
+    <string name="api_fn_group_bg_title">后台记忆与日常生成</string>
+    <string name="api_fn_group_bg_sub">总结 · 成长 · 日记 · 朋友圈 · 日程 · 世界</string>
+    <string name="api_fn_group_vision_title">照片看图理解</string>
+    <string name="api_fn_group_vision_sub">为发出的图片生成记忆描述</string>
+    <string name="api_fn_follow_active_named">跟随主力（%1$s）</string>
+    <string name="api_fn_follow_active">跟随主力</string>
+    <string name="api_fn_mixed_label">已按单项分别指定</string>
+    <string name="api_fn_fine_expand_title">按单个子功能精细指定（15 项）</string>
+    <string name="api_fn_open_full_table">进入全表</string>
     <string name="api_fn_cat_conversation">对话</string>
     <string name="api_fn_cat_background">后台任务</string>
     <string name="api_fn_cat_content">内容生成</string>
 
     <!-- 后台运行保障 (P5.0) -->
     <string name="bg_title">后台运行保障</string>
-    <string name="bg_entry_subtitle">防止后台被系统杀掉，提醒更准时</string>
     <string name="bg_intro">国行手机（如小米 HyperOS）为省电会在后台休眠或杀掉应用，可能导致日程生成、定时提醒不准时甚至不触发。下面两项设置每台手机只需开启一次。</string>
     <string name="bg_battery_title">免电池优化</string>
     <string name="bg_battery_desc">允许应用在后台保持运行，不被省电策略冻结。</string>
@@ -1135,16 +1125,22 @@
 
 	<!-- 通知设置 (P6.1c) -->
 	<string name="notif_settings_title">通知设置</string>
+	<string name="notif_bg_page_title">通知与后台保障</string>
+	<string name="notif_bg_ready_title">后台准时保障已就绪</string>
+	<string name="notif_bg_ready_sub">已加入省电白名单，确保 TA 的主动消息与闹钟准点送达</string>
+	<string name="notif_bg_warn_title">建议开启后台省电白名单</string>
+	<string name="notif_bg_warn_sub">防国产系统杀后台，确保 TA 的主动消息与闹钟准点送达</string>
+	<string name="notif_bg_exempt_action">去豁免</string>
+	<string name="notif_bg_autostart_action">自启动设置</string>
 	<string name="notif_settings_entry_subtitle">主动消息提醒方式与每角色开关</string>
 	<string name="notif_settings_intro">角色会根据日程和续火花，在合适的时间给你发主动消息。</string>
 	<string name="notif_perm_denied">尚未授予通知权限</string>
 	<string name="notif_perm_grant_action">授予通知权限</string>
 	<string name="notif_perm_settings_action">前往系统设置</string>
-	<string name="notif_global_label">主动消息通知</string>
-	<string name="notif_global_desc">关闭后将不再为任何角色安排主动消息</string>
-	<string name="notif_quiet_hours_header">夜间免打扰</string>
-	<string name="notif_quiet_hours_label">深夜不打扰</string>
+	<string name="notif_quiet_hours_label">深夜免打扰</string>
 	<string name="notif_quiet_hours_desc">这段时间内不发任何主动消息，就像TA也睡下了</string>
+	<string name="notif_quiet_hours_closed">已关闭</string>
+	<string name="notif_quiet_hours_short_range">%1$s – %2$s</string>
 	<string name="notif_quiet_hours_range">%1$s – 次日 %2$s</string>
 	<string name="notif_quiet_hours_start_label">开始 %1$s</string>
 	<string name="notif_quiet_hours_end_label">结束 %1$s</string>
@@ -1152,21 +1148,19 @@
 	<string name="notif_per_character_empty">还没有角色</string>
 
 	<!-- 日历提醒方式（P6.3，安卓新增开关 decision②） -->
-	<string name="notif_calendar_header">日历提醒方式</string>
-	<string name="notif_calendar_intro">AI 帮你记到日历的事件，可以在事件开始前提醒你。</string>
-	<string name="notif_calendar_both_label">两者都用（推荐）</string>
+	<string name="notif_calendar_header">日历日程提醒</string>
+	<string name="notif_calendar_both_label">系统+角色</string>
 	<string name="notif_calendar_both_desc">事件前 15 分钟系统提醒 + 事件前 30 分钟角色用 TA 的口吻提醒你（并落进聊天）。</string>
-	<string name="notif_calendar_system_label">仅系统提醒</string>
+	<string name="notif_calendar_system_label">仅系统</string>
 	<string name="notif_calendar_system_desc">只用系统日历的事件提醒（事件前 15 分钟），不额外发角色消息。</string>
-	<string name="notif_calendar_character_label">仅角色提醒</string>
+	<string name="notif_calendar_character_label">仅角色</string>
 	<string name="notif_calendar_character_desc">不写系统提醒，改由角色在事件前 30 分钟用 TA 的口吻提醒你，并落进聊天。</string>
 
 	<!-- 角色经济动态通知（P1-40·安卓超越 iOS） -->
-	<string name="notif_economy_header">角色经济动态</string>
-	<string name="notif_economy_intro">角色发薪、房租、奖金等经济事件的汇总通知（静音、可回看）。钱包卡「新变动」高亮不受此档影响。</string>
-	<string name="notif_economy_detailed_label">详细</string>
+	<string name="notif_economy_header">零花钱与红包动态</string>
+	<string name="notif_economy_detailed_label">含金额</string>
 	<string name="notif_economy_detailed_desc">每位角色一行，含金额。</string>
-	<string name="notif_economy_brief_label">简要（默认）</string>
+	<string name="notif_economy_brief_label">简要</string>
 	<string name="notif_economy_brief_desc">只报有变动的角色数，不含金额。</string>
 	<string name="notif_economy_off_label">关闭</string>
 	<string name="notif_economy_off_desc">不发通知，只保留钱包卡高亮。</string>
@@ -2163,7 +2157,6 @@
 	<!-- 故事二期卷四：App 设置「故事」组 + 全局创作子屏 + 创建流 chips（图纸 §4.5） -->
 	<string name="settings_group_story">故事</string>
 	<string name="story_global_settings_title">故事创作</string>
-	<string name="story_global_settings_subtitle">温度 · 全局忌口/节拍/画像</string>
 	<string name="story_global_beats_title">全局场面节拍</string>
 	<string name="story_global_taste_title">全局口味画像</string>
 	<string name="story_global_row_banned">全局文字忌口</string>
@@ -2259,8 +2252,6 @@
 	<string name="moment_settings_auto_comment">自动评论</string>
 	<string name="moment_settings_comment_delay">评论延迟</string>
 	<string name="moment_settings_auto_like">自动点赞</string>
-	<string name="moment_settings_new_post_notif">新动态通知</string>
-	<string name="moment_settings_new_post_notif_desc">好友在后台发新动态时通知你（每位好友每天最多一条，多人合并）</string>
 	<string name="moment_settings_off">关</string>
 	<string name="moment_settings_posts_unit">%1$d 条/角色</string>
 	<string name="moment_settings_comments_unit">上限 %1$d</string>
@@ -2307,7 +2298,6 @@
 	<string name="pb_voice_tags_bad_example">Bad example: “(laughs)(sighs)(breath) 你好啊” — too many tags at the start, robotic.</string>
 
 	<!-- 11.4a 外观设置（深浅模式 + Material You 动态取色） -->
-	<string name="appearance_title">外观</string>
 	<string name="appearance_entry_subtitle">主题配色、深浅模式、动态取色</string>
 	<string name="appearance_palette_section">主题配色</string>
 	<string name="appearance_palette_clay">暖陶</string>
@@ -2322,11 +2312,12 @@
 	<string name="appearance_mode_system">跟随系统</string>
 	<string name="appearance_mode_light">浅色</string>
 	<string name="appearance_mode_dark">深色</string>
-	<string name="appearance_dynamic_color_title">动态取色</string>
-	<string name="appearance_dynamic_color_subtitle">跟随系统壁纸自动生成主题配色（Android 12 及以上）</string>
-	<string name="appearance_bottom_nav_section">底部导航栏</string>
-	<string name="appearance_bottom_nav_opacity_title">栏背景不透明度</string>
-	<string name="appearance_bottom_nav_opacity_desc">数值越低，悬浮底栏越透，越能隐隐看到背后的内容；100% 为实色。</string>
+	<string name="appearance_lang_title">外观与语言</string>
+	<string name="appearance_preview_title">实时效果橱窗</string>
+	<string name="appearance_preview_liuli_badge">琉璃 · %1$s</string>
+	<string name="appearance_preview_clay_badge">暖陶纸感</string>
+	<string name="appearance_preview_ai_msg">换上新衣服啦，好看吗？</string>
+	<string name="appearance_preview_user_msg">超级通透温润！</string>
 
 	<!-- 11.4b 首启欢迎引导（1:1 iOS OnboardingView 信息架构，M3 渲染） -->
 	<string name="onboarding_welcome_subtitle">你的 AI 虚拟伴侣</string>
@@ -2359,7 +2350,7 @@
 	<string name="onboarding_reliability_title">让 TA 准时找到你</string>
 	<string name="onboarding_reliability_subtitle">国产手机默认为省电杀后台，可能让提醒和主动消息来迟甚至不来。设置一次即可。</string>
 	<string name="onboarding_reliability_later">稍后再说</string>
-	<string name="onboarding_reliability_footnote">每台手机只需设置一次，之后可随时在「我 → 后台运行保障」中调整</string>
+	<string name="onboarding_reliability_footnote">每台手机只需设置一次，之后可随时在「我 → 设置 → 通知与后台保障」中调整</string>
 
 	<!-- 11.3 桌面小组件（宠物状态，1:1 iOS PetWidget moodText 六态） -->
 	<!-- P1-34 宠物成就解锁 toast（安卓超越：iOS 成就解锁零反馈）+ 进化金币 toast 收编进资源（原 VM 硬编码）。
@@ -2399,7 +2390,21 @@
 	<string name="settings_manual_input_title">手动输入</string>
 	<string name="settings_manual_input_message">输入%1$s的数值（可超过滑杆上限）</string>
 	<string name="mem_settings_title">记忆</string>
-	<string name="mem_settings_entry_subtitle">保留量 / 检索阈值 / 记忆提示词</string>
+	<string name="mem_preset_lite_title">轻快省流</string>
+	<string name="mem_preset_lite_desc">20 轮窗口 · 3000 字上限 · 省流轻快</string>
+	<string name="mem_preset_balanced_title">均衡推荐</string>
+	<string name="mem_preset_balanced_badge">推荐</string>
+	<string name="mem_preset_balanced_desc">30 轮窗口 · 5000 字 · 3 次见面（1500 字）</string>
+	<string name="mem_preset_deep_title">超长深情</string>
+	<string name="mem_preset_deep_desc">45 轮窗口 · 8000 字 · 5 次见面（2500 字）</string>
+	<string name="mem_advanced_drawer_title">展开底层参数微调</string>
+	<string name="mem_advanced_drawer_title_custom">展开底层参数微调（当前：自定义）</string>
+	<string name="mem_golden_guard_note">四级智能渐进压缩与 30 分钟智能冷却已在后台自动守护（自定义提取提示词时按自定义模板执行）</string>
+	<string name="mem_section_meeting_title">见面记忆</string>
+	<string name="mem_section_meeting_footer">注入最近 N 次见面的完整摘要，更早的合并为一行存档；「记忆上限」是注入文本的字数预算，超出时最早的完整摘要自动降为存档行。</string>
+	<string name="mem_meeting_inject_count">注入最近见面次数</string>
+	<string name="mem_meeting_inject_value">%1$d 次</string>
+	<string name="mem_meeting_max_length">见面记忆上限</string>
 	<string name="mem_unit_rounds">轮</string>
 	<string name="mem_unit_chars">字</string>
 	<string name="mem_value_off">关</string>
@@ -2408,18 +2413,12 @@
 	<string name="mem_section_short_footer">每次发消息时 AI 能直接看到的最近对话。设为 30 表示 AI 完整记住最近 30 个来回。旧对话被总结前，这个窗口会自动撑大盖住它们，最多到两倍。</string>
 	<string name="mem_section_long_title">长期记忆</string>
 	<string name="mem_long_trigger">攒够多少轮再总结</string>
-	<string name="mem_long_cooldown">两次总结至少间隔</string>
-	<string name="mem_unit_minutes">分钟</string>
-	<string name="mem_value_unlimited">不限</string>
 	<!-- 活例子（图纸 2026-09-05 §3.4 四态）：按当前三个设置值实时重算，跟着滑杆变 -->
 	<string name="mem_long_live_example">按现在的设置：聊到第 %1$d 轮时会第一次总结；之后每攒够 %2$d 轮、且距上次满 %3$d 分钟再总结一次。</string>
 	<string name="mem_long_live_example_nowait">按现在的设置：聊到第 %1$d 轮时会第一次总结；之后每攒够 %2$d 轮再总结一次。</string>
 	<string name="mem_long_live_off">已关闭自动总结，旧对话只留在短期窗口里。</string>
 	<string name="mem_long_over_window">超过了短期窗口（%1$d 轮）：会有几轮对话暂时进不了 AI 的视野，等总结跑完才补回。建议设在 %1$d 以内。</string>
 	<string name="mem_long_max">摘要字数上限</string>
-	<string name="mem_progressive_title">智能渐进压缩</string>
-	<string name="mem_progressive_subtitle">开启后，记忆接近字数上限时，AI 会逐步精简、合并较早的经历，尽量留住你们相处的点滴，而不是整段删除；关闭则只要求 AI 把记忆控制在设定字数内，由它自行取舍。</string>
-	<string name="mem_progressive_disabled_hint">你自定义了提取提示词，压缩方式改由你的模板决定，此开关暂不适用；恢复默认提示词后即可正常使用。</string>
 	<string name="mem_section_long_footer">聊天超出短期窗口的部分会自动总结进长期记忆。总结完成前，窗口会自动撑大盖住这些对话，不会漏。这里的「轮」按你发的消息条数算。</string>
 	<!-- settings-slider-infobutton：「攒够多少轮再总结」ⓘ 说明。2026-09-05 提案 D-5 重写（原串照搬 iOS，写着「两者不重叠」等与本代码库不符的说法）——改任一句先读 FABLE5_MEMORY_SETTINGS_UX_PROPOSAL §3 -->
 	<string name="mem_long_trigger_info">两个条件都满足就总结：\n① 滑出短期窗口、还没总结的对话，攒够了这里设的轮数；\n② 距上次总结至少过了「两次总结至少间隔」。攒到两倍轮数时不再等时间。\n\n例子：短期窗口 30 轮、攒够 10 轮。聊到第 40 轮时，最早的 10 轮刚滑出窗口，就会被总结进长期记忆。总结完成前，窗口会自动撑大盖住这 10 轮，不会漏掉。\n\n这里的「轮」按你发的消息条数算。设为 0 关闭自动总结。</string>
@@ -2434,7 +2433,6 @@
 
 	<!-- 12.1b 系统功能开关（子系统总开关，对齐 iOS SettingsView 通用/成长 区） -->
 	<string name="sys_settings_title">功能开关</string>
-	<string name="sys_settings_entry_subtitle">成长/日程/宠物/货币 等子系统开关</string>
 	<string name="sys_section_growth">角色与成长</string>
 	<string name="sys_section_systems">系统功能</string>
 	<string name="sys_growth_title">角色成长</string>
@@ -2457,17 +2455,14 @@
 
 	<!-- 成长设置 (P12.1d，对齐 iOS GrowthRelationshipSettingsView 分析设置/记忆与兴趣段) -->
 	<string name="growth_settings_title">成长与关系</string>
-	<string name="growth_settings_entry_subtitle">分析频率 / 记忆 / 兴趣</string>
 	<string name="growth_section_analysis_title">分析设置</string>
 	<string name="growth_section_analysis_footer">轮次越小变化越及时，但会消耗更多 API 额度</string>
 	<string name="growth_analysis_interval">性格分析频率</string>
 	<string name="growth_section_memory_title">记忆与兴趣</string>
-	<string name="growth_mood_history_max">情绪记录数量</string>
 	<string name="growth_log_max">成长记录数量</string>
 	<string name="growth_interest_cooldown">兴趣遗忘周期</string>
 	<string name="growth_unit_entries">条</string>
 	<string name="growth_unit_days">天</string>
-	<string name="growth_disabled_hint">开启「角色成长」后可调整成长分析参数（在「系统功能」里开启）。</string>
 
 	<!-- 关于 (P12.1c，对齐 iOS SettingsView 关于段 + 本项目 sideload 实情) -->
 	<string name="about_title">关于</string>
@@ -2528,8 +2523,6 @@
 	<string name="a11y_mood_expectant">期待</string>
 	<string name="a11y_mood_unwell">不舒服</string>
 	<!-- 14.3a 回复规则 -->
-	<string name="reply_rule_title">回复规则</string>
-	<string name="reply_rule_entry_subtitle">发送等待 / 回复条数 / 语音轮次 / 创造力</string>
 	<string name="reply_rule_section_creativity">回复创造力</string>
 	<string name="reply_rule_creativity_thinking_hint">当前聊天模型为思考模型，创造力对其不生效。</string>
 	<string name="reply_rule_section_segments">回复条数</string>
@@ -2547,11 +2540,34 @@
 	<string name="reply_rule_voice_footer">角色每次回复会在此范围内随机选择轮数，以语音条形式发送。</string>
 	<string name="reply_rule_decrease">减少</string>
 	<string name="reply_rule_increase">增加</string>
-	<!-- C2 输入排契约 §3.2-11：合并等待窗（连发合并）·说明文案沿 iOS DebounceSettingsView -->
-	<string name="chat_send_wait_section_title">消息发送等待时间</string>
-	<string name="chat_send_wait_label">等待时间</string>
-	<string name="chat_send_wait_value_seconds">%1$.1f 秒</string>
-	<string name="chat_send_wait_footer">发送消息后等待的时间，等待期间如果你继续发消息，会合并后一起发给角色。时间越短响应越快，但连续发送多条时可能会分开回复。系统会根据你的使用习惯自动调整这个值。</string>
+	<string name="chat_and_stickers_title">聊天与表情</string>
+	<string name="sticker_settings_section">表情包</string>
+	<string name="sticker_allow_char_title">允许角色发表情包</string>
+	<string name="sticker_allow_char_sub">关闭可节省约 1500 字提示词空间</string>
+	<string name="sticker_manage_entry_title">管理自定义与预置表情包</string>
+	<string name="offline_atmosphere_section">剧场默认氛围</string>
+	<string name="offline_atmosphere_footer">角色设壁纸时自动用壁纸，否则按所选剧场氛围呈现。</string>
+	<string name="offline_atmo_stars_title">✦ 微光星夜</string>
+	<string name="offline_atmo_stars_sub">默认呼吸星尘</string>
+	<string name="offline_atmo_firefly_title">✧ 仲夏萤火</string>
+	<string name="offline_atmo_firefly_sub">暖金流萤脉动</string>
+	<string name="offline_atmo_dust_title">· 暖光微尘</string>
+	<string name="offline_atmo_dust_sub">静谧浮光微粒</string>
+	<string name="offline_atmo_pure_title">◐ 纯净暗夜</string>
+	<string name="offline_atmo_pure_sub">无粒子深邃幕布</string>
+	<string name="companion_settings_title">日常陪伴</string>
+	<string name="companion_growth_golden_footer">性格分析每 25 轮自动进行，保留 150 条成长记录与 21 天兴趣冷却，后台静默守护。</string>
+	<string name="companion_schedule_section">每日日程与角色串门</string>
+	<string name="companion_pet_section">宠物陪伴</string>
+	<string name="companion_wallet_section">零花钱与礼物</string>
+	<string name="companion_calendar_section">手机日历感知</string>
+	<string name="cross_level_off">不串门</string>
+	<string name="cross_level_occasional_seg">偶尔约</string>
+	<string name="cross_level_often_seg">经常约</string>
+	<string name="diary_moment_title">日记与朋友圈</string>
+	<string name="diary_moment_diary_section">日记与交换信</string>
+	<string name="diary_moment_moments_section">朋友圈动态</string>
+	<string name="diary_moment_pacing_footer">自动点赞与日记/朋友圈评论延迟已按 1–2 分钟拟真节奏自动调优。</string>
 	<!-- 14.3c 内容过滤 -->
 	<string name="content_filter_title">内容过滤</string>
 	<string name="content_filter_entry_subtitle">过滤 AI 回复中的动作 / 思考标签 / 格式符号等</string>
@@ -3072,26 +3088,22 @@
 	<string name="wb_characters_switch_body">「%1$s」当前住在云野镇世界里。绑定「%2$s」后，TA 会离开世界并启用本书设定。</string>
 	<string name="wb_characters_switch_confirm">离开世界并绑定</string>
 	<!-- 世界系统 W13 设置（图纸 §4.3/§4.4·zh 逐字锁死） -->
-	<string name="settings_group_world">世界</string>
 	<string name="world_settings_title">世界设置</string>
 	<string name="world_vividness_section">鲜活度</string>
-	<string name="world_vividness_lite_name">省</string>
+	<string name="world_vividness_lite_name">省流</string>
 	<string name="world_vividness_std_name">标准</string>
 	<string name="world_vividness_rich_name">豪华</string>
-	<string name="world_vividness_recommended">推荐</string>
 	<string name="world_vividness_lite_desc">零 AI 花费。世界照常运转，文字用内置模板。</string>
 	<string name="world_vividness_std_desc">回来时的小报、镇上的悄悄话、初访城市的风物志，由 AI 点亮（每日限量）。</string>
 	<string name="world_vividness_rich_desc">更频繁、更长的 AI 润色。花费更多。</string>
 	<string name="world_vividness_foot">断网或额度用完时自动退回模板，世界永不停摆。</string>
-	<string name="world_notification_section">世界通知</string>
+	<string name="world_notification_section">世界动态提醒</string>
 	<string name="world_notification_silent_name">静默</string>
 	<string name="world_notification_gentle_name">克制</string>
 	<string name="world_notification_all_name">全部</string>
-	<string name="world_notification_default_tag">默认</string>
 	<string name="world_notification_silent_desc">世界的事不推通知，回来看小报。</string>
 	<string name="world_notification_gentle_desc">只推「TA 到达你的城」。</string>
 	<string name="world_notification_all_desc">加推「你到达目的地」。</string>
-	<string name="world_notification_foot">每天最多两条，多的合并成一条摘要。</string>
 	<string name="world_tz_section">我的时区</string>
 	<string name="world_tz_row_title">时区</string>
 	<string name="world_tz_row_sub">世界的日出日落、TA 们的作息都按这个来</string>
@@ -3721,7 +3733,7 @@
 	<string name="clog_cut_title">缓存从这里断开</string>
 	<string name="clog_cut_prev">和上一轮（%1$s）相比，</string>
 	<string name="clog_cut_body_tail">前面全部命中，只有末尾新加的部分重新计算——这是正常的。</string>
-	<string name="clog_cut_body_saved">这是省钱模式挪到你最新消息前的「每轮会变的内容」，本来就每轮不同——这是正常的。</string>
+	<string name="clog_cut_body_saved">这是智能缓存优化挪到最新消息后的「每轮会变的内容」，前面整段前缀与聊天记录都已命中缓存——这是正常的。</string>
 	<string name="clog_cut_body_module">下面这段「%1$s」换了内容。</string>
 	<string name="clog_cut_body_system">系统提示词里不在模块表中的部分（比如世界书）换了内容。</string>
 	<string name="clog_cut_body_leading">聊天记录前面的说明（截断提示、前情提要或通话提示）换了内容。</string>
@@ -3738,7 +3750,7 @@
 	<string name="clog_provider_hit_value">%1$s tk（%2$d%%）</string>
 	<string name="clog_provider_miss_value">%1$s tk</string>
 	<string name="clog_provider_none">服务商没有报告缓存数</string>
-	<string name="clog_saver_nav">想提高命中？打开「省钱模式」</string>
+	<string name="clog_saver_nav">想提高命中？打开「智能缓存优化」</string>
 	<string name="clog_sent_caption">%1$s · %2$s 这一轮 · %3$s（%4$s）</string>
 	<string name="clog_sent_caption_no_provider">%1$s · %2$s 这一轮 · %3$s</string>
 	<string name="clog_sent_none">旧记录没有记下发送前改写了什么。</string>
@@ -3846,106 +3858,76 @@
 	<string name="settings_range_min">最少</string>
 	<string name="settings_range_max">最多</string>
 
-	<string name="settings_hub_group_chat">聊天</string>
-	<string name="settings_hub_group_memory">记忆</string>
-	<string name="settings_hub_group_life">TA 们的生活</string>
-	<string name="settings_hub_group_writing">TA 写的东西</string>
-	<string name="settings_hub_group_system">系统</string>
+	<string name="settings_hub_group_interaction">互动与陪伴</string>
+	<string name="settings_hub_group_memory_lore">记忆与设定</string>
+	<string name="settings_hub_group_life_creation">生活与创作</string>
+	<string name="settings_hub_group_system_data">系统与数据</string>
 
 	<string name="settings_hub_ai_service">AI 服务</string>
-	<string name="settings_hub_voice">语音</string>
+	<string name="settings_hub_voice">语音与通话</string>
+	<string name="settings_hub_world">世界</string>
 	<string name="settings_hub_schedule">日程与来往</string>
 	<string name="settings_hub_pet">宠物</string>
 	<string name="settings_hub_wallet">钱包与礼物</string>
-	<string name="settings_hub_advanced">高级</string>
-	<string name="settings_hub_advanced_subtitle">提示词、内容过滤、日志，给想自己动手调的人</string>
+	<string name="settings_hub_advanced">高级调优与诊断</string>
+	<string name="settings_hub_advanced_subtitle">提示词模块 · 内容过滤 · 上下文日志</string>
+	<string name="settings_hub_about_footer">AI Pocket Chat v%1$s · 关于与协议 ›</string>
 	<string name="settings_hub_search_results">搜索结果</string>
 	<string name="settings_hub_search_matched">匹配：%1$s</string>
 
-	<string name="settings_hub_val_reply">等 %1$s 秒 · %2$d–%3$d 条</string>
-	<string name="settings_hub_val_stickers_on">角色会发</string>
-	<string name="settings_hub_val_stickers_off">角色不发</string>
-	<string name="settings_hub_val_memory_turns">记住近 %1$d 轮</string>
+	<string name="settings_hub_val_chat_only">%1$d–%2$d 条</string>
+	<string name="settings_hub_val_chat_with_stickers">%1$d–%2$d 条 · 表情包</string>
+	<string name="settings_hub_val_memory_custom">自定义</string>
 	<string name="settings_hub_val_worldbook_count">%1$d 本启用</string>
 	<string name="settings_hub_val_worldbook_none">未启用</string>
-	<string name="settings_hub_val_schedule_with_cross">已开启 · %1$s</string>
+	<string name="settings_hub_val_companion_count">%1$d 项开启</string>
 	<string name="settings_hub_val_diary_daily">每天 %1$s</string>
 	<string name="settings_hub_val_diary_off">不自动写</string>
 	<string name="settings_hub_val_moment_freq">每人每天 %1$d 条</string>
-	<string name="settings_hub_val_moment_off">不自动发</string>
 	<string name="settings_hub_val_story_temp">创造力 %1$s</string>
-	<string name="settings_hub_val_bg_ready">已设好</string>
-	<string name="settings_hub_val_bg_not_ready">未设好</string>
+	<string name="settings_hub_val_bg_warn">建议开启省电白名单</string>
 	<string name="settings_hub_val_backup_last">上次 %1$s</string>
 	<string name="settings_hub_val_backup_pending">等待首次备份</string>
-	<string name="settings_hub_val_narrative_plain">平淡</string>
-	<string name="settings_hub_val_narrative_normal">正常</string>
-	<string name="settings_hub_val_narrative_detailed">细腻</string>
-	<string name="settings_hub_val_narrative_custom">自定义</string>
-	<string name="settings_hub_val_notif_count">%1$d 类开着</string>
+	<string name="settings_hub_val_notif_count">已开启 %1$d 类</string>
 
 	<string-array name="settings_kw_ai_service">
-		<item>API</item><item>模型</item><item>密钥</item><item>服务商</item><item>各功能用哪个</item><item>省钱模式</item><item>扫码导入</item>
+		<item>API</item><item>模型</item><item>密钥</item><item>服务商</item><item>各功能用哪个</item><item>智能缓存优化</item><item>缓存</item><item>省钱模式</item><item>扫码导入</item>
 	</string-array>
 	<string-array name="settings_kw_appearance">
-		<item>主题</item><item>深色</item><item>浅色</item><item>界面风格</item><item>暖陶</item><item>琉璃</item><item>玻璃质感</item><item>底栏透明度</item>
+		<item>主题</item><item>深色</item><item>浅色</item><item>界面风格</item><item>暖陶</item><item>琉璃</item><item>玻璃质感</item><item>语言</item><item>中文</item><item>English</item><item>多语言</item>
 	</string-array>
-	<string-array name="settings_kw_reply">
-		<item>温度</item><item>创造力</item><item>等待时间</item><item>回复条数</item><item>短句口吻</item><item>情绪动画</item>
+	<string-array name="settings_kw_chat_stickers">
+		<item>温度</item><item>创造力</item><item>回复条数</item><item>短句口吻</item><item>表情包</item><item>表情</item><item>斗图</item><item>GIF</item><item>自定义表情</item>
 	</string-array>
 	<string-array name="settings_kw_voice">
 		<item>TTS</item><item>语音服务</item><item>语音通话</item><item>打断灵敏度</item><item>语音条</item><item>音色</item>
 	</string-array>
 	<string-array name="settings_kw_offline">
-		<item>约会</item><item>邀约</item><item>叙事风格</item><item>余温消息</item><item>柔和粒子</item><item>沉浸输入</item>
-	</string-array>
-	<string-array name="settings_kw_stickers">
-		<item>表情</item><item>斗图</item><item>GIF</item><item>自定义表情</item>
+		<item>约会</item><item>邀约</item><item>叙事风格</item><item>余温消息</item><item>氛围</item><item>柔和粒子</item><item>沉浸输入</item>
 	</string-array>
 	<string-array name="settings_kw_memory">
-		<item>摘要</item><item>短期记忆</item><item>长期记忆</item><item>向量</item><item>回忆灵敏度</item><item>见面记忆</item><item>渐进压缩</item>
+		<item>摘要</item><item>短期记忆</item><item>长期记忆</item><item>向量</item><item>回忆灵敏度</item><item>见面记忆</item><item>渐进压缩</item><item>轻快省流</item><item>均衡推荐</item><item>超长深情</item>
 	</string-array>
 	<string-array name="settings_kw_worldbooks">
 		<item>世界书</item><item>触发设置</item><item>扫描深度</item><item>字数预算</item><item>设定联动</item>
 	</string-array>
-	<string-array name="settings_kw_schedule">
-		<item>作息</item><item>每日日程</item><item>跨角色</item><item>一起做事</item>
-	</string-array>
-	<string-array name="settings_kw_growth">
-		<item>关系</item><item>好感</item><item>兴趣淡忘</item><item>自动推进</item><item>成长分析</item>
-	</string-array>
-	<string-array name="settings_kw_pet">
-		<item>宠物日记</item><item>领养</item><item>蛋巢</item><item>喂食</item>
-	</string-array>
-	<string-array name="settings_kw_wallet">
-		<item>货币</item><item>金币</item><item>红包</item><item>主动送礼</item><item>发薪</item>
+	<string-array name="settings_kw_companion">
+		<item>成长</item><item>关系</item><item>好感</item><item>自动推进</item><item>日程</item><item>作息</item><item>串门</item><item>跨角色</item><item>宠物</item><item>宠物日记</item><item>领养</item><item>蛋巢</item><item>钱包</item><item>零花钱</item><item>货币</item><item>金币</item><item>红包</item><item>主动送礼</item><item>日历</item><item>系统日历</item><item>操作确认</item>
 	</string-array>
 	<string-array name="settings_kw_world">
 		<item>鲜活度</item><item>时区</item><item>恋爱</item><item>新居民</item>
 	</string-array>
-	<string-array name="settings_kw_diary">
-		<item>自动生成</item><item>交换日记</item><item>写作规则</item><item>评论</item>
-	</string-array>
-	<string-array name="settings_kw_moments">
-		<item>动态</item><item>自动发帖</item><item>自动点赞</item><item>评论延迟</item>
+	<string-array name="settings_kw_diary_moments">
+		<item>日记</item><item>自动生成</item><item>交换日记</item><item>写作规则</item><item>朋友圈</item><item>动态</item><item>自动发帖</item><item>评论</item>
 	</string-array>
 	<string-array name="settings_kw_story">
 		<item>小说</item><item>文字忌口</item><item>场面节拍</item><item>口味画像</item><item>创造力</item>
 	</string-array>
 	<string-array name="settings_kw_notifications">
-		<item>免打扰</item><item>深夜不打扰</item><item>提醒</item><item>红包过期</item><item>关系里程碑</item><item>经济动态</item>
-	</string-array>
-	<string-array name="settings_kw_calendar">
-		<item>系统日历</item><item>日程提醒</item><item>操作确认</item>
-	</string-array>
-	<string-array name="settings_kw_background">
-		<item>电池优化</item><item>自启动</item><item>保活</item><item>小米</item><item>HyperOS</item>
+		<item>免打扰</item><item>深夜免打扰</item><item>提醒</item><item>红包过期</item><item>关系里程碑</item><item>经济动态</item><item>后台</item><item>省电</item><item>电池优化</item><item>白名单</item><item>自启动</item><item>保活</item><item>小米</item><item>HyperOS</item>
 	</string-array>
 	<string-array name="settings_kw_backup">
 		<item>导出</item><item>导入</item><item>恢复</item><item>自动备份</item><item>图片和语音</item>
-	</string-array>
-	<string-array name="settings_kw_language">
-		<item>中文</item><item>English</item><item>多语言</item>
 	</string-array>
 	<string-array name="settings_kw_advanced">
 		<item>提示词模块</item><item>记忆提示词</item><item>内容过滤</item><item>上下文日志</item><item>性能采集</item><item>深层记忆</item>
@@ -4000,13 +3982,11 @@
 	<string name="notif_meeting_reminder_sub">约好的线下见面到点时发提醒</string>
 	<string name="notif_story_finished_title">故事写好或失败提醒</string>
 	<string name="notif_story_finished_sub">后台写完章节或生成失败时发提醒</string>
-	<string name="notif_moment_interaction_title">朋友圈评论和点赞</string>
-	<string name="notif_moment_interaction_sub">角色评论或点赞你的朋友圈时发提醒</string>
+	<string name="notif_moment_circle_title">动态圈子通知</string>
+	<string name="notif_moment_circle_sub">角色发新动态，以及评论或点赞你的动态时通知你</string>
 	<string name="notif_where_else_info">宠物照顾提醒在宠物页里管理，故事更新提醒跟随每本书自己的设置。</string>
 	<string name="backup_include_media_v2">包含图片、语音和头像</string>
 	<string name="settings_cal_disabled_reason">先开启上方的「日历集成」</string>
-	<string name="settings_reply_wait_start">快一点回</string>
-	<string name="settings_reply_wait_end">多等一会儿</string>
 	<string name="settings_reply_temp_start">更稳重</string>
 	<string name="settings_reply_temp_end">更有想象力</string>
 	<string name="settings_voice_interrupt_start">不易打断</string>

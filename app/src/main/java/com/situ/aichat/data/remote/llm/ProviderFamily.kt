@@ -22,13 +22,34 @@ internal object ProviderFamily {
     fun hostOf(baseUrl: String): String =
         runCatching { java.net.URI(baseUrl.trim()).host?.lowercase() }.getOrNull().orEmpty()
 
+    private fun modelBase(config: ApiConfigValues): String =
+        config.modelName.trim().lowercase().substringAfterLast('/')
+
+    fun isOpenRouter(config: ApiConfigValues): Boolean =
+        config.providerType == ApiProviderType.OPENROUTER || hostOf(config.baseUrl) == "openrouter.ai"
+
+    /** OpenRouter + Claude 模型：可注入 2 处显式 `cache_control: {"type":"ephemeral"}` 断点（卷二 §3.4）。 */
+    fun supportsOpenRouterCacheControl(config: ApiConfigValues): Boolean =
+        isOpenRouter(config) && modelBase(config).startsWith("claude")
+
+    /** 仅直连 `api.openai.com` 才发请求体 `prompt_cache_key`（第三方中转与非 OpenAI 端点一律不发，零 400 风险）。 */
+    fun supportsOpenAiPromptCacheKey(config: ApiConfigValues): Boolean =
+        hostOf(config.baseUrl) == "api.openai.com"
+
+    /** 直连 OpenAI 缓存分桶键：`apc-{sessionKey}` 截 64 字；其余端点或空 key 返回 null。 */
+    fun openAiPromptCacheKey(config: ApiConfigValues, sessionKey: String?): String? {
+        if (!supportsOpenAiPromptCacheKey(config)) return null
+        val key = sessionKey?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return (SESSION_KEY_PREFIX + key).take(64)
+    }
+
     fun keepsSystemInPlace(config: ApiConfigValues): Boolean {
         when (config.providerType) {
             ApiProviderType.ANTHROPIC, ApiProviderType.GEMINI, ApiProviderType.MINIMAX -> return false
             ApiProviderType.DEEPSEEK -> return true
             else -> Unit
         }
-        val base = config.modelName.trim().lowercase().substringAfterLast('/')
+        val base = modelBase(config)
         return base.startsWith("deepseek") || base.startsWith("glm") || base.startsWith("grok") ||
             base.startsWith("kimi") || base.startsWith("moonshot") ||
             (base.startsWith("gpt-") && !base.startsWith("gpt-oss")) || base.startsWith("chatgpt") ||
@@ -37,9 +58,11 @@ internal object ProviderFamily {
 
     private val O_SERIES = Regex("^o[1-9](-.*)?$")
 
-    /** 这份配置会不会自动缓存提示词前缀（四期·图纸二 §3.4）：Claude 兼容层与经 OpenRouter 的 Claude 都要显式缓存标记（App 不发）→ false；其余 true（认不出按会缓存处理，不误报「不省钱」）。 */
-    fun cachesPromptAutomatically(config: ApiConfigValues): Boolean =
-        !(config.providerType == ApiProviderType.ANTHROPIC || config.modelName.trim().lowercase().substringAfterLast('/').startsWith("claude"))
+    /** 这份配置是否支持自动或由 App 主动发送的显式缓存（卷二 §3.4）：经 OpenRouter 的 Claude 已由 App 注入断点 → true；仅非 OpenRouter 的直连 Anthropic / 无法显式断点的 Claude 返回 false；其余 true。 */
+    fun cachesPromptAutomatically(config: ApiConfigValues): Boolean {
+        if (supportsOpenRouterCacheControl(config)) return true
+        return !(config.providerType == ApiProviderType.ANTHROPIC || modelBase(config).startsWith("claude"))
+    }
 
     /** sessionKey 为 null / 空白 → 空表；OpenRouter（服务商或 host）→ `x-session-id`；`api.x.ai` → `x-grok-conv-id`；值 `apc-{key}` 截 256。 */
     fun sessionHeaders(config: ApiConfigValues, sessionKey: String?): Map<String, String> {
@@ -47,7 +70,7 @@ internal object ProviderFamily {
         val value = (SESSION_KEY_PREFIX + key).take(256)
         val host = hostOf(config.baseUrl)
         return when {
-            config.providerType == ApiProviderType.OPENROUTER || host == "openrouter.ai" -> mapOf(OPENROUTER_SESSION_HEADER to value)
+            isOpenRouter(config) -> mapOf(OPENROUTER_SESSION_HEADER to value)
             host == "api.x.ai" -> mapOf(XAI_CONVERSATION_HEADER to value)
             else -> emptyMap()
         }

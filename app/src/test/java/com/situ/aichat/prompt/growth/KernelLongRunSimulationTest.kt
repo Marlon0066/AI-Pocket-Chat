@@ -82,6 +82,7 @@ class KernelLongRunSimulationTest {
     private val coordinator = GrowthAnalysisCoordinator(
         service, dao, mockk<MilestoneDao>(relaxed = true), CharacterWriteLock(), mockk<SettingsRepository>(relaxed = true),
         mockk<MaintenanceThrottleStore>(relaxed = true), affectKernel, intentKernel, clock,
+        mockk(relaxed = true),
     )
     private val config = ApiConfigValues(providerType = ApiProviderType.OPENAI_COMPATIBLE, apiKey = "k", baseUrl = "https://x", modelName = "m")
     private val settings = AppSettings()

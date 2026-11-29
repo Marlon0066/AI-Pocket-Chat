@@ -9,7 +9,6 @@ import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.model.MeetingCandidate
-import com.situ.aichat.data.model.MoodHistoryEntry
 import com.situ.aichat.data.repository.CharacterRepository
 import com.situ.aichat.data.repository.ConversationRepository
 import com.situ.aichat.data.repository.MessageRepository
@@ -72,7 +71,7 @@ internal class ChatReplyDeliverer(
     private val conversationUuid: String,
     private val messageRepo: MessageRepository,
     private val conversationRepo: ConversationRepository,
-    private val characterRepo: CharacterRepository,
+    @Suppress("unused") private val characterRepo: CharacterRepository,
     private val stickerRepo: StickerRepository,
     private val ttsService: TtsService,
     private val offlineMeetingService: OfflineMeetingService,
@@ -199,28 +198,8 @@ internal class ChatReplyDeliverer(
             filtered, customStickers, settings.characterCanSendStickersEnabled,
         )
 
-        // M04 mood 持久化（解析到情绪时）：conversation.mood* + character.lastMood*；emotionTag 附到每条消息。
-        // 复核修（iOS 对照）：取消兜底（immediate）不记 mood、不附 emotionTag——截断文本解析的情绪不可信
-        // （iOS PostProcess 取消分支根本不 parseMood）。
-        val emotionTag = if (immediate) null else mood.emoji.ifEmpty { null }
-        if (!immediate && (mood.emoji.isNotEmpty() || mood.text.isNotEmpty())) {
-            conversationRepo.recordMood(conversationUuid, mood.emoji, mood.text, mood.colorName)
-            // P12.6 D1b：列级写回心情三列（分析/计数器不写这三列），不再整行 upsert——本回合 LLM/投递耗时内后台
-            // 成长/关系/结构化分析的列级写不会被这条用旧快照的整行 upsert 覆盖回旧值（D1 丢更新的核心场景之一）。
-            characterRepo.updateMood(character.uuid, mood.emoji, mood.text, mood.colorName)
-            // 情绪历史归档（成长系统）：与 lastMood 同源同点写；轻锁内读-改-写，复活情绪低落送礼加成 / 主动暖心送礼 /
-            // 善解人意印象标签（消费方读角色级 moodHistory，此前全工程无写入方恒空）。timestamp 必填此刻（默认 0L 会让 24h 窗口落空）。
-            characterRepo.appendMoodHistory(
-                character.uuid,
-                MoodHistoryEntry(
-                    timestamp = System.currentTimeMillis(),
-                    emoji = mood.emoji,
-                    colorName = mood.colorName,
-                    text = mood.text,
-                ),
-                settings.moodHistoryMaxCount,
-            )
-        }
+        // 在线情绪标签已退役（卷一）：上方 parseMood 仅作被动剥离清洗；不再写旧 mood 列/历史，消息 emotionTag 恒 null。
+        val emotionTag: String? = null
 
         // 语音/文字决策 + 轮次计数更新（对齐 iOS resolveAssistantDelivery）：线下模式或含线下动作 → 强制文字 + 冻结计数。
         val plannedVoice = voicePlan?.plan?.isVoice == true && !immediate
@@ -233,7 +212,7 @@ internal class ChatReplyDeliverer(
             )
             if (outcome.shouldBeVoice) {
                 conversationRepo.updateVoiceRounds(conversationUuid, 0, nextVoiceReplyThreshold(settings))
-                val stored = deliverVoiceReply(stickerNormalized, character, voicePlan, emotionTag, mood.emoji, immediate, dotsAppearMillis)
+                val stored = deliverVoiceReply(stickerNormalized, character, voicePlan, emotionTag, moodEmoji = null, immediate, dotsAppearMillis)
                 if (stored.isNotEmpty()) {
                     finalizeDelivery(stored)
                     notifyIfNotViewing(character, settings, stored, immediate, isOfflineConversation = isOffline)
@@ -357,7 +336,7 @@ internal class ChatReplyDeliverer(
         character: CharacterEntity,
         voicePlan: VoicePlan,
         emotionTag: String?,
-        moodEmoji: String,
+        moodEmoji: String?,
         immediate: Boolean,
         dotsAppearMillis: Long,
     ): List<MessageEntity> {
@@ -464,7 +443,7 @@ internal class ChatReplyDeliverer(
         chunk: String,
         character: CharacterEntity,
         voicePlan: VoicePlan,
-        moodEmoji: String,
+        moodEmoji: String?,
     ): VoiceChunkResult {
         val config = voicePlan.config
         val isMiniMax28 = config?.providerType == TtsProviderType.MINIMAX &&

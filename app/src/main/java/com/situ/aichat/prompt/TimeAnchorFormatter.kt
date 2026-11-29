@@ -70,7 +70,7 @@ object TimeAnchorFormatter {
             // D-9：相识行在场时不出「第一次对话」句——老角色新开对话串，两句同段自相矛盾。
             if (acqLine == null) lines.add("这是你们的第一次对话")
             sense?.rhythmLine?.let { lines.add(it) }
-            return wrap(lines, tierNote = null, sense = sense, ongoing = false)
+            return wrap(lines, tierNote = null, sense = sense)
         }
 
         if (sense != null) {
@@ -80,7 +80,7 @@ object TimeAnchorFormatter {
             formatSinceLastAssistant(now, lastAssistantTime, directionalGapLine, userLabel)?.let { lines.add(it) }
         }
         val seconds = Duration.between(lastAssistantTime, now).seconds
-        return wrap(lines, gapTierNote(now, lastAssistantTime, seconds), sense, ongoing = true)
+        return wrap(lines, gapTierNote(now, lastAssistantTime, seconds), sense)
     }
 
     /**
@@ -255,15 +255,13 @@ object TimeAnchorFormatter {
     }
 
     /**
-     * 包成 <time_context> 块 + 事实后附言：基础护栏一句始终在；四期（[sense] 非 null）按条件接「停顿降温句」
-     * （[ongoing] = 已有角色消息）与「日子提一次」句；[tierNote] 非空时接续同段（五档措辞 + 保命附言）。
-     * 「（这段是给你看的，不要在回复里输出。）」已移至 currentMoment 末尾（现在卡合并后全卡只留一处）。
+     * 包成 <time_context> 块 + 事实后附言：基础护栏一句始终在；[sense] 非 null 且有日子行时接「日子提一次」句；
+     * [tierNote] 非空时接续同段（五档措辞 + 保命附言）。卷二起移除短停顿降温句（PAUSE_DAMPENER）。
      */
-    private fun wrap(lines: List<String>, tierNote: String?, sense: TimeSenseLines? = null, ongoing: Boolean = false): String {
+    private fun wrap(lines: List<String>, tierNote: String?, sense: TimeSenseLines? = null): String {
         val xmlBlock = "<time_context>\n${lines.joinToString("\n")}\n</time_context>"
         val note = buildString {
             append("↑ 以上是此刻的真实时间，以它为准。")
-            if (sense != null && ongoing) append(TimeSenseLines.PAUSE_DAMPENER)
             if (sense != null && sense.calendarLines.isNotEmpty()) append(TimeSenseLines.CALENDAR_ONCE_NOTE)
             if (tierNote != null) append(tierNote)
         }

@@ -68,6 +68,10 @@ class MessageRepository @Inject constructor(
     suspend fun recentChronological(conversationUuid: String, limit: Int): List<MessageEntity> =
         dao.getRecent(conversationUuid, limit).asReversed()
 
+    /** 全会话在线聊天的真实单调总轮数（卷二 R1：突破 500 条截取上限时由 3 列轻投影精确计数，保 8 轮阶梯滑窗稳定）。 */
+    suspend fun totalOnlineChatRounds(conversationUuid: String): Int =
+        com.situ.aichat.prompt.countChatRoundsFromDescSlots(dao.onlineRoundSlotsDesc(conversationUuid))
+
     /** 近期「可见」消息（时间正序，排除暂扣未投递消息），供 B5 列表内联快捷回复面板预览。 */
     suspend fun recentVisibleChronological(conversationUuid: String, limit: Int): List<MessageEntity> =
         dao.getRecentVisible(conversationUuid, limit).asReversed()

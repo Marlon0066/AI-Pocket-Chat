@@ -5,13 +5,16 @@ import com.situ.aichat.data.local.AppDatabase
 import com.situ.aichat.data.local.dao.ScheduleDao
 import com.situ.aichat.data.local.dao.UserProfileDao
 import com.situ.aichat.data.local.entity.CharacterDailyScheduleEntity
+import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.local.entity.ScheduleEventEntity
 import com.situ.aichat.data.model.MessageKind
 import com.situ.aichat.data.model.OfflineInviteJson
+import com.situ.aichat.data.model.affectField
 import com.situ.aichat.data.repository.CharacterRepository
 import com.situ.aichat.data.repository.ConversationRepository
 import com.situ.aichat.data.repository.MessageRepository
+import com.situ.aichat.prompt.growth.AffectMoodBridge
 import com.situ.aichat.util.DateFormatters
 import java.time.Instant
 import java.time.ZoneId
@@ -185,8 +188,7 @@ class OfflineMeetingService @Inject constructor(
         // 卷一 F2：结束日程事件取角色**此刻的真实心情**（见面中照常回写 lastMood*），不再写死「😌 满足」——
         // 一场吵崩的见面在日程时间线上显示「满足」是硬穿帮。心情空（从未解析到）→ 回落原常量对。
         val liveMood = characterRepo.get(convo.characterUuid)
-        val endMoodEmoji = liveMood?.lastMoodEmoji?.takeIf { it.isNotBlank() } ?: "😌"
-        val endMoodText = liveMood?.lastMoodText?.takeIf { it.isNotBlank() } ?: "满足"
+        val (endMoodEmoji, endMoodText) = resolveEndMood(liveMood, now, ZoneId.systemDefault())
         recordOfflineScheduleEvent(
             convo.characterUuid, "线下见面结束（$durationText）", endMoodEmoji, endMoodText,
             isStart = false, now = now, userName = userName,
@@ -541,6 +543,18 @@ class OfflineMeetingService @Inject constructor(
             ExitReason.AI_ENDED -> "你们自然地结束了这次见面"
             ExitReason.USER_ENDED -> "用户主动结束了这次见面"
             ExitReason.USER_ABORTED -> "这次见面因为中断而结束（用户选择不继续）"
+        }
+
+        /** 见面结束日程事件心情（卷一）：优先读实时情绪场，平静或无场时回退 lastMood* →「😌 满足」。 */
+        internal fun resolveEndMood(
+            character: CharacterEntity?,
+            nowMs: Long,
+            zone: ZoneId = ZoneId.systemDefault(),
+        ): Pair<String, String> {
+            character?.let { AffectMoodBridge.meetingEndMood(it.affectField, nowMs, zone) }?.let { return it }
+            val emoji = character?.lastMoodEmoji?.takeIf { it.isNotBlank() } ?: "😌"
+            val text = character?.lastMoodText?.takeIf { it.isNotBlank() } ?: "满足"
+            return emoji to text
         }
     }
 }

@@ -139,6 +139,27 @@ object DateFormatters {
         return if (relative == null) absolute else "$absolute · $relative"
     }
 
+    /**
+     * 智能缓存优化版朋友圈帖子/评论时间描述（卷二 §3.3 / E13 / E18）：
+     * 当天帖子固定输出「M月d日 HH:mm · 今天」（避免「刚刚 / X分钟前 / X小时前」每分钟/每小时打碎前缀缓存）；
+     * 昨天 / 2–7 天前 / >7 天 / 未来时间戳（退回纯绝对时间）与 [momentTimeDescription] 保持一致。
+     */
+    fun momentTimeDescriptionStable(millis: Long, nowMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val absolute = chineseMonthDayHourMinute(millis, zone)
+        if (nowMillis - millis < 0L) return absolute
+        val from = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+        val to = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+        val relative: String? = when {
+            from == to -> "今天"
+            from == to.minusDays(1) -> "昨天"
+            else -> {
+                val dayDiff = ChronoUnit.DAYS.between(from, to)
+                if (dayDiff in 2..7) "${dayDiff}天前" else null
+            }
+        }
+        return if (relative == null) absolute else "$absolute · $relative"
+    }
+
     /** 本地化模板，由 UI 层注入到 [relativeTimeString]（安卓资源模型；iOS 用 `String(localized:)` 内联）。 */
     data class RelativeTimeStrings(
         /** "刚刚" / "Just now" */

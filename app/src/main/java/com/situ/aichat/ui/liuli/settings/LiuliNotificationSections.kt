@@ -1,25 +1,25 @@
 package com.situ.aichat.ui.liuli.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.situ.aichat.R
@@ -29,35 +29,29 @@ import com.situ.aichat.notification.CalendarReminderMode
 import com.situ.aichat.notification.EconomyNotificationTier
 import com.situ.aichat.ui.components.CharacterAvatar
 import com.situ.aichat.ui.designsystem.AppActionIcons
+import com.situ.aichat.ui.designsystem.AppMomentIcons
+import com.situ.aichat.ui.designsystem.AppProfileIcons
+import com.situ.aichat.ui.designsystem.AppSettingsIcons
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.liuli.designsystem.LiuliButton
 import com.situ.aichat.ui.liuli.designsystem.LiuliButtonStyle
+import com.situ.aichat.ui.liuli.designsystem.LiuliShapes
 import com.situ.aichat.ui.liuli.designsystem.LiuliTileTone
+import com.situ.aichat.ui.liuli.designsystem.liuliCardMaterial
 import com.situ.aichat.ui.liuli.page.LiuliGroup
 import com.situ.aichat.ui.liuli.page.LiuliMasterCard
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
-import com.situ.aichat.ui.liuli.page.LiuliRadioRow
 import com.situ.aichat.ui.liuli.page.LiuliRowBase
-import com.situ.aichat.ui.liuli.page.LiuliSliderRow
+import com.situ.aichat.ui.liuli.page.LiuliRowValue
+import com.situ.aichat.ui.liuli.page.LiuliSegmentRow
 import com.situ.aichat.ui.liuli.page.LiuliToggleRow
 import com.situ.aichat.ui.settings.formatMinuteOfDay
-import com.situ.aichat.ui.settings.snapToHalfHour
+import com.situ.aichat.ui.theme.LocalIsDarkTheme
 
 /**
- * 通知页各组（琉璃·设置全面重构卷四 B-4 / B-5 / D-6）。
- * 节序 / 条件 / 文案 / 回调与暖陶 `NotificationSettingsScreen` 逐项对齐。
+ * 通知与后台保障各组（琉璃·卷二 §4.5）。节序 / 条件 / 文案 / 回调与暖陶逐项对齐。
  */
-internal object LiuliQuietHours {
-    const val START_MIN = 1200f // 20:00
-    const val START_MAX = 1410f // 23:30
-    const val START_STEPS = 6 // (1410-1200)/30-1
-    const val END_MIN = 300f // 05:00
-    const val END_MAX = 660f // 11:00
-    const val END_STEPS = 11 // (660-300)/30-1
-}
-
-/** 权限卡（仅未授权时显示）：警告行 + 两枚钮（授予 / 前往系统设置）。 */
 @Composable
 internal fun ColumnScope.permissionGroup(onGrant: () -> Unit, onOpenSystemSettings: () -> Unit) {
     val colors = AppTheme.colors
@@ -67,11 +61,7 @@ internal fun ColumnScope.permissionGroup(onGrant: () -> Unit, onOpenSystemSettin
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(AppActionIcons.Warning, contentDescription = null, tint = colors.status.onError, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(
-                        stringResource(R.string.notif_perm_denied),
-                        style = AppTypography.bodyEmphasis,
-                        color = colors.status.onError,
-                    )
+                    Text(stringResource(R.string.notif_perm_denied), style = AppTypography.bodyEmphasis, color = colors.status.onError)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     LiuliButton(onClick = onGrant, style = LiuliButtonStyle.Prominent) {
@@ -86,80 +76,127 @@ internal fun ColumnScope.permissionGroup(onGrant: () -> Unit, onOpenSystemSettin
     }
 }
 
-/** 角色消息通知总开关大卡（B-5）。 */
+/** 顶部后台准时保障状态卡（琉璃玻璃底 + 柔绿已就绪 / 暖琥珀未豁免状态光晕）。 */
+@Composable
+internal fun ColumnScope.reliabilityStatusCard(
+    batteryExempt: Boolean,
+    onRequestExemption: () -> Unit,
+    onOpenAutoStart: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    val dark = LocalIsDarkTheme.current
+    val tint = if (batteryExempt) colors.status.onSuccess else colors.status.onWarning
+    val statusContainer = if (batteryExempt) colors.status.successContainer else colors.status.warningContainer
+    val statusOverlay = statusContainer.copy(alpha = if (dark) 0.52f else 0.78f)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = LiuliPageGeometry.groupGap)
+            .liuliCardMaterial(LiuliShapes.group, dark)
+            .background(statusOverlay)
+            .border(1.dp, tint.copy(alpha = if (dark) 0.30f else 0.22f), LiuliShapes.group)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(AppSettingsIcons.ShieldBolt, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    stringResource(if (batteryExempt) R.string.notif_bg_ready_title else R.string.notif_bg_warn_title),
+                    style = AppTypography.body.copy(fontSize = 15.sp, fontWeight = FontWeight.W600),
+                    color = tint,
+                )
+                Text(
+                    stringResource(if (batteryExempt) R.string.notif_bg_ready_sub else R.string.notif_bg_warn_sub),
+                    style = AppTypography.secondary.copy(fontSize = 13.sp),
+                    color = colors.text.secondary,
+                )
+            }
+            if (batteryExempt) {
+                LiuliButton(
+                    onClick = onOpenAutoStart,
+                    style = LiuliButtonStyle.Text,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.notif_bg_autostart_action))
+                }
+            }
+        }
+        if (!batteryExempt) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                LiuliButton(onClick = onOpenAutoStart, style = LiuliButtonStyle.Text, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.notif_bg_autostart_action))
+                }
+                LiuliButton(onClick = onRequestExemption, style = LiuliButtonStyle.Prominent, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.notif_bg_exempt_action))
+                }
+            }
+        }
+    }
+}
+
+/** 角色消息通知总开关大卡。 */
 @Composable
 internal fun ColumnScope.globalSwitchGroup(enabled: Boolean, onChange: (Boolean) -> Unit) {
     LiuliMasterCard(
         title = stringResource(R.string.notif_character_msg_title),
         subtitle = stringResource(R.string.notif_character_msg_sub),
-        icon = Icons.Filled.Notifications,
-        tileTone = LiuliTileTone.Rose,
+        icon = AppMomentIcons.Bell,
+        tileTone = LiuliTileTone.Gold,
         checked = enabled,
         onCheckedChange = onChange,
     )
 }
 
-/**
- * 夜间免打扰组：开关行 + 开着时 range 文（组脚注位）+ 两条滑杆行。总开关关闭时整组变灰示因。
- */
+/** 单行深夜免打扰入口（点开底部选时弹层，总开关关闭时禁点示因）。 */
 @Composable
-internal fun ColumnScope.quietHoursGroup(
-    enabled: Boolean,
+internal fun ColumnScope.quietHoursEntryGroup(
+    quietEnabled: Boolean,
     controlsEnabled: Boolean,
     disabledReason: String?,
     startMinute: Int,
     endMinute: Int,
-    onSetEnabled: (Boolean) -> Unit,
-    onSetStart: (Int) -> Unit,
-    onSetEnd: (Int) -> Unit,
+    onClick: () -> Unit,
 ) {
-    var liveStart by remember(startMinute) { mutableFloatStateOf(startMinute.toFloat()) }
-    var liveEnd by remember(endMinute) { mutableFloatStateOf(endMinute.toFloat()) }
-    LiuliGroup(
-        header = stringResource(R.string.notif_quiet_hours_header),
-        footer = if (enabled) {
-            stringResource(
-                R.string.notif_quiet_hours_range,
-                formatMinuteOfDay(snapToHalfHour(liveStart)),
-                formatMinuteOfDay(snapToHalfHour(liveEnd)),
-            )
-        } else {
-            null
-        },
-    ) {
-        LiuliToggleRow(
-            title = stringResource(R.string.notif_quiet_hours_label),
-            subtitle = stringResource(R.string.notif_quiet_hours_desc),
-            checked = enabled,
+    val colors = AppTheme.colors
+    val valueText = if (quietEnabled) {
+        stringResource(R.string.notif_quiet_hours_short_range, formatMinuteOfDay(startMinute), formatMinuteOfDay(endMinute))
+    } else {
+        stringResource(R.string.notif_quiet_hours_closed)
+    }
+    LiuliGroup {
+        LiuliRowBase(
+            modifier = Modifier.alpha(if (controlsEnabled) 1f else 0.38f),
+            onClick = onClick,
             enabled = controlsEnabled,
-            disabledReason = disabledReason,
-            onCheckedChange = onSetEnabled,
+            minHeight = if (disabledReason != null) LiuliPageGeometry.rowTwoLine else LiuliPageGeometry.rowMin,
+            verticalPadding = if (disabledReason != null) LiuliPageGeometry.rowTwoLinePad else 0.dp,
             divider = false,
-        )
-        if (enabled) {
-            LiuliSliderRow(
-                title = stringResource(R.string.notif_quiet_hours_start_label, formatMinuteOfDay(snapToHalfHour(liveStart))),
-                value = liveStart,
-                enabled = controlsEnabled,
-                onValueChange = { liveStart = it },
-                onValueChangeFinished = { onSetStart(snapToHalfHour(liveStart)) },
-                valueRange = LiuliQuietHours.START_MIN..LiuliQuietHours.START_MAX,
-                steps = LiuliQuietHours.START_STEPS,
-            )
-            LiuliSliderRow(
-                title = stringResource(R.string.notif_quiet_hours_end_label, formatMinuteOfDay(snapToHalfHour(liveEnd))),
-                value = liveEnd,
-                enabled = controlsEnabled,
-                onValueChange = { liveEnd = it },
-                onValueChangeFinished = { onSetEnd(snapToHalfHour(liveEnd)) },
-                valueRange = LiuliQuietHours.END_MIN..LiuliQuietHours.END_MAX,
-                steps = LiuliQuietHours.END_STEPS,
-            )
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.notif_quiet_hours_label),
+                    style = AppTypography.body.copy(fontSize = 16.sp, lineHeight = 21.sp),
+                    color = colors.text.primary,
+                )
+                if (disabledReason != null) {
+                    Text(
+                        disabledReason,
+                        style = AppTypography.secondary.copy(fontSize = 13.sp),
+                        color = colors.text.secondary,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(LiuliPageGeometry.tileGap))
+            LiuliRowValue(value = valueText, warning = false)
+            Spacer(Modifier.width(8.dp))
+            Icon(AppProfileIcons.ChevronRight, contentDescription = null, tint = colors.text.tertiary, modifier = Modifier.size(12.dp))
         }
     }
 }
 
-/** 世界通知三档（自世界设置收拢，受角色消息总开关控制）。 */
+/** 世界动态提醒三档胶囊分段。 */
 @Composable
 internal fun ColumnScope.worldNotificationGroup(
     tier: String,
@@ -167,100 +204,92 @@ internal fun ColumnScope.worldNotificationGroup(
     disabledReason: String?,
     onSelect: (String) -> Unit,
 ) {
+    val desc = when (tier) {
+        AppSettings.WORLD_NOTIFICATION_SILENT -> stringResource(R.string.world_notification_silent_desc)
+        AppSettings.WORLD_NOTIFICATION_ALL -> stringResource(R.string.world_notification_all_desc)
+        else -> stringResource(R.string.world_notification_gentle_desc)
+    }
     LiuliGroup(
         header = stringResource(R.string.world_notification_section),
-        footer = disabledReason ?: stringResource(R.string.world_notification_foot),
+        footer = disabledReason ?: desc,
     ) {
-        LiuliRadioRow(
-            title = stringResource(R.string.world_notification_silent_name),
-            subtitle = stringResource(R.string.world_notification_silent_desc),
-            selected = tier == AppSettings.WORLD_NOTIFICATION_SILENT,
+        LiuliSegmentRow(
+            title = null,
+            options = listOf(AppSettings.WORLD_NOTIFICATION_SILENT, AppSettings.WORLD_NOTIFICATION_GENTLE, AppSettings.WORLD_NOTIFICATION_ALL),
+            selected = tier,
+            label = { option ->
+                when (option) {
+                    AppSettings.WORLD_NOTIFICATION_SILENT -> stringResource(R.string.world_notification_silent_name)
+                    AppSettings.WORLD_NOTIFICATION_ALL -> stringResource(R.string.world_notification_all_name)
+                    else -> stringResource(R.string.world_notification_gentle_name)
+                }
+            },
+            onSelect = onSelect,
             enabled = enabled,
-            onSelect = { onSelect(AppSettings.WORLD_NOTIFICATION_SILENT) },
             divider = false,
-        )
-        LiuliRadioRow(
-            title = "${stringResource(R.string.world_notification_gentle_name)} · ${stringResource(R.string.world_notification_default_tag)}",
-            subtitle = stringResource(R.string.world_notification_gentle_desc),
-            selected = tier == AppSettings.WORLD_NOTIFICATION_GENTLE,
-            enabled = enabled,
-            onSelect = { onSelect(AppSettings.WORLD_NOTIFICATION_GENTLE) },
-        )
-        LiuliRadioRow(
-            title = stringResource(R.string.world_notification_all_name),
-            subtitle = stringResource(R.string.world_notification_all_desc),
-            selected = tier == AppSettings.WORLD_NOTIFICATION_ALL,
-            enabled = enabled,
-            onSelect = { onSelect(AppSettings.WORLD_NOTIFICATION_ALL) },
+            modifier = Modifier.alpha(if (enabled) 1f else 0.38f),
         )
     }
 }
 
-/** 日历提醒方式：组标题 + intro（组脚注位）+ 三行单选。 */
+/** 日历日程提醒三档胶囊分段。 */
 @Composable
 internal fun ColumnScope.calendarModeGroup(mode: CalendarReminderMode, onSelect: (CalendarReminderMode) -> Unit) {
-    LiuliGroup(
-        header = stringResource(R.string.notif_calendar_header),
-        footer = stringResource(R.string.notif_calendar_intro),
-    ) {
-        LiuliRadioRow(
-            title = stringResource(R.string.notif_calendar_both_label),
-            subtitle = stringResource(R.string.notif_calendar_both_desc),
-            selected = mode == CalendarReminderMode.BOTH,
-            onSelect = { onSelect(CalendarReminderMode.BOTH) },
+    val desc = when (mode) {
+        CalendarReminderMode.BOTH -> stringResource(R.string.notif_calendar_both_desc)
+        CalendarReminderMode.CHARACTER -> stringResource(R.string.notif_calendar_character_desc)
+        CalendarReminderMode.SYSTEM -> stringResource(R.string.notif_calendar_system_desc)
+    }
+    LiuliGroup(header = stringResource(R.string.notif_calendar_header), footer = desc) {
+        LiuliSegmentRow(
+            title = null,
+            options = listOf(CalendarReminderMode.BOTH, CalendarReminderMode.CHARACTER, CalendarReminderMode.SYSTEM),
+            selected = mode,
+            label = { option ->
+                when (option) {
+                    CalendarReminderMode.BOTH -> stringResource(R.string.notif_calendar_both_label)
+                    CalendarReminderMode.CHARACTER -> stringResource(R.string.notif_calendar_character_label)
+                    CalendarReminderMode.SYSTEM -> stringResource(R.string.notif_calendar_system_label)
+                }
+            },
+            onSelect = onSelect,
             divider = false,
-        )
-        LiuliRadioRow(
-            title = stringResource(R.string.notif_calendar_system_label),
-            subtitle = stringResource(R.string.notif_calendar_system_desc),
-            selected = mode == CalendarReminderMode.SYSTEM,
-            onSelect = { onSelect(CalendarReminderMode.SYSTEM) },
-        )
-        LiuliRadioRow(
-            title = stringResource(R.string.notif_calendar_character_label),
-            subtitle = stringResource(R.string.notif_calendar_character_desc),
-            selected = mode == CalendarReminderMode.CHARACTER,
-            onSelect = { onSelect(CalendarReminderMode.CHARACTER) },
         )
     }
 }
 
-/** 角色经济三档（D-6 常显，不再受高级模式门控）。 */
+/** 零花钱与红包动态三档胶囊分段。 */
 @Composable
 internal fun ColumnScope.economyGroup(tier: EconomyNotificationTier, onSelect: (EconomyNotificationTier) -> Unit) {
-    LiuliGroup(
-        header = stringResource(R.string.notif_economy_header),
-        footer = stringResource(R.string.notif_economy_intro),
-    ) {
-        LiuliRadioRow(
-            title = stringResource(R.string.notif_economy_detailed_label),
-            subtitle = stringResource(R.string.notif_economy_detailed_desc),
-            selected = tier == EconomyNotificationTier.DETAILED,
-            onSelect = { onSelect(EconomyNotificationTier.DETAILED) },
+    val desc = when (tier) {
+        EconomyNotificationTier.BRIEF -> stringResource(R.string.notif_economy_brief_desc)
+        EconomyNotificationTier.DETAILED -> stringResource(R.string.notif_economy_detailed_desc)
+        EconomyNotificationTier.OFF -> stringResource(R.string.notif_economy_off_desc)
+    }
+    LiuliGroup(header = stringResource(R.string.notif_economy_header), footer = desc) {
+        LiuliSegmentRow(
+            title = null,
+            options = listOf(EconomyNotificationTier.BRIEF, EconomyNotificationTier.DETAILED, EconomyNotificationTier.OFF),
+            selected = tier,
+            label = { option ->
+                when (option) {
+                    EconomyNotificationTier.BRIEF -> stringResource(R.string.notif_economy_brief_label)
+                    EconomyNotificationTier.DETAILED -> stringResource(R.string.notif_economy_detailed_label)
+                    EconomyNotificationTier.OFF -> stringResource(R.string.notif_economy_off_label)
+                }
+            },
+            onSelect = onSelect,
             divider = false,
-        )
-        LiuliRadioRow(
-            title = stringResource(R.string.notif_economy_brief_label),
-            subtitle = stringResource(R.string.notif_economy_brief_desc),
-            selected = tier == EconomyNotificationTier.BRIEF,
-            onSelect = { onSelect(EconomyNotificationTier.BRIEF) },
-        )
-        LiuliRadioRow(
-            title = stringResource(R.string.notif_economy_off_label),
-            subtitle = stringResource(R.string.notif_economy_off_desc),
-            selected = tier == EconomyNotificationTier.OFF,
-            onSelect = { onSelect(EconomyNotificationTier.OFF) },
         )
     }
 }
 
-/** 其他通知（统一收拢 6 类，含 B-4 四开关）。 */
+/** 其他通知（5 开关：合并动态圈子单开关双写）。 */
 @Composable
-internal fun ColumnScope.otherNotificationsGroup(
+internal fun ColumnScope.OtherNotificationsGroup(
     state: LiuliOtherNotificationsState,
     onSetMilestoneEnabled: (Boolean) -> Unit,
-    onSetMomentNewPostEnabled: (Boolean) -> Unit,
-    onSetMomentInteractionEnabled: (Boolean) -> Unit,
+    onSetMomentCircleEnabled: (Boolean) -> Unit,
     onSetStoryFinishedEnabled: (Boolean) -> Unit,
     onSetMeetingReminderEnabled: (Boolean) -> Unit,
     onSetRedPacketExpiringEnabled: (Boolean) -> Unit,
@@ -274,16 +303,10 @@ internal fun ColumnScope.otherNotificationsGroup(
             divider = false,
         )
         LiuliToggleRow(
-            title = stringResource(R.string.moment_settings_new_post_notif),
-            subtitle = stringResource(R.string.moment_settings_new_post_notif_desc),
-            checked = state.momentNewPostEnabled,
-            onCheckedChange = onSetMomentNewPostEnabled,
-        )
-        LiuliToggleRow(
-            title = stringResource(R.string.notif_moment_interaction_title),
-            subtitle = stringResource(R.string.notif_moment_interaction_sub),
-            checked = state.momentInteractionEnabled,
-            onCheckedChange = onSetMomentInteractionEnabled,
+            title = stringResource(R.string.notif_moment_circle_title),
+            subtitle = stringResource(R.string.notif_moment_circle_sub),
+            checked = state.momentNewPostEnabled || state.momentInteractionEnabled,
+            onCheckedChange = onSetMomentCircleEnabled,
         )
         LiuliToggleRow(
             title = stringResource(R.string.notif_story_finished_title),
@@ -306,19 +329,16 @@ internal fun ColumnScope.otherNotificationsGroup(
     }
 }
 
-/** 每角色开关组：空 → 一句空态文；否则每角色一行（leading = 28 头像），总开关关闭时整组变灰。 */
+/** 每角色开关组。 */
 @Composable
-internal fun ColumnScope.perCharacterGroup(
+internal fun ColumnScope.PerCharacterGroup(
     characters: List<CharacterEntity>,
     disabledIds: Set<String>,
     controlsEnabled: Boolean,
     disabledReason: String?,
     onSetEnabled: (String, Boolean) -> Unit,
 ) {
-    LiuliGroup(
-        header = stringResource(R.string.notif_per_character_header),
-        footer = disabledReason,
-    ) {
+    LiuliGroup(header = stringResource(R.string.notif_per_character_header), footer = disabledReason) {
         if (characters.isEmpty()) {
             LiuliRowBase(divider = false, verticalPadding = EMPTY_PAD_V) {
                 Text(
@@ -342,7 +362,5 @@ internal fun ColumnScope.perCharacterGroup(
     }
 }
 
-/** 每角色行的头像直径。 */
 private val AVATAR = 28.dp
-/** 每角色空态那一句的上下内距。 */
 private val EMPTY_PAD_V = 12.dp

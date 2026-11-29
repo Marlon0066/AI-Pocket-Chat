@@ -1,34 +1,262 @@
 package com.situ.aichat.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
+import com.situ.aichat.data.model.AppSettings
+import com.situ.aichat.ui.components.AppMotion
+import com.situ.aichat.ui.components.LocalAppHaptics
+import com.situ.aichat.ui.components.SettingsInfoNote
 import com.situ.aichat.ui.components.SettingsSection
 import com.situ.aichat.ui.components.SettingsSliderRow
-import com.situ.aichat.ui.components.SettingsSwitchRow
+import com.situ.aichat.ui.components.rememberReduceMotion
+import com.situ.aichat.ui.designsystem.AppActionIcons
+import com.situ.aichat.ui.designsystem.AppShapes
+import com.situ.aichat.ui.designsystem.AppTheme
+import com.situ.aichat.ui.designsystem.AppTypography
+import com.situ.aichat.ui.designsystem.appCardSurface
 import kotlin.math.roundToInt
 
 /**
- * 记忆参数段（P12.1）。短期记忆 / 长期记忆(滚动摘要) / 结构化记忆 / **向量检索阈值（安卓特有 ONNX 向量层）**。
- * 创造力（温度）已于 2026-07-11 搬家至回复规则页（FABLE5_CHAT_CREATIVITY_RELOCATION_PROPOSAL D-1）。
- * SETTINGS_REORG D3 起为 [MemoryHubScreen] 上半段：壳（Scaffold / 滚动 / 标题）在 hub，此处只出内容。
+ * 记忆参数段（暖陶·卷二 §4.3）：
+ * 顶部三档通俗预设卡（轻快省流 / 均衡推荐 / 超长深情）+ 下方默认收起的「展开底层参数微调」抽屉
+ * （内含 7 枚滑杆与 `MemoryTriggerPreview` 活例子）；已退役冷却滑杆与渐进压缩开关，后台黄金值自动守护。
  */
 @Composable
 fun MemorySettingsSections(viewModel: MemorySettingsViewModel = hiltViewModel()) {
     val s by viewModel.state.collectAsStateWithLifecycle()
+    MemorySettingsContent(
+        s = s,
+        onApplyPreset = viewModel::applyPreset,
+        onSetShortTermLength = viewModel::setShortTermMemoryLength,
+        onSetAutoSummarizeInterval = viewModel::setAutoSummarizeInterval,
+        onSetSummaryMaxLength = viewModel::setMemorySummaryMaxLength,
+        onSetStructuredInterval = viewModel::setStructuredMemoryInterval,
+        onSetVectorThreshold = viewModel::setVectorSearchThreshold,
+        onSetMeetingMemoryInjectCount = viewModel::setMeetingMemoryInjectCount,
+        onSetMeetingMemoryMaxLength = viewModel::setMeetingMemoryMaxLength,
+    )
+}
+
+@Composable
+internal fun MemorySettingsContent(
+    s: AppSettings,
+    onApplyPreset: (MemoryPreset) -> Unit,
+    onSetShortTermLength: (Int) -> Unit,
+    onSetAutoSummarizeInterval: (Int) -> Unit,
+    onSetSummaryMaxLength: (Int) -> Unit,
+    onSetStructuredInterval: (Int) -> Unit,
+    onSetVectorThreshold: (Int) -> Unit,
+    onSetMeetingMemoryInjectCount: (Int) -> Unit,
+    onSetMeetingMemoryMaxLength: (Int) -> Unit,
+) {
+    val activePreset = MemoryPreset.detectOrNull(s)
+    var drawerExpanded by rememberSaveable { mutableStateOf(false) }
+    val reduceMotion = rememberReduceMotion()
+    val haptics = LocalAppHaptics.current
+    val colors = AppTheme.colors
+
+    Column {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            MemoryPreset.entries.forEach { preset ->
+                WarmMemoryPresetCard(
+                    preset = preset,
+                    selected = activePreset == preset,
+                    onSelect = {
+                        haptics.light()
+                        onApplyPreset(preset)
+                    },
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 4.dp)
+                .appCardSurface()
+                .heightIn(min = 52.dp)
+                .clickable(role = Role.Button) {
+                    haptics.selection()
+                    drawerExpanded = !drawerExpanded
+                }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(
+                    if (activePreset == null) R.string.mem_advanced_drawer_title_custom
+                    else R.string.mem_advanced_drawer_title,
+                ),
+                style = AppTypography.settingsRowTitle,
+                color = colors.text.primary,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = if (drawerExpanded) AppActionIcons.ChevronUp else AppActionIcons.ChevronDown,
+                contentDescription = null,
+                tint = colors.accent.text,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+
+        val drawerBody = @Composable {
+            WarmMemoryFineTuneSliders(
+                s = s,
+                onSetShortTermLength = onSetShortTermLength,
+                onSetAutoSummarizeInterval = onSetAutoSummarizeInterval,
+                onSetSummaryMaxLength = onSetSummaryMaxLength,
+                onSetStructuredInterval = onSetStructuredInterval,
+                onSetVectorThreshold = onSetVectorThreshold,
+                onSetMeetingMemoryInjectCount = onSetMeetingMemoryInjectCount,
+                onSetMeetingMemoryMaxLength = onSetMeetingMemoryMaxLength,
+            )
+        }
+        if (reduceMotion) {
+            if (drawerExpanded) drawerBody()
+        } else {
+            AnimatedVisibility(
+                visible = drawerExpanded,
+                enter = expandVertically(AppMotion.calmSpring()) + fadeIn(AppMotion.effectMediumSpring()),
+                exit = shrinkVertically(AppMotion.calmSpring()) + fadeOut(AppMotion.effectMediumSpring()),
+            ) {
+                drawerBody()
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        SettingsInfoNote(text = stringResource(R.string.mem_golden_guard_note))
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun WarmMemoryPresetCard(
+    preset: MemoryPreset,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    val shape = AppShapes.medium
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .appCardSurface()
+            .then(
+                if (selected) Modifier.border(2.dp, colors.accent.text, shape)
+                else Modifier.border(1.dp, colors.surface.stroke, shape),
+            )
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(preset.titleRes()),
+                    style = AppTypography.label,
+                    color = colors.text.primary,
+                )
+                if (preset == MemoryPreset.BALANCED) {
+                    Text(
+                        text = stringResource(R.string.mem_preset_balanced_badge),
+                        style = AppTypography.caption,
+                        color = colors.accent.onContainer,
+                        modifier = Modifier
+                            .clip(AppShapes.full)
+                            .background(colors.accent.container)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(preset.descRes()),
+                style = AppTypography.settingsRowSubtitle,
+                color = colors.text.secondary,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .then(
+                    if (selected) Modifier.background(colors.accent.text)
+                    else Modifier.border(1.5.dp, colors.surface.stroke, CircleShape),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = AppActionIcons.Check,
+                    contentDescription = null,
+                    tint = colors.accent.onPrimary,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WarmMemoryFineTuneSliders(
+    s: AppSettings,
+    onSetShortTermLength: (Int) -> Unit,
+    onSetAutoSummarizeInterval: (Int) -> Unit,
+    onSetSummaryMaxLength: (Int) -> Unit,
+    onSetStructuredInterval: (Int) -> Unit,
+    onSetVectorThreshold: (Int) -> Unit,
+    onSetMeetingMemoryInjectCount: (Int) -> Unit,
+    onSetMeetingMemoryMaxLength: (Int) -> Unit,
+) {
     val rounds = stringResource(R.string.mem_unit_rounds)
     val chars = stringResource(R.string.mem_unit_chars)
     val off = stringResource(R.string.mem_value_off)
-    val minutes = stringResource(R.string.mem_unit_minutes)
-    val unlimited = stringResource(R.string.mem_value_unlimited)
 
     Column {
         SettingsSection(
@@ -41,8 +269,8 @@ fun MemorySettingsSections(viewModel: MemorySettingsViewModel = hiltViewModel())
                 value = s.shortTermMemoryLength.toFloat(),
                 valueRange = 1f..100f,
                 steps = 98,
-                onManualInput = { viewModel.setShortTermMemoryLength(it) }, // settings-slider-manualinput
-                onValueChange = { viewModel.setShortTermMemoryLength(it.roundToInt()) },
+                onManualInput = onSetShortTermLength,
+                onValueChange = { onSetShortTermLength(it.roundToInt()) },
             )
         }
 
@@ -50,8 +278,6 @@ fun MemorySettingsSections(viewModel: MemorySettingsViewModel = hiltViewModel())
             title = stringResource(R.string.mem_section_long_title),
             footer = stringResource(R.string.mem_section_long_footer),
         ) {
-            // 攒够多少轮再总结（提案 D-1/D-3·图纸 §4.1）：滑杆上限跟着短期窗口走 = 拦住「设出安全区」的常见误设；
-            // 手填仍可超（设置行惯例·setter 不加上限钳），越界靠下方琥珀副标提示，用户的值绝不被静默改写。
             val triggerUpper = maxOf(s.shortTermMemoryLength, s.autoSummarizeInterval, 1)
             val preview = MemoryTriggerPreview.from(
                 window = s.shortTermMemoryLength,
@@ -64,8 +290,8 @@ fun MemorySettingsSections(viewModel: MemorySettingsViewModel = hiltViewModel())
                 value = s.autoSummarizeInterval.toFloat(),
                 valueRange = 0f..triggerUpper.toFloat(),
                 steps = (triggerUpper - 1).coerceAtLeast(0),
-                infoMessage = stringResource(R.string.mem_long_trigger_info), // settings-slider-infobutton
-                onManualInput = { viewModel.setAutoSummarizeInterval(it) }, // settings-slider-manualinput
+                infoMessage = stringResource(R.string.mem_long_trigger_info),
+                onManualInput = onSetAutoSummarizeInterval,
                 subtitle = when (preview) {
                     MemoryTriggerPreview.Off -> stringResource(R.string.mem_long_live_off)
                     is MemoryTriggerPreview.OverWindow -> stringResource(R.string.mem_long_over_window, preview.window)
@@ -76,35 +302,16 @@ fun MemorySettingsSections(viewModel: MemorySettingsViewModel = hiltViewModel())
                     }
                 },
                 subtitleIsWarning = preview is MemoryTriggerPreview.OverWindow,
-                onValueChange = { viewModel.setAutoSummarizeInterval(it.roundToInt()) },
-            )
-            SettingsSliderRow(
-                label = stringResource(R.string.mem_long_cooldown),
-                valueLabel = if (s.memorySummaryCooldownMinutes == 0) unlimited else "${s.memorySummaryCooldownMinutes} $minutes",
-                value = s.memorySummaryCooldownMinutes.toFloat(),
-                valueRange = 0f..180f,
-                steps = 35,
-                onManualInput = { viewModel.setMemorySummaryCooldownMinutes(it) }, // settings-slider-manualinput（手填不做 5 吸附）
-                onValueChange = { viewModel.setMemorySummaryCooldownMinutes((it / 5f).roundToInt() * 5) },
+                onValueChange = { onSetAutoSummarizeInterval(it.roundToInt()) },
             )
             SettingsSliderRow(
                 label = stringResource(R.string.mem_long_max),
                 valueLabel = "${s.memorySummaryMaxLength} $chars",
                 value = s.memorySummaryMaxLength.toFloat(),
-                valueRange = 200f..5000f,
-                steps = 47,
-                onManualInput = { viewModel.setMemorySummaryMaxLength(it) }, // settings-slider-manualinput（手填不做 100 吸附）
-                onValueChange = { viewModel.setMemorySummaryMaxLength((it / 100f).roundToInt() * 100) },
-            )
-            // 智能渐进压缩（2026-06-20）：用户自定义提取 prompt 时开关让位 → 置灰 + 显示锁图标原因（存储值不变）。
-            val canUseProgressive = s.memoryExtractionPrompt.isEmpty()
-            SettingsSwitchRow(
-                title = stringResource(R.string.mem_progressive_title),
-                subtitle = stringResource(R.string.mem_progressive_subtitle),
-                checked = s.progressiveCompressionEnabled && canUseProgressive,
-                enabled = canUseProgressive,
-                disabledReason = if (!canUseProgressive) stringResource(R.string.mem_progressive_disabled_hint) else null,
-                onCheckedChange = { viewModel.setProgressiveCompressionEnabled(it) },
+                valueRange = 200f..8000f,
+                steps = 77,
+                onManualInput = onSetSummaryMaxLength,
+                onValueChange = { onSetSummaryMaxLength((it / 100f).roundToInt() * 100) },
             )
         }
 
@@ -118,8 +325,8 @@ fun MemorySettingsSections(viewModel: MemorySettingsViewModel = hiltViewModel())
                 value = s.structuredMemoryInterval.toFloat(),
                 valueRange = 0f..100f,
                 steps = 99,
-                onManualInput = { viewModel.setStructuredMemoryInterval(it) }, // settings-slider-manualinput
-                onValueChange = { viewModel.setStructuredMemoryInterval(it.roundToInt()) },
+                onManualInput = onSetStructuredInterval,
+                onValueChange = { onSetStructuredInterval(it.roundToInt()) },
             )
         }
 
@@ -133,36 +340,45 @@ fun MemorySettingsSections(viewModel: MemorySettingsViewModel = hiltViewModel())
                 value = s.vectorSearchThreshold.toFloat(),
                 valueRange = 0f..100f,
                 steps = 19,
-                // settings-slider-manualinput：向量阈值是百分比，手填仍钳 0~100（>100% 无意义，有意微偏 iOS）。
-                onManualInput = { viewModel.setVectorSearchThreshold(it) },
-                onValueChange = { viewModel.setVectorSearchThreshold((it / 5f).roundToInt() * 5) },
+                onManualInput = onSetVectorThreshold,
+                onValueChange = { onSetVectorThreshold((it / 5f).roundToInt() * 5) },
             )
         }
 
         SettingsSection(
-            title = "见面记忆",
-            footer = "注入最近 N 次见面的完整摘要，更早的合并为一行存档；「记忆上限」是注入文本的字数预算，超出时最早的完整摘要自动降为存档行。",
+            title = stringResource(R.string.mem_section_meeting_title),
+            footer = stringResource(R.string.mem_section_meeting_footer),
         ) {
             SettingsSliderRow(
-                label = "注入最近见面次数",
-                valueLabel = "${s.meetingMemoryInjectCount} 次",
+                label = stringResource(R.string.mem_meeting_inject_count),
+                valueLabel = stringResource(R.string.mem_meeting_inject_value, s.meetingMemoryInjectCount),
                 value = s.meetingMemoryInjectCount.toFloat(),
                 valueRange = 1f..10f,
                 steps = 8,
-                onValueChange = { viewModel.setMeetingMemoryInjectCount(it.roundToInt()) },
+                onValueChange = { onSetMeetingMemoryInjectCount(it.roundToInt()) },
             )
             SettingsSliderRow(
-                label = "见面记忆上限",
+                label = stringResource(R.string.mem_meeting_max_length),
                 valueLabel = "${s.meetingMemoryMaxLength} $chars",
                 value = s.meetingMemoryMaxLength.toFloat(),
                 valueRange = 200f..3000f,
                 steps = 27,
                 infoMessage = stringResource(R.string.mem_meeting_info),
-                onManualInput = { viewModel.setMeetingMemoryMaxLength(it) },
-                onValueChange = { viewModel.setMeetingMemoryMaxLength((it / 100f).roundToInt() * 100) },
+                onManualInput = onSetMeetingMemoryMaxLength,
+                onValueChange = { onSetMeetingMemoryMaxLength((it / 100f).roundToInt() * 100) },
             )
         }
-
-        Spacer(Modifier.height(16.dp))
     }
+}
+
+internal fun MemoryPreset.titleRes(): Int = when (this) {
+    MemoryPreset.LITE -> R.string.mem_preset_lite_title
+    MemoryPreset.BALANCED -> R.string.mem_preset_balanced_title
+    MemoryPreset.DEEP -> R.string.mem_preset_deep_title
+}
+
+internal fun MemoryPreset.descRes(): Int = when (this) {
+    MemoryPreset.LITE -> R.string.mem_preset_lite_desc
+    MemoryPreset.BALANCED -> R.string.mem_preset_balanced_desc
+    MemoryPreset.DEEP -> R.string.mem_preset_deep_desc
 }

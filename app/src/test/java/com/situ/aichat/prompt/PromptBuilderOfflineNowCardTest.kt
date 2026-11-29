@@ -109,8 +109,9 @@ class PromptBuilderOfflineNowCardTest {
         val text = systemText(offline = false)
         assertTrue("在线【此刻】带进行中时点", text.contains("预计还持续约"))
         assertTrue("在线注入指令示范仍在", text.contains("刚到公司准备开会"))
-        // 四期·图纸一 §3.5：在线文字聊天的间隔行由「这条消息距离上条」取代（a1 → u1 = 2 小时 59 分 → 约 3 小时）。
-        assertTrue("在线间隔行仍在（四期新行）", text.contains("这条消息距离上条过去了约 3 小时"))
+        // 卷二：移除「这条消息距离上条过去了」时差计算行，保留 ≥2h 五档自然过渡提醒（a1 → u1 = 3 小时 → FEW_HOURS）。
+        assertTrue("在线五档自然过渡提醒仍在", text.contains(TimeAnchorFormatter.TIER_FEW_HOURS))
+        assertFalse("卷二移除时差计算行", text.contains("这条消息距离上条"))
         assertFalse("旧方向化间隔行不再出现", text.contains("对方隔了"))
     }
 

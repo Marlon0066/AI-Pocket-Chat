@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.situ.aichat.prompt.growth.AffectMoodTone
 import com.situ.aichat.ui.components.CharacterAvatar
 import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.components.rememberReduceMotion
@@ -66,6 +67,7 @@ internal fun LiuliEmptyHint(
     moodEmoji: String,
     onStarter: (String) -> Unit,
     modifier: Modifier = Modifier,
+    affectTone: AffectMoodTone? = null,
 ) {
     val colors = AppTheme.colors
     val reduceMotion = rememberReduceMotion()
@@ -76,7 +78,7 @@ internal fun LiuliEmptyHint(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        LiuliMoodRing(ringColor = liuliMoodRingColor(moodEmoji), size = RING, breathing = !reduceMotion) {
+        LiuliMoodRing(ringColor = liuliMoodRingColor(affectTone, moodEmoji), size = RING, breathing = !reduceMotion) {
             CharacterAvatar(displayName, avatarPath, AVATAR)
         }
         Spacer(Modifier.height(GAP_RING_NAME))

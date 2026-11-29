@@ -41,8 +41,8 @@ class SettingsRepository @Inject constructor(
             autoSummarizeInterval = p[KEY_AUTO_SUMMARIZE_INTERVAL] ?: 10,
             memorySummaryMaxLength = p[KEY_MEMORY_SUMMARY_MAX] ?: AppSettings.DEFAULT_MEMORY_SUMMARY_MAX_LENGTH,
             memorySummaryCooldownMinutes = p[KEY_MEMORY_SUMMARY_COOLDOWN_MINUTES] ?: AppSettings.DEFAULT_MEMORY_SUMMARY_COOLDOWN_MINUTES,
-            // 智能渐进压缩开关（2026-06-20）——被 MemorySummaryCoordinator/MemoryService 提取话术读取；默认 false(关)。
-            progressiveCompressionEnabled = p[KEY_PROGRESSIVE_COMPRESSION] ?: false,
+            // 智能渐进压缩（卷二锁定黄金默认值 true）——被 MemorySummaryCoordinator/MemoryService 读取。
+            progressiveCompressionEnabled = p[KEY_PROGRESSIVE_COMPRESSION] ?: AppSettings.DEFAULT_PROGRESSIVE_COMPRESSION,
             structuredMemoryInterval = p[KEY_STRUCTURED_MEMORY_INTERVAL] ?: 30,
             vectorSearchThreshold = p[KEY_VECTOR_SEARCH_THRESHOLD] ?: 65,
             // 世界书触发设置（WB7c·2026-11-25 1A 拍板默认扫4条+开联动3轮；已持久化值不受影响）。
@@ -88,11 +88,11 @@ class SettingsRepository @Inject constructor(
             growthSystemEnabled = p[KEY_GROWTH_SYSTEM] ?: true,
             // 成长分析参数（P12.1d 成长设置屏）——被 ChatViewModel/VoiceCallPostReplyRounds（分析触发轮）与
             // GrowthAnalysisCoordinator（日志上限/兴趣冷却）读取；过去仅有默认值，设置 UI 接入后显式持久化。
-            growthAnalysisInterval = p[KEY_GROWTH_ANALYSIS_INTERVAL] ?: 30,
-            growthLogMaxCount = p[KEY_GROWTH_LOG_MAX_COUNT] ?: 100,
+            growthAnalysisInterval = p[KEY_GROWTH_ANALYSIS_INTERVAL] ?: AppSettings.DEFAULT_GROWTH_ANALYSIS_INTERVAL,
+            growthLogMaxCount = p[KEY_GROWTH_LOG_MAX_COUNT] ?: AppSettings.DEFAULT_GROWTH_LOG_MAX_COUNT,
             // 情绪记录数量（成长设置屏·moodHistory 复活后接入）——被聊天/未答恢复的情绪历史归档路径读为 takeLast 截断上限。
-            moodHistoryMaxCount = p[KEY_MOOD_HISTORY_MAX_COUNT] ?: 200,
-            interestCooldownDays = p[KEY_INTEREST_COOLDOWN_DAYS] ?: 14,
+            moodHistoryMaxCount = p[KEY_MOOD_HISTORY_MAX_COUNT] ?: AppSettings.DEFAULT_MOOD_HISTORY_MAX_COUNT,
+            interestCooldownDays = p[KEY_INTEREST_COOLDOWN_DAYS] ?: AppSettings.DEFAULT_INTEREST_COOLDOWN_DAYS,
             currencySystemEnabled = p[KEY_CURRENCY_SYSTEM] ?: true,
             petSystemEnabled = p[KEY_PET_SYSTEM] ?: true,
             characterProactiveGiftEnabled = p[KEY_PROACTIVE_GIFT] ?: true,
@@ -101,7 +101,7 @@ class SettingsRepository @Inject constructor(
             emotionAnimationEnabled = p[KEY_EMOTION_ANIMATION] ?: true,
             // 自然短句口吻（活人感一期 P1）——PromptBuilder 回复风格块消费；缺值 → 默认开。
             textingToneEnabled = p[KEY_TEXTING_TONE] ?: true,
-            cacheSaverEnabled = p[KEY_CACHE_SAVER] ?: false,
+            cacheSaverEnabled = p[KEY_CACHE_SAVER] ?: AppSettings.DEFAULT_CACHE_SAVER,
             // 主动消息通知（P6.1c）——这两项需真正持久化并被调度器读取，故在此显式映射。
             notificationsEnabled = p[KEY_NOTIFICATIONS_ENABLED] ?: true,
             // 角色经济动态通知三档（P1-40）——维护循环读取；缺值 → 默认简要 brief。
@@ -130,7 +130,7 @@ class SettingsRepository @Inject constructor(
             // 日记角色评论（P7.1.3）——需被 DiaryCommentService 读取；设置 UI 写入在 7.1.5。
             diaryCharacterInteractionEnabled = p[KEY_DIARY_CHAR_INTERACTION] ?: true,
             diaryInteractingCharacterUUIDs = p[KEY_DIARY_INTERACTING_CHARS] ?: "",
-            diaryCommentDelay = p[KEY_DIARY_COMMENT_DELAY] ?: 5,
+            diaryCommentDelay = p[KEY_DIARY_COMMENT_DELAY] ?: AppSettings.DEFAULT_DIARY_COMMENT_DELAY,
             lastViewedDiaryDate = p[KEY_LAST_VIEWED_DIARY_DATE] ?: 0L,
             diaryWordCount = p[KEY_DIARY_WORD_COUNT] ?: AppSettings.DEFAULT_DIARY_WORD_COUNT,
             diaryNarrativePerson = p[KEY_DIARY_NARRATIVE_PERSON] ?: "",
@@ -143,8 +143,8 @@ class SettingsRepository @Inject constructor(
             // 朋友圈设置（P7.2.8）——被 MomentGenerationService/MomentInteractionService 读取；设置 UI 在 7.2.8。
             momentAutoPostFrequency = p[KEY_MOMENT_AUTO_POST_FREQ] ?: 2,
             momentAutoCommentFrequency = p[KEY_MOMENT_AUTO_COMMENT_FREQ] ?: 2,
-            momentAutoLikeEnabled = p[KEY_MOMENT_AUTO_LIKE] ?: true,
-            momentCommentDelay = p[KEY_MOMENT_COMMENT_DELAY] ?: 3,
+            momentAutoLikeEnabled = p[KEY_MOMENT_AUTO_LIKE] ?: AppSettings.DEFAULT_MOMENT_AUTO_LIKE,
+            momentCommentDelay = p[KEY_MOMENT_COMMENT_DELAY] ?: AppSettings.DEFAULT_MOMENT_COMMENT_DELAY,
             momentNewPostNotificationEnabled = p[KEY_MOMENT_NEW_POST_NOTIF] ?: true,
             // 表情包（P8.1）——被 PromptBuilder/ChatViewModel/BusyReplyService 读取；设置 UI 在 8.1c 管理页。
             // 2026-07-11 拍板默认关(与 AppSettings 默认同步):未落过盘的用户读到 false。
@@ -172,7 +172,7 @@ class SettingsRepository @Inject constructor(
             offlineCustomStylePrompt = p[KEY_OFFLINE_CUSTOM_STYLE] ?: "",
             offlineCustomDirectivePrompt = p[KEY_OFFLINE_CUSTOM_DIRECTIVE] ?: "",
             offlineCustomEmotionPrompt = p[KEY_OFFLINE_CUSTOM_EMOTION] ?: "",
-            meetingMemoryMaxLength = p[KEY_MEETING_MEMORY_MAX_LENGTH] ?: 1200,
+            meetingMemoryMaxLength = p[KEY_MEETING_MEMORY_MAX_LENGTH] ?: AppSettings.DEFAULT_MEETING_MEMORY_MAX_LENGTH,
             meetingMemoryInjectCount = p[KEY_MEETING_MEMORY_INJECT_COUNT] ?: 3,
             offlineAfterglowEnabled = p[KEY_OFFLINE_AFTERGLOW] ?: true,
             // 内容过滤规则（14.3c）——被 ChatViewModel/BusyReplyService 经 ContentFilterService 读取净化 AI 正文；
@@ -240,8 +240,11 @@ class SettingsRepository @Inject constructor(
             val gJson3 = sceneMigrated?.first ?: gJson2
             val cJson3 = sceneMigrated?.second ?: cJson2
             val ourDaysMigrated = PromptModuleService.migratePromptModuleOurDays(gJson3, cJson3)
-            p[KEY_PROMPT_MODULES] = ourDaysMigrated?.first ?: gJson3
-            p[KEY_CHARACTER_PROMPT_MODULES] = ourDaysMigrated?.second ?: cJson3
+            val gJson4 = ourDaysMigrated?.first ?: gJson3
+            val cJson4 = ourDaysMigrated?.second ?: cJson3
+            val cacheMigrated = PromptModuleService.migratePromptModuleCacheOrder(gJson4, cJson4)
+            p[KEY_PROMPT_MODULES] = cacheMigrated?.first ?: gJson4
+            p[KEY_CHARACTER_PROMPT_MODULES] = cacheMigrated?.second ?: cJson4
             p[KEY_PROMPT_MODULE_PRESETS] = s.promptModulePresetsJSON
             p[KEY_SHORT_TERM_MEMORY] = s.shortTermMemoryLength
             p[KEY_AUTO_SUMMARIZE_INTERVAL] = s.autoSummarizeInterval
@@ -414,6 +417,15 @@ class SettingsRepository @Inject constructor(
         }
     }
 
+    /** 一次性迁移（卷二·智能缓存优化）：老用户 PREFIX 里的 STICKER_LIBRARY 归位至 OUR_DAYS 后/日历前。 */
+    suspend fun migratePromptModuleCacheOrderOnce() = dataStore.edit { p ->
+        if (p[KEY_CACHE_MODULE_ORDER_MIGRATED] == true) return@edit
+        val r = PromptModuleService.migratePromptModuleCacheOrder(p[KEY_PROMPT_MODULES] ?: "", p[KEY_CHARACTER_PROMPT_MODULES] ?: "")
+        r?.first?.let { p[KEY_PROMPT_MODULES] = it }
+        r?.second?.let { p[KEY_CHARACTER_PROMPT_MODULES] = it }
+        p[KEY_CACHE_MODULE_ORDER_MIGRATED] = true
+    }
+
     /**
      * 一次性迁移（短信腔四件线下退场·两语境模型 2026-07-12）：老用户全局/角色模块里 enabledScenes==null 的四模块
      * 写 setOf(ONLINE_CHAT)（经 type.defaultEnabledScenes 单源·手改零碰）。守卫只跑一次；解码失败=不变不抛仍置 flag。
@@ -429,6 +441,24 @@ class SettingsRepository @Inject constructor(
             result?.first?.let { p[KEY_PROMPT_MODULES] = it }
             result?.second?.let { p[KEY_CHARACTER_PROMPT_MODULES] = it }
             p[KEY_PROMPT_MODULE_SCENE_DEFAULTS_MIGRATED] = true
+        }
+    }
+
+    /** 一次性幂等迁移（卷二·10 项黄金默认值收敛）：退役控件对应键统一落黄金值；见面预算仅旧默认 1200 升 1500。 */
+    suspend fun migrateGoldenDefaultsV1Once() {
+        dataStore.edit { p ->
+            if (p[KEY_GOLDEN_DEFAULTS_V1_MIGRATED] == true) return@edit
+            p[KEY_PROGRESSIVE_COMPRESSION] = AppSettings.DEFAULT_PROGRESSIVE_COMPRESSION
+            p[KEY_MOMENT_COMMENT_DELAY] = AppSettings.DEFAULT_MOMENT_COMMENT_DELAY
+            p[KEY_MOMENT_AUTO_LIKE] = AppSettings.DEFAULT_MOMENT_AUTO_LIKE
+            p[KEY_DIARY_COMMENT_DELAY] = AppSettings.DEFAULT_DIARY_COMMENT_DELAY
+            p[KEY_GROWTH_ANALYSIS_INTERVAL] = AppSettings.DEFAULT_GROWTH_ANALYSIS_INTERVAL
+            p[KEY_GROWTH_LOG_MAX_COUNT] = AppSettings.DEFAULT_GROWTH_LOG_MAX_COUNT
+            p[KEY_INTEREST_COOLDOWN_DAYS] = AppSettings.DEFAULT_INTEREST_COOLDOWN_DAYS
+            p[KEY_MOOD_HISTORY_MAX_COUNT] = AppSettings.DEFAULT_MOOD_HISTORY_MAX_COUNT
+            p[KEY_MEMORY_SUMMARY_COOLDOWN_MINUTES] = AppSettings.DEFAULT_MEMORY_SUMMARY_COOLDOWN_MINUTES
+            if (p[KEY_MEETING_MEMORY_MAX_LENGTH] == 1200) p[KEY_MEETING_MEMORY_MAX_LENGTH] = AppSettings.DEFAULT_MEETING_MEMORY_MAX_LENGTH
+            p[KEY_GOLDEN_DEFAULTS_V1_MIGRATED] = true
         }
     }
 
@@ -895,6 +925,20 @@ class SettingsRepository @Inject constructor(
     suspend fun setMeetingMemoryMaxLength(chars: Int) =
         dataStore.edit { it[KEY_MEETING_MEMORY_MAX_LENGTH] = chars.coerceAtLeast(200) }
 
+    /** 卷二：原子写记忆预设 7 键与动态圈子通知双键。 */
+    suspend fun applyMemoryPreset(
+        shortTermLength: Int, autoSummarizeInterval: Int, summaryMaxLength: Int, structuredInterval: Int,
+        meetingInjectCount: Int, meetingMaxLength: Int, vectorThreshold: Int,
+    ) = dataStore.edit { p ->
+        p[KEY_SHORT_TERM_MEMORY] = shortTermLength.coerceAtLeast(1); p[KEY_AUTO_SUMMARIZE_INTERVAL] = autoSummarizeInterval.coerceAtLeast(0)
+        p[KEY_MEMORY_SUMMARY_MAX] = summaryMaxLength.coerceAtLeast(200); p[KEY_STRUCTURED_MEMORY_INTERVAL] = structuredInterval.coerceAtLeast(0)
+        p[KEY_MEETING_MEMORY_INJECT_COUNT] = meetingInjectCount.coerceIn(1, 10); p[KEY_MEETING_MEMORY_MAX_LENGTH] = meetingMaxLength.coerceAtLeast(200)
+        p[KEY_VECTOR_SEARCH_THRESHOLD] = vectorThreshold.coerceIn(0, 100)
+    }
+
+    suspend fun setMomentNotificationsEnabled(enabled: Boolean) =
+        dataStore.edit { it[KEY_MOMENT_NEW_POST_NOTIF] = enabled; it[KEY_NOTIF_MOMENT_INTERACTION] = enabled }
+
     // internal：LegacyImmersiveMigration（沉浸模式移除的一次性 DataStore 迁移）需按键还原快照值。
     internal companion object {
         val KEY_PROMPT_MODULES = stringPreferencesKey("prompt_modules_json")
@@ -907,6 +951,8 @@ class SettingsRepository @Inject constructor(
         val KEY_PROMPT_MODULE_SCENE_DEFAULTS_MIGRATED = booleanPreferencesKey("prompt_module_scene_defaults_migrated")
         // 「我们的日子」卷二（2026-09-02）：ourDays 归位到「见面记忆」正后的一次性迁移守卫。
         val KEY_OUR_DAYS_MODULE_ORDER_MIGRATED = booleanPreferencesKey("our_days_module_order_migrated_v1")
+        val KEY_CACHE_MODULE_ORDER_MIGRATED = booleanPreferencesKey("cache_module_order_migrated_v1")
+        val KEY_GOLDEN_DEFAULTS_V1_MIGRATED = booleanPreferencesKey("golden_defaults_v1_migrated")
         // 聊天合并等待窗（输入排契约 C1）
         val KEY_CHAT_SEND_WAIT_SECONDS = floatPreferencesKey("chat_send_wait_seconds")
         val KEY_CHAT_SEND_TIMESTAMPS = stringPreferencesKey("chat_send_timestamps")

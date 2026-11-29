@@ -121,9 +121,10 @@ class PromptModuleCacheSaverVmTest {
     }
 
     @Test
-    fun `E23_经OpenRouter的Claude_灰字出现`() {
+    fun `E23_经OpenRouter的Claude_已支持显式缓存_无灰字`() {
         vm(config = cfg(ApiProviderType.OPENROUTER, "anthropic/claude-sonnet-4-5"))
-        await("灰字") { latest?.providerWontCache == true }
+        idle()
+        assertFalse(latest!!.providerWontCache)
     }
 
     @Test
@@ -135,21 +136,21 @@ class PromptModuleCacheSaverVmTest {
     }
 
     @Test
-    fun `E26_首装无配置_无灰字_关_还没有记录`() {
+    fun `E26_首装无配置_无灰字_默认开_还没有记录`() {
         vm(config = null)
         idle()
-        assertEquals(CacheSaverCardState(visible = true, enabled = false, providerWontCache = false, recent = RecentCacheLine.NoRecords), latest)
+        assertEquals(CacheSaverCardState(visible = true, enabled = true, providerWontCache = false, recent = RecentCacheLine.NoRecords), latest)
     }
 
     @Test
     fun `开关跟设置流_setter写仓库`() {
         val v = vm()
-        assertFalse(latest!!.enabled)
-        v.setCacheSaverEnabled(true)
+        assertTrue(latest!!.enabled)
+        v.setCacheSaverEnabled(false)
         idle()
-        coVerify(exactly = 1) { settingsRepo.setCacheSaverEnabled(true) }
-        settingsFlow.value = AppSettings(cacheSaverEnabled = true)
-        await("开") { latest?.enabled == true }
+        coVerify(exactly = 1) { settingsRepo.setCacheSaverEnabled(false) }
+        settingsFlow.value = AppSettings(cacheSaverEnabled = false)
+        await("关") { latest?.enabled == false }
     }
 
     @Test

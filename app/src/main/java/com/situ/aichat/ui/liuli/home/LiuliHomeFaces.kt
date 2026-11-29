@@ -19,7 +19,7 @@ import com.situ.aichat.ui.profile.ProfileScreen
  * 这里（与卷二A 聊天屏选脸同一口径），`AIChatApp.kt` 自 C1 之后零 diff。
  *
  * `bottomContentPadding` 只喂暖陶屏：琉璃底栏是自己的一枚玻璃胶囊，列表底留白走
- * [LiuliHomeGeometry.listBottomInset]（90 = 12 + 66 + 12·§4.7 ④）。
+ * [LiuliHomeGeometry.listBottomInset]（84 = 12 + 60 + 12）。
  */
 @Composable
 fun SkinnedChatListScreen(
@@ -123,14 +123,14 @@ fun SkinnedProfileScreen(
 }
 
 /**
- * 底栏选脸：暖陶 = [AppBottomNav]（一个像素不改）；琉璃 = [LiuliTabBar]。
+ * 底栏选脸：暖陶 = [AppBottomNav]（同心陶土胶囊）；琉璃 = [LiuliTabBar]（同心琉璃与液态透镜）。
  *
  * [opacity]（外观页「栏背景不透明度」）只喂暖陶——琉璃底栏是玻璃片、档位跟随「透明度」偏好（D-7）。
  */
 @Composable
-fun SkinnedBottomNav(items: List<AppBottomNavItem>, opacity: Float, chrome: LiuliHomeChrome) {
+fun SkinnedBottomNav(items: List<AppBottomNavItem>, opacity: Float) {
     if (LocalAppSkin.current == AppSkin.LIULI) {
-        LiuliTabBar(items = items, chrome = chrome)
+        LiuliTabBar(items = items)
     } else {
         AppBottomNav(items = items, opacity = opacity)
     }

@@ -1,5 +1,6 @@
 package com.situ.aichat.ui.liuli.settings
 
+import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,8 +17,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -27,24 +32,30 @@ import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.data.model.AppearanceMode
 import com.situ.aichat.data.model.GlassTier
 import com.situ.aichat.ui.components.contentMaxWidth
+import com.situ.aichat.ui.designsystem.AppSettingsIcons
 import com.situ.aichat.ui.designsystem.LightAppColors
 import com.situ.aichat.ui.designsystem.LiuliLightAppColors
 import com.situ.aichat.ui.liuli.designsystem.LiuliOptionCard
+import com.situ.aichat.ui.liuli.designsystem.LiuliTileTone
 import com.situ.aichat.ui.liuli.glass.hazeGlassSupported
 import com.situ.aichat.ui.liuli.page.LiuliGroup
 import com.situ.aichat.ui.liuli.page.LiuliLargeTitle
+import com.situ.aichat.ui.liuli.page.LiuliNavRow
 import com.situ.aichat.ui.liuli.page.LiuliPage
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
 import com.situ.aichat.ui.liuli.page.LiuliSegmentRow
 import com.situ.aichat.ui.liuli.page.rememberLargeTitleCollapsed
+import com.situ.aichat.ui.settings.AppearancePreviewStage
 import com.situ.aichat.ui.settings.AppearanceSettingsViewModel
 import com.situ.aichat.ui.settings.labelRes
+import com.situ.aichat.util.LocaleManager
 
 private val PAGE_BOTTOM = 24.dp
 private val OPTION_GAP = 12.dp
 
 /**
- * 琉璃 2.0 外观页（设置全面重构卷二 B-2：已移除动态取色开关）。
+ * 琉璃 2.0 外观与语言页（卷二 §4.6）：
+ * 顶部实时迷你橱窗 + 界面风格 + 玻璃质感 + 深浅模式 + 底部语言入口（打开琉璃语言弹窗）。
  */
 @Composable
 fun LiuliAppearanceScreen(
@@ -52,16 +63,24 @@ fun LiuliAppearanceScreen(
     modifier: Modifier = Modifier,
     viewModel: AppearanceSettingsViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val skin by viewModel.skin.collectAsStateWithLifecycle()
     val glassTier by viewModel.glassTier.collectAsStateWithLifecycle()
     val mode by viewModel.mode.collectAsStateWithLifecycle()
+    val currentTag = LocaleManager.currentTag(context)
     LiuliAppearanceContent(
         skin = skin,
         glassTier = glassTier,
         mode = mode,
+        currentLangTag = currentTag,
         onSetSkin = { viewModel.setSkin(it) },
         onSetGlassTier = { viewModel.setGlassTier(it) },
         onSetMode = { viewModel.setMode(it) },
+        onSelectLanguage = { tag ->
+            if (tag != currentTag && LocaleManager.setLanguage(context, tag)) {
+                (context as? Activity)?.recreate()
+            }
+        },
         onBack = onBack,
         modifier = modifier,
     )
@@ -77,11 +96,16 @@ internal fun LiuliAppearanceContent(
     onSetMode: (AppearanceMode) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    currentLangTag: String = "zh-CN",
+    onSelectLanguage: (String) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     hazeSupported: Boolean = hazeGlassSupported,
 ) {
-    val title = stringResource(R.string.appearance_title)
+    val title = stringResource(R.string.appearance_lang_title)
+    var showLangDialog by rememberSaveable { mutableStateOf(false) }
     val bottomInset = PAGE_BOTTOM + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val effectiveTier = if (hazeSupported) glassTier else GlassTier.FROSTED
+
     LiuliPage(
         title = title,
         onBack = onBack,
@@ -94,11 +118,19 @@ internal fun LiuliAppearanceContent(
             contentPadding = PaddingValues(top = LiuliPageGeometry.navRow, bottom = bottomInset),
         ) {
             item(key = "large-title") { LiuliLargeTitle(title) }
+            item(key = "preview") {
+                AppearancePreviewStage(
+                    skin = skin,
+                    mode = mode,
+                    glassTier = effectiveTier,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = LiuliPageGeometry.titleGap),
+                )
+            }
             item(key = "groups") {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LiuliPageGeometry.gutter, vertical = LiuliPageGeometry.titleGap),
+                        .padding(horizontal = LiuliPageGeometry.gutter),
                 ) {
                     LiuliGroup(header = stringResource(R.string.appearance_palette_section)) {
                         Row(
@@ -131,7 +163,7 @@ internal fun LiuliAppearanceContent(
                             LiuliSegmentRow(
                                 title = null,
                                 options = GlassTier.entries,
-                                selected = if (hazeSupported) glassTier else GlassTier.FROSTED,
+                                selected = effectiveTier,
                                 label = { stringResource(it.labelRes()) },
                                 onSelect = onSetGlassTier,
                                 enabled = hazeSupported,
@@ -149,8 +181,30 @@ internal fun LiuliAppearanceContent(
                             divider = false,
                         )
                     }
+                    LiuliGroup(header = stringResource(R.string.settings_language)) {
+                        val langValue = stringResource(if (currentLangTag == "en") R.string.lang_option_en else R.string.lang_option_zh)
+                        LiuliNavRow(
+                            title = stringResource(R.string.settings_language),
+                            value = langValue,
+                            icon = AppSettingsIcons.Language,
+                            tileColor = LiuliTileTone.Peach,
+                            divider = false,
+                            onClick = { showLangDialog = true },
+                        )
+                    }
                 }
             }
+        }
+
+        if (showLangDialog) {
+            LiuliLanguageDialog(
+                current = currentLangTag,
+                onDismiss = { showLangDialog = false },
+                onSelect = { tag ->
+                    showLangDialog = false
+                    onSelectLanguage(tag)
+                },
+            )
         }
     }
 }

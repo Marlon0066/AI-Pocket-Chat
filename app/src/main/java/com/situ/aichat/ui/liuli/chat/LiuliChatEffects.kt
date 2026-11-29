@@ -1,6 +1,5 @@
 package com.situ.aichat.ui.liuli.chat
 
-import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,8 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -30,7 +27,7 @@ import com.situ.aichat.ui.chat.ChatWorldStatusViewModel
 import com.situ.aichat.ui.chat.HANDSHAKE_TIMEOUT_MS
 import com.situ.aichat.ui.chat.TypingSlot
 import com.situ.aichat.ui.components.LocalAppHaptics
-import com.situ.aichat.ui.designsystem.AppTheme
+import com.situ.aichat.ui.navigation.ChatSystemBarsEffect
 import com.situ.aichat.ui.voicecall.VoiceCallPreflightViewModel
 import kotlinx.coroutines.delay
 
@@ -183,27 +180,5 @@ internal fun LiuliChatEffects(
  */
 @Composable
 internal fun LiuliChatSystemBars(chatWallpaper: ChatWallpaper?, offlineChrome: Boolean) {
-    val barView = LocalView.current
-    val appIsDark = AppTheme.colors.isDark
-    DisposableEffect(chatWallpaper?.topDark, chatWallpaper?.bottomDark, appIsDark, offlineChrome) {
-        val window = (barView.context as? Activity)?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, barView) }
-        val wp = chatWallpaper
-        val engage = wp != null || offlineChrome
-        val topDark = if (offlineChrome) true else (wp?.topDark == true)
-        val bottomDark = if (offlineChrome) true else (wp?.bottomDark == true)
-        val prevNavContrast = window?.isNavigationBarContrastEnforced
-        if (engage && window != null && controller != null) {
-            controller.isAppearanceLightStatusBars = !topDark
-            controller.isAppearanceLightNavigationBars = !bottomDark
-            window.isNavigationBarContrastEnforced = false
-        }
-        onDispose {
-            if (engage && window != null && controller != null) {
-                controller.isAppearanceLightStatusBars = !appIsDark
-                controller.isAppearanceLightNavigationBars = !appIsDark
-                if (prevNavContrast != null) window.isNavigationBarContrastEnforced = prevNavContrast
-            }
-        }
-    }
+    ChatSystemBarsEffect(chatWallpaper = chatWallpaper, offlineChrome = offlineChrome)
 }

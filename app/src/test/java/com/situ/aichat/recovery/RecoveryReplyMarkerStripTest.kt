@@ -146,6 +146,24 @@ class RecoveryReplyMarkerStripTest {
         assertFalse("列表预览不许带暗号：${preview.captured}", preview.captured.contains("[promise]") || preview.captured.contains("[future_meeting]"))
     }
 
+    @Test
+    fun 未答恢复_含情绪标签仅剥离_不写旧心情且emotionTag为空() = runBlocking {
+        coEvery {
+            contextLog.completion(any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } returns "[mood:😊|green|开心] 刚忙完，马上回来找你~\nmood:🥺|yellow|担心"
+        assertTrue(generator.generateAndPersist("conv-1"))
+        val stored = mutableListOf<MessageEntity>()
+        coVerify { messageRepo.upsert(capture(stored)) }
+        val all = stored.joinToString("\n") { it.content }
+        assertFalse("正文不许留 [mood:：$all", all.contains("[mood:"))
+        assertFalse("正文不许留裸 mood 行：$all", all.contains("mood:"))
+        assertTrue("正常正文完整保留：$all", all.contains("刚忙完，马上回来找你~"))
+        stored.forEach { assertNull(it.emotionTag) }
+        coVerify(exactly = 0) { conversationRepo.recordMood(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { characterRepo.updateMood(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { characterRepo.appendMoodHistory(any(), any(), any()) }
+    }
+
     // ── 时间感知四期·图纸三 T2-6（E14）：补回复自成一轮——completion 执行时上下文里有新 trace ──
 
     @Test

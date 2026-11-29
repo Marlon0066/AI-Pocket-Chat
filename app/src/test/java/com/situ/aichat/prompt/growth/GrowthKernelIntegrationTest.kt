@@ -63,6 +63,7 @@ class GrowthKernelIntegrationTest {
     private val clock = MutableClock(now)
     private val coordinator = GrowthAnalysisCoordinator(
         service, characterDao, milestoneDao, CharacterWriteLock(), settingsRepo, throttle, kernel, IntentKernel(characterDao), clock,
+        mockk(relaxed = true),
     )
     private val config = ApiConfigValues(
         providerType = ApiProviderType.OPENAI_COMPATIBLE, apiKey = "k", baseUrl = "https://x", modelName = "m",

@@ -33,8 +33,8 @@ class NavBadgeViewModel @Inject constructor(
         momentRepo.observeUnreadNotificationCount()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    /** 悬浮底栏背景不透明度（过渡丝滑化·A1）；外观设置可调、即时生效。0.88=默认隐隐透·1.0=实色。 */
+    /** 悬浮底栏背景不透明度（过渡丝滑化·A1；卷二锁定黄金值 0.90f）。 */
     val bottomNavOpacity: StateFlow<Float> =
         settings.bottomNavOpacity
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0.88f)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsPreferences.DEFAULT_BOTTOM_NAV_OPACITY)
 }

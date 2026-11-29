@@ -69,6 +69,11 @@ class ApiFunctionAssignmentViewModel @Inject constructor(
     fun setAssignment(function: ApiFunction, uuid: String?) {
         viewModelScope.launch { router.setAssignment(function, uuid) }
     }
+
+    /** 卷二：单次原子批量指派整组功能到同一配置（null = 跟随当前主力）。 */
+    fun setGroupAssignment(group: ApiFunctionGroup, uuid: String?) {
+        viewModelScope.launch { router.setAssignments(group.functions, uuid) }
+    }
 }
 
 /** 某一行下方那句「这个模型看不看得懂图」提示的三态（「聊天对话」与「图片理解」两行共用）。 */

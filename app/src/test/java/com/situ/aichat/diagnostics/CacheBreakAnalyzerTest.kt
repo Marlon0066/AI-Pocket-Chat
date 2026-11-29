@@ -113,6 +113,31 @@ class CacheBreakAnalyzerTest {
     }
 
     @Test
+    fun savedBlock_p4AfterLastUser_beatsTail_andSupportsLegacyName() {
+        // 卷二 P4：挪位块在最后一条 user 之后（i = 3 > lastNon = 2），必须在 TAIL 前命中 SAVED_BLOCK。
+        val prev = shape("suass", listOf("S", "U1", "A1", "BLK_P4", "NOW"), listOf(100, 10, 12, 30, 15))
+        val cur = shape("suauass", listOf("S", "U1", "A1", "U2", "A2", "BLK_P4_NEW", "NOW2"), listOf(100, 10, 12, 8, 9, 32, 15))
+        val prevSegsNew = listOf(seg("每轮会变的内容（智能缓存）", 30, "BLK_P4", ContextSegment.POSITION_HISTORY))
+        assertEquals(
+            CacheBreak(CacheBreakKind.SAVED_BLOCK, messageIndex = 3, cachedTokensEstimate = 122, totalTokensEstimate = 186),
+            analyze(cur, prev, emptyList(), prevSegsNew),
+        )
+        // 无挪位段时同一位置落 TAIL
+        assertEquals(
+            CacheBreak(CacheBreakKind.TAIL, messageIndex = 3, cachedTokensEstimate = 122, totalTokensEstimate = 186),
+            analyze(cur, prev, emptyList(), emptyList()),
+        )
+        // 升级前老日志（旧名 + P0）向后兼容
+        val legacyPrev = shape("susua", listOf("S", "U1", "BLK_P0", "U2", "A2"), listOf(10, 3, 20, 4, 5))
+        val legacyCur = shape("susua", listOf("S", "U1", "BLK_P0_2", "U2", "A2"), listOf(10, 3, 22, 4, 5))
+        val legacySegs = listOf(seg("每轮会变的内容（省钱模式）", 20, "BLK_P0", ContextSegment.POSITION_HISTORY))
+        assertEquals(
+            CacheBreak(CacheBreakKind.SAVED_BLOCK, messageIndex = 2, cachedTokensEstimate = 13, totalTokensEstimate = 44),
+            analyze(legacyCur, legacyPrev, emptyList(), legacySegs),
+        )
+    }
+
+    @Test
     fun historyWindowSlid_firstHistoryDiffers() {
         val prev = shape("sua", listOf("S", "U1", "A1"), listOf(10, 3, 4))
         val cur = shape("sua", listOf("S", "U2", "A2"), listOf(10, 5, 6))

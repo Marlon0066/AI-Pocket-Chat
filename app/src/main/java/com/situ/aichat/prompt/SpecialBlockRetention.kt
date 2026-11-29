@@ -16,12 +16,16 @@ internal enum class SpecialBlockKind(val label: String) {
     VOICE_CALL("通话");
 
     companion object {
-        /** 与原 PromptBuilderWindow.SpecialBlockType.classify 逐字等价：通话优先于线下。 */
-        fun classify(message: MessageEntity): SpecialBlockKind? = when {
-            message.isPartOfVoiceCall -> VOICE_CALL
-            message.isOfflineMode -> OFFLINE_MEETING
+        /** 特殊块分类单源：通话优先于线下（实体与轻量投影共用）。 */
+        fun classify(isPartOfVoiceCall: Boolean, isOfflineMode: Boolean): SpecialBlockKind? = when {
+            isPartOfVoiceCall -> VOICE_CALL
+            isOfflineMode -> OFFLINE_MEETING
             else -> null
         }
+
+        /** 与原 PromptBuilderWindow.SpecialBlockType.classify 逐字等价：通话优先于线下。 */
+        fun classify(message: MessageEntity): SpecialBlockKind? =
+            classify(message.isPartOfVoiceCall, message.isOfflineMode)
     }
 }
 

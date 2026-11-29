@@ -1,6 +1,5 @@
 package com.situ.aichat.ui.starfield
 
-import android.app.Activity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -27,7 +26,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -38,7 +36,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
@@ -46,6 +43,7 @@ import com.situ.aichat.diagnostics.perf.FrameSceneObserver
 import com.situ.aichat.diagnostics.perf.PerfScenes
 import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.components.rememberReduceMotion
+import com.situ.aichat.ui.navigation.DarkImmersiveSystemBarsEffect
 import com.situ.aichat.ui.promise.PromiseUiFormat
 import kotlin.math.hypot
 import kotlin.math.max
@@ -86,23 +84,8 @@ fun StarfieldScreen(
         onDispose { viewModel.markVisited() }
     }
 
-    // 状态栏/导航栏浅色图标（恒暗页·PITFALLS 1d「强制深底场景必须接管系统栏图标色」·纹路照 WorldScreen:122-137）：
-    // 进屏强制浅、退屏恢复原样。不接管则浅色主题下深图标压在 #0A0D1E 夜幕上 = 黑底黑字（装机实证·D-13）。
-    val view = LocalView.current
-    DisposableEffect(view) {
-        val window = (view.context as? Activity)?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        val prevStatus = controller?.isAppearanceLightStatusBars
-        val prevNav = controller?.isAppearanceLightNavigationBars
-        controller?.isAppearanceLightStatusBars = false
-        controller?.isAppearanceLightNavigationBars = false
-        onDispose {
-            if (controller != null) {
-                if (prevStatus != null) controller.isAppearanceLightStatusBars = prevStatus
-                if (prevNav != null) controller.isAppearanceLightNavigationBars = prevNav
-            }
-        }
-    }
+    // 状态栏/导航栏浅色图标（恒暗页·接入预测返回 35% 阈值状态栏同步）。
+    DarkImmersiveSystemBarsEffect()
 
     LaunchedEffect(sizePx) {
         if (sizePx != IntSize.Zero) {

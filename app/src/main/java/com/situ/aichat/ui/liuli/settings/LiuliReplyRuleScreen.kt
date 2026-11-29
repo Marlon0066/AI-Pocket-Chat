@@ -21,12 +21,12 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.model.AppSettings
-import com.situ.aichat.ui.chat.ChatMessageDispatcher
 import com.situ.aichat.ui.components.contentMaxWidth
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.liuli.page.LiuliGroup
 import com.situ.aichat.ui.liuli.page.LiuliLargeTitle
+import com.situ.aichat.ui.liuli.page.LiuliNavRow
 import com.situ.aichat.ui.liuli.page.LiuliPage
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
 import com.situ.aichat.ui.liuli.page.LiuliRangeStepper
@@ -40,27 +40,27 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * 琉璃 2.0 回复设置页（设置全面重构卷二）：
- * 与暖陶同步——合并等待时间 + 回复条数范围钮 + 创造力 + 说话方式（短句口吻 / 情绪动画）。
+ * 琉璃 2.0 「聊天与表情」设置页（卷二 §4.7）：
+ * 退役发送等待滑杆，保留回复条数范围钮、创造力、说话方式，底部合入「表情包」开关与管理入口。
  */
 @Composable
 fun LiuliReplyRuleScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenStickerManagement: () -> Unit = {},
     viewModel: ReplyRuleSettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.state.collectAsStateWithLifecycle()
-    val waitSeconds by viewModel.chatSendWaitSeconds.collectAsStateWithLifecycle()
     val chatModelIsThinking by viewModel.chatModelIsThinking.collectAsStateWithLifecycle()
     LiuliReplyRuleContent(
         settings = settings,
-        waitSeconds = waitSeconds,
         chatModelIsThinking = chatModelIsThinking,
-        onSetWaitSeconds = viewModel::setChatSendWaitSeconds,
         onSetSegmentRange = viewModel::setReplySegmentRange,
         onSetTemperature = viewModel::setLlmTemperature,
         onSetTextingTone = viewModel::setTextingToneEnabled,
         onSetEmotionAnimation = viewModel::setEmotionAnimationEnabled,
+        onSetCanSendStickers = viewModel::setCharacterCanSendStickersEnabled,
+        onOpenStickerManagement = onOpenStickerManagement,
         onBack = onBack,
         modifier = modifier,
     )
@@ -69,18 +69,18 @@ fun LiuliReplyRuleScreen(
 @Composable
 internal fun LiuliReplyRuleContent(
     settings: AppSettings,
-    waitSeconds: Float,
     chatModelIsThinking: Boolean,
-    onSetWaitSeconds: (Float) -> Unit,
     onSetSegmentRange: (Int, Int) -> Unit,
     onSetTemperature: (Double) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onSetTextingTone: (Boolean) -> Unit = {},
-    onSetEmotionAnimation: (Boolean) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onSetEmotionAnimation: (Boolean) -> Unit = {},
+    onSetCanSendStickers: (Boolean) -> Unit = {},
+    onOpenStickerManagement: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
 ) {
-    val title = stringResource(R.string.reply_rule_title)
+    val title = stringResource(R.string.chat_and_stickers_title)
     val seg = settings.sanitizedReplySegmentRange
     val bottomInset = LiuliPageGeometry.pageBottom + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -102,24 +102,6 @@ internal fun LiuliReplyRuleContent(
                         .fillMaxWidth()
                         .padding(horizontal = LiuliPageGeometry.gutter, vertical = LiuliPageGeometry.titleGap),
                 ) {
-                    LiuliGroup(
-                        header = stringResource(R.string.chat_send_wait_section_title),
-                        footer = stringResource(R.string.chat_send_wait_footer),
-                    ) {
-                        LiuliSliderRow(
-                            title = stringResource(R.string.chat_send_wait_label),
-                            valueLabel = stringResource(R.string.chat_send_wait_value_seconds, waitSeconds),
-                            value = waitSeconds,
-                            valueRange = 0.5f..5f,
-                            steps = 8,
-                            defaultValue = ChatMessageDispatcher.DEFAULT_WAIT_SECONDS,
-                            startLabel = stringResource(R.string.settings_reply_wait_start),
-                            endLabel = stringResource(R.string.settings_reply_wait_end),
-                            divider = false,
-                            onValueChange = { onSetWaitSeconds((it * 2).roundToInt() / 2f) },
-                        )
-                    }
-
                     LiuliGroup(
                         header = stringResource(R.string.reply_rule_section_segments),
                         footer = stringResource(R.string.reply_rule_segments_footer),
@@ -177,11 +159,19 @@ internal fun LiuliReplyRuleContent(
                             onCheckedChange = onSetTextingTone,
                             divider = false,
                         )
+                    }
+
+                    LiuliGroup(header = stringResource(R.string.sticker_settings_section)) {
                         LiuliToggleRow(
-                            title = stringResource(R.string.chat_effect_emotion_title),
-                            subtitle = stringResource(R.string.chat_effect_emotion_subtitle),
-                            checked = settings.emotionAnimationEnabled,
-                            onCheckedChange = onSetEmotionAnimation,
+                            title = stringResource(R.string.sticker_allow_char_title),
+                            subtitle = stringResource(R.string.sticker_allow_char_sub),
+                            checked = settings.characterCanSendStickersEnabled,
+                            onCheckedChange = onSetCanSendStickers,
+                            divider = false,
+                        )
+                        LiuliNavRow(
+                            title = stringResource(R.string.sticker_manage_entry_title),
+                            onClick = onOpenStickerManagement,
                         )
                     }
                 }

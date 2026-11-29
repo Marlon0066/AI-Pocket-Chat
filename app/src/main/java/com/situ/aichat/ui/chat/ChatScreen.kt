@@ -100,12 +100,11 @@ import com.situ.aichat.ui.designsystem.GlassDivider
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
-import android.app.Activity
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.situ.aichat.R
+import com.situ.aichat.ui.navigation.ChatSystemBarsEffect
 import com.situ.aichat.ui.voicecall.VoiceCallPreflightViewModel
 import com.situ.aichat.ui.voicecall.VoiceSetupNeed
 import com.situ.aichat.ui.voicecall.rememberPreflightVoiceCallStarter
@@ -201,36 +200,7 @@ fun ChatScreen(
     val offlineStageBackdrop = OfflineTheater.rememberStageBackdrop()
     val chromeFrosted = if (offlineChrome) offlineStageBackdrop else chatWallpaper?.frosted
     val chromeTopDark = if (offlineChrome) true else (chatWallpaper?.topDark == true)
-    // chunk3 系统栏图标随壁纸亮度翻色（契约 §4.3/§7#4）：顶部壁纸深→状态栏图标转浅、浅→转深，保「时间/信号/电量」在
-    // 壁纸上始终可读；底部导航手势条同理用 bottomDark。仅在有壁纸时介入；离开聊天/换主题/移除壁纸→恢复跟随 App 主题。
-    // R-2 拍板 TODO-3（见面态纳入）：见面剧场恒暗舞台下，即使无壁纸也强制深底——顶/底一律浅图标，
-    // 修「浅色 App 主题 + 无壁纸 + 见面」时深图标压恒暗舞台不可读的缺陷。非见面路径（含无壁纸普通聊天）逐字节不动。
-    val barView = LocalView.current
-    val appIsDark = AppTheme.colors.isDark
-    DisposableEffect(chatWallpaper?.topDark, chatWallpaper?.bottomDark, appIsDark, offlineChrome) {
-        val window = (barView.context as? Activity)?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, barView) }
-        val wp = chatWallpaper
-        val engage = wp != null || offlineChrome
-        // 见面态强制深底（与 chrome 玻璃 chromeTopDark 同口径）；否则沿壁纸亮度自适应。
-        val topDark = if (offlineChrome) true else (wp?.topDark == true)
-        val bottomDark = if (offlineChrome) true else (wp?.bottomDark == true)
-        val prevNavContrast = window?.isNavigationBarContrastEnforced
-        if (engage && window != null && controller != null) {
-            controller.isAppearanceLightStatusBars = !topDark
-            controller.isAppearanceLightNavigationBars = !bottomDark
-            // 壁纸要透到导航栏后：关掉系统在导航栏的对比 scrim——3 键/2 键导航默认会盖一层近白(浅)/暗(深)遮罩，
-            // 即「底部白条」在非手势导航机型的来源（手势导航导航栏本就透明、不受影响）。离开本屏恢复原值（API 29+）。
-            window.isNavigationBarContrastEnforced = false
-        }
-        onDispose {
-            if (engage && window != null && controller != null) {
-                controller.isAppearanceLightStatusBars = !appIsDark
-                controller.isAppearanceLightNavigationBars = !appIsDark
-                if (prevNavContrast != null) window.isNavigationBarContrastEnforced = prevNavContrast
-            }
-        }
-    }
+    ChatSystemBarsEffect(chatWallpaper = chatWallpaper, offlineChrome = offlineChrome)
 
     // M16 线下沉浸：当前 session 的可见消息（排除入场/离场标记与系统提示），供沉浸剧场渲染。
     // 12.3：常规列表已窗口化到最新 50 条，沉浸剧场改用 VM 的【全 session 不窗口化】流，避免长会话(>窗口)丢见面开头。
@@ -698,7 +668,7 @@ fun ChatScreen(
                         chatWallpaperPath = chatWallpaperPath,
                         // P1-5：线下块入场动画与气泡情绪动画同一开关门控（=iOS OfflineModeView.swift:144
                         // `let animEnabled = settings.emotionAnimationEnabled`）。
-                        entryAnimationsEnabled = appSettings.emotionAnimationEnabled,
+                        entryAnimationsEnabled = true,
                         playingVoiceId = playingVoiceId, // 卷三 V5：剧场语音回听三参（与聊天列表同源·零新状态）
                         voiceProgress = voiceProgressProvider,
                         onVoiceToggle = { viewModel.toggleVoicePlayback(it) },
@@ -729,7 +699,7 @@ fun ChatScreen(
                         playingVoiceId = playingVoiceId,
                         voiceProgress = voiceProgressProvider,
                         reduceMotion = reduceMotion,
-                        emotionAnimationEnabled = appSettings.emotionAnimationEnabled,
+                        emotionAnimationEnabled = false,
                         animateArrivalsSinceMillis = animateArrivalsSinceMillis,
                         entryScalePlayed = entryScalePlayed,
                         emotionPlayed = emotionPlayed,

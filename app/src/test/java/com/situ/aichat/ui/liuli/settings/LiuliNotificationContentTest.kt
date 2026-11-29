@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -31,12 +32,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * T2：通知页内容层（设置全面重构卷四 B-4 / B-5 / D-6）：
- * - 权限卡只在未授权时显示
- * - 角色消息通知大卡关闭时，夜间免打扰 / 世界通知 / 每角色开关变灰示因（B-5）
- * - 角色经济动态常显，不再受高级模式隐藏（D-6）
- * - 世界通知 + 6 类「其他通知」+ 底部说明条齐备（B-4）
- * - 滑杆松手才写库且吸附到 30 分钟整档
+ * T2-3（琉璃脸）：通知与后台保障合页内容层（卷二 §4.5 / E7）：
+ * - 顶部后台保活状态卡未豁免/已豁免双态
+ * - 3 组胶囊分段条替代原 9 行单选并动态展示说明
+ * - 单行深夜免打扰点开弹层选时，滑杆松手才写库且吸附 30min 整档
+ * - 合并「动态圈子通知」单开关兼容历史分歧态（newPost=true, interaction=false → 显开，点关双写 false）
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "zh-rCN-w411dp-h891dp")
@@ -46,8 +46,10 @@ class LiuliNotificationContentTest {
     val compose = createComposeRule()
 
     private val hasPermission = mutableStateOf(true)
+    private val batteryExempt = mutableStateOf(true)
     private val globalOn = mutableStateOf(true)
     private val quietOn = mutableStateOf(false)
+    private val otherState = mutableStateOf(LiuliOtherNotificationsState())
     private val chars = mutableStateOf(emptyList<CharacterEntity>())
     private val calls = mutableMapOf<String, Any>()
     private val charToggles = mutableListOf<Pair<String, Boolean>>()
@@ -66,6 +68,7 @@ class LiuliNotificationContentTest {
                 CompositionLocalProvider(LocalAppHaptics provides mockk<AppHaptics>(relaxed = true)) {
                     LiuliNotificationContent(
                         hasPermission = hasPermission.value,
+                        batteryExempt = batteryExempt.value,
                         globalEnabled = globalOn.value,
                         quietHoursEnabled = quietOn.value,
                         quietHoursStart = 1320,
@@ -73,11 +76,13 @@ class LiuliNotificationContentTest {
                         worldTier = AppSettings.WORLD_NOTIFICATION_GENTLE,
                         calendarMode = CalendarReminderMode.BOTH,
                         economyTier = EconomyNotificationTier.BRIEF,
-                        other = LiuliOtherNotificationsState(),
+                        other = otherState.value,
                         characters = chars.value,
                         disabledIds = setOf("b"),
                         onGrantPermission = { calls["grant"] = true },
                         onOpenSystemSettings = { calls["sys"] = true },
+                        onRequestBatteryExemption = { calls["exempt"] = true },
+                        onOpenAutoStart = { calls["autostart"] = true },
                         onSetGlobalEnabled = { calls["global"] = it },
                         onSetQuietHoursEnabled = { calls["quiet"] = it },
                         onSetQuietHoursStart = { calls["start"] = it },
@@ -86,8 +91,7 @@ class LiuliNotificationContentTest {
                         onSetCalendarMode = { calls["calendar"] = it },
                         onSetEconomyTier = { calls["economy"] = it },
                         onSetMilestoneEnabled = { calls["milestone"] = it },
-                        onSetMomentNewPostEnabled = { calls["momentNew"] = it },
-                        onSetMomentInteractionEnabled = { calls["momentInteract"] = it },
+                        onSetMomentCircleEnabled = { calls["momentCircle"] = it },
                         onSetStoryFinishedEnabled = { calls["story"] = it },
                         onSetMeetingReminderEnabled = { calls["meeting"] = it },
                         onSetRedPacketExpiringEnabled = { calls["redPacket"] = it },
@@ -98,6 +102,23 @@ class LiuliNotificationContentTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    @Test fun 顶部后台保障卡已豁免与未豁免双态及按钮回调() {
+        batteryExempt.value = true
+        show()
+        compose.onNodeWithText("后台准时保障已就绪").assertExists()
+        compose.onNodeWithText("去豁免").assertDoesNotExist()
+        compose.onNodeWithText("自启动设置").performClick()
+        compose.waitForIdle()
+        assertEquals(true, calls["autostart"])
+
+        compose.runOnIdle { batteryExempt.value = false }
+        compose.waitForIdle()
+        compose.onNodeWithText("建议开启后台省电白名单").assertExists()
+        compose.onNodeWithText("去豁免").performClick()
+        compose.waitForIdle()
+        assertEquals(true, calls["exempt"])
     }
 
     @Test fun 已授权时不显权限卡未授权时显两钮() {
@@ -113,74 +134,70 @@ class LiuliNotificationContentTest {
         assertEquals(true, calls["sys"])
     }
 
-    @Test fun 角色消息总开关关闭时免打扰与每角色开关变灰示因() {
+    @Test fun 总开关关闭时免打扰行世界分段与每角色开关均禁点() {
         globalOn.value = false
         chars.value = listOf(character("a", "小满"))
         show()
-        compose.onNodeWithText("角色消息通知").assertExists()
-        compose.onNodeWithText("夜间免打扰", substring = false).assertExists()
+        compose.onNodeWithText("深夜免打扰").assertIsNotEnabled()
         assertTrue(
             compose.onAllNodesWithText("先开启上方的「角色消息通知」", useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty(),
         )
+        compose.onNodeWithText("全部").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("小满").performScrollTo().assertIsNotEnabled()
     }
 
-    @Test fun 免打扰关着时range文与两滑杆都不组合() {
+    @Test fun 单行深夜免打扰点开弹层调滑杆按30分钟吸附() {
+        quietOn.value = false
         show()
-        compose.onNodeWithText("22:00 – 次日 07:30").assertDoesNotExist()
+        compose.onNodeWithText("已关闭").assertExists()
         sliders().assertCountEquals(0)
+
         compose.runOnIdle { quietOn.value = true }
         compose.waitForIdle()
-        compose.onNodeWithText("22:00 – 次日 07:30").performScrollTo().assertExists()
-        sliders().assertCountEquals(2)
-    }
+        compose.onNodeWithText("22:00 – 07:30").assertExists()
+        compose.onNodeWithText("深夜免打扰").performClick()
+        compose.waitForIdle()
 
-    @Test fun 滑杆松手才写库且写吸附后的整档值() {
-        quietOn.value = true
-        show()
-        sliders()[0].performScrollTo()
-            .performSemanticsAction(SemanticsActions.SetProgress) { it(1295f) }
+        compose.onNodeWithText("22:00 – 次日 07:30").assertExists()
+        sliders().assertCountEquals(2)
+        sliders()[0].performSemanticsAction(SemanticsActions.SetProgress) { it(1295f) }
         compose.waitForIdle()
         assertEquals(1290, calls["start"])
         assertTrue("落库值必须落在 30 分钟整档上", (calls["start"] as Int) % 30 == 0)
         assertTrue("终点滑杆没被误写", calls["end"] == null)
     }
 
-    @Test fun D6_经济三档常显且可切换() {
+    @Test fun 三组胶囊分段切换与合并动态圈子双写兼容历史分歧态() {
+        otherState.value = LiuliOtherNotificationsState(
+            momentNewPostEnabled = true,
+            momentInteractionEnabled = false,
+        )
         show()
-        compose.onNodeWithText("角色经济动态").performScrollTo().assertExists()
-        compose.onNodeWithText("简要（默认）").performScrollTo().assertIsSelected()
-        compose.onNodeWithText("关闭").performScrollTo().performClick()
-        compose.waitForIdle()
-        assertEquals(EconomyNotificationTier.OFF, calls["economy"])
-    }
-
-    @Test fun B4_世界通知与六类其他通知与底部说明条齐备() {
-        show()
-        compose.onNodeWithText("世界通知").performScrollTo().assertExists()
+        compose.onNodeWithText("克制").performScrollTo().assertIsSelected()
         compose.onNodeWithText("全部").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(AppSettings.WORLD_NOTIFICATION_ALL, calls["world"])
 
-        compose.onNodeWithText("其他通知").performScrollTo().assertExists()
-        compose.onNodeWithText("红包快过期提醒").performScrollTo().performClick()
-        compose.waitForIdle()
-        assertEquals(false, calls["redPacket"])
-
-        compose.onNodeWithText("宠物照顾提醒在宠物页里管理，故事更新提醒跟随每本书自己的设置。")
-            .performScrollTo().assertExists()
-    }
-
-    @Test fun 日历三档单选与回调() {
-        show()
-        compose.onNodeWithText("两者都用（推荐）").performScrollTo().assertIsSelected()
-        compose.onNodeWithText("仅系统提醒").performScrollTo().performClick()
+        compose.onNodeWithText("系统+角色").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("仅系统").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(CalendarReminderMode.SYSTEM, calls["calendar"])
+
+        compose.onNodeWithText("简要").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("关闭").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(EconomyNotificationTier.OFF, calls["economy"])
+
+        // 历史分歧态 (newPost=true, interaction=false) 应显示开启，点击一次双写 false
+        compose.onNodeWithText("动态圈子通知").performScrollTo().assertIsOn().performClick()
+        compose.waitForIdle()
+        assertEquals(false, calls["momentCircle"])
+        compose.onNodeWithText("新动态通知").assertDoesNotExist()
+        compose.onNodeWithText("朋友圈评论和点赞").assertDoesNotExist()
     }
 
-    @Test fun 每角色空态与开关带uuid() {
+    @Test fun 每角色空态与开关带uuid与底部说明条齐备() {
         show()
         compose.onNodeWithText("还没有角色").performScrollTo().assertExists()
         compose.runOnIdle { chars.value = listOf(character("a", "小满"), character("b", "林晚")) }
@@ -188,5 +205,7 @@ class LiuliNotificationContentTest {
         compose.onNodeWithText("林晚").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(listOf("b" to true), charToggles)
+        compose.onNodeWithText("宠物照顾提醒在宠物页里管理，故事更新提醒跟随每本书自己的设置。")
+            .performScrollTo().assertExists()
     }
 }

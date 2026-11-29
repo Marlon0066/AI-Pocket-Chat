@@ -3,35 +3,30 @@ package com.situ.aichat.ui.liuli.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.situ.aichat.R
 import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.liuli.designsystem.LiuliField
 import com.situ.aichat.ui.liuli.page.LiuliGroup
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
-import com.situ.aichat.ui.liuli.page.LiuliRadioRow
 import com.situ.aichat.ui.liuli.page.LiuliRowBase
+import com.situ.aichat.ui.liuli.page.LiuliSegmentRow
 import com.situ.aichat.ui.liuli.page.LiuliToggleRow
+import com.situ.aichat.ui.settings.OfflineAtmosphereGrid
+import com.situ.aichat.ui.settings.OfflineAtmospherePreset
 import com.situ.aichat.ui.settings.narrativeDetailFooter
+import com.situ.aichat.ui.settings.narrativeDetailLabel
 
-/**
- * 线下见面设置页文案（琉璃·设置全面重构卷二）：
- * B-3 已移除无入口的自定义图片选项；见面记忆（次数 / 字数上限）已搬至「记忆」页。
- * 存储 raw 值（plain/normal/detailed/custom、particle/solidColor、stars/firefly/dust）与线下叙事 prompt 耦合，零碰。
- */
 private object ImmersiveText {
     const val INVITE_TITLE = "邀约主导权"
     const val INVITE_FOOTER =
@@ -46,10 +41,7 @@ private object ImmersiveText {
     const val INPUT_ROW_SUB = "输入框变为环境→动作→对话→内心四步输入"
 
     const val NARRATIVE_TITLE = "叙事风格"
-    const val NARRATIVE_PLAIN = "平淡"
-    const val NARRATIVE_NORMAL = "正常"
-    const val NARRATIVE_DETAILED = "细腻"
-    const val NARRATIVE_CUSTOM = "自定义"
+    val NARRATIVE_OPTIONS = listOf("plain", "normal", "detailed", "custom")
 
     const val STYLE_TITLE = "写作风格指导"
     const val STYLE_SUB = "控制整体的写作风格、对话与描写的比例"
@@ -65,23 +57,11 @@ private object ImmersiveText {
     const val AFTERGLOW_FOOTER = "见面记忆的注入条数与字数预算已统一收进「记忆」设置。"
     const val AFTERGLOW_ROW = "见面后余温消息"
     const val AFTERGLOW_SUB = "见面结束几小时后，TA 会主动发来一条回味见面的短消息"
-
-    const val BACKGROUND_TITLE = "背景"
-    const val BACKGROUND_FOOTER = "线下模式是角色邀请你面对面见面时的沉浸式叙事界面。"
-    const val BG_PARTICLE = "柔和粒子"
-    const val BG_SOLID = "纯色"
-    const val PARTICLE_STARS = "✦ 星光"
-    const val PARTICLE_FIREFLY = "✧ 萤火"
-    const val PARTICLE_DUST = "· 微尘"
-    const val BG_COLOR_LABEL = "背景色"
-    const val BG_COLOR_PLACEHOLDER = "FF6B6B"
 }
 
-private val COLOR_FIELD_WIDTH = 140.dp
 private val BLOCK_GAP = 12.dp
-private val SUB_INDENT = LiuliPageGeometry.groupPadH
 
-/** 线下见面页的写口（保留兼容参数默认值，避免破坏外部调用）。 */
+/** 线下见面页的写口（保留兼容参数默认值）。 */
 @Immutable
 data class LiuliImmersiveCallbacks(
     val onSetCharacterCanInitiate: (Boolean) -> Unit,
@@ -98,6 +78,7 @@ data class LiuliImmersiveCallbacks(
     val onSetBackgroundColor: (String) -> Unit,
 )
 
+/** 琉璃线下见面各组（卷二 §4.7：叙事 4 档分段 + 剧场 4 氛围卡）。 */
 @Composable
 internal fun ColumnScope.liuliImmersiveGroups(s: AppSettings, callbacks: LiuliImmersiveCallbacks) {
     LiuliGroup(header = ImmersiveText.INVITE_TITLE, footer = ImmersiveText.INVITE_FOOTER) {
@@ -124,11 +105,14 @@ internal fun ColumnScope.liuliImmersiveGroups(s: AppSettings, callbacks: LiuliIm
         header = ImmersiveText.NARRATIVE_TITLE,
         footer = narrativeDetailFooter(s.offlineNarrativeDetailRaw),
     ) {
-        val raw = s.offlineNarrativeDetailRaw
-        LiuliRadioRow(ImmersiveText.NARRATIVE_PLAIN, raw == "plain", { callbacks.onSetNarrativeDetail("plain") }, divider = false)
-        LiuliRadioRow(ImmersiveText.NARRATIVE_NORMAL, raw == "normal", { callbacks.onSetNarrativeDetail("normal") })
-        LiuliRadioRow(ImmersiveText.NARRATIVE_DETAILED, raw == "detailed", { callbacks.onSetNarrativeDetail("detailed") })
-        LiuliRadioRow(ImmersiveText.NARRATIVE_CUSTOM, raw == "custom", { callbacks.onSetNarrativeDetail("custom") })
+        LiuliSegmentRow(
+            title = null,
+            options = ImmersiveText.NARRATIVE_OPTIONS,
+            selected = s.offlineNarrativeDetailRaw.takeIf { it in ImmersiveText.NARRATIVE_OPTIONS } ?: "plain",
+            label = { narrativeDetailLabel(it) },
+            onSelect = callbacks.onSetNarrativeDetail,
+            divider = false,
+        )
     }
 
     if (s.offlineNarrativeDetailRaw == "custom") {
@@ -165,38 +149,20 @@ internal fun ColumnScope.liuliImmersiveGroups(s: AppSettings, callbacks: LiuliIm
         )
     }
 
-    LiuliGroup(header = ImmersiveText.BACKGROUND_TITLE, footer = ImmersiveText.BACKGROUND_FOOTER) {
-        // B-3：旧存量若为 customImage，按柔和粒子回退展示，不暴露死选项。
-        val bg = if (s.offlineBackgroundStyleRaw == "customImage") "particle" else s.offlineBackgroundStyleRaw
-        LiuliRadioRow(ImmersiveText.BG_PARTICLE, bg == "particle", { callbacks.onSetBackgroundStyle("particle") }, divider = false)
-        LiuliRadioRow(ImmersiveText.BG_SOLID, bg == "solidColor", { callbacks.onSetBackgroundStyle("solidColor") })
-        when (bg) {
-            "particle" -> {
-                val p = s.offlineParticleStyleRaw
-                LiuliRadioRow(ImmersiveText.PARTICLE_STARS, p == "stars", { callbacks.onSetParticleStyle("stars") }, modifier = Modifier.padding(start = SUB_INDENT))
-                LiuliRadioRow(ImmersiveText.PARTICLE_FIREFLY, p == "firefly", { callbacks.onSetParticleStyle("firefly") }, modifier = Modifier.padding(start = SUB_INDENT))
-                LiuliRadioRow(ImmersiveText.PARTICLE_DUST, p == "dust", { callbacks.onSetParticleStyle("dust") }, modifier = Modifier.padding(start = SUB_INDENT))
-            }
-            "solidColor" -> LiuliRowBase(verticalPadding = BLOCK_GAP) {
-                Text(
-                    ImmersiveText.BG_COLOR_LABEL,
-                    style = AppTypography.body,
-                    color = AppTheme.colors.text.primary,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(LiuliPageGeometry.tileGap))
-                LiuliField(
-                    value = s.offlineBackgroundColor,
-                    onValueChange = { callbacks.onSetBackgroundColor(it.trim().take(6)) },
-                    placeholder = ImmersiveText.BG_COLOR_PLACEHOLDER,
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Characters,
-                        keyboardType = KeyboardType.Ascii,
-                    ),
-                    modifier = Modifier.width(COLOR_FIELD_WIDTH),
-                )
-            }
-        }
+    LiuliGroup(
+        header = stringResource(R.string.offline_atmosphere_section),
+        footer = stringResource(R.string.offline_atmosphere_footer),
+    ) {
+        OfflineAtmosphereGrid(
+            selected = OfflineAtmospherePreset.fromSettings(s),
+            accentBorder = AppTheme.colors.accent.primary,
+            onSelect = { preset ->
+                callbacks.onSetBackgroundStyle(preset.backgroundStyleRaw)
+                preset.particleStyleRaw?.let(callbacks.onSetParticleStyle)
+                preset.backgroundColorHex?.let(callbacks.onSetBackgroundColor)
+            },
+            modifier = Modifier.padding(LiuliPageGeometry.groupPadH),
+        )
     }
 }
 
@@ -224,7 +190,7 @@ private fun PromptGroup(
     }
 }
 
-/** 多行组的默认最小高（契约 §6.5「输入行（T2）」的「min 96」）。 */
+/** 多行组的默认最小高。 */
 internal object LiuliMultiline {
     val MIN_HEIGHT = 96.dp
 }

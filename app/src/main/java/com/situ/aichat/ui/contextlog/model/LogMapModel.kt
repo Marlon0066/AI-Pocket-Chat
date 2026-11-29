@@ -47,9 +47,10 @@ fun buildContextMap(shape: LogRequestShape, segments: List<ContextSegment>, comp
     val p = shape.roles
     val firstNon = p.indexOfFirst { it != 's' }
     val lastNon = p.indexOfLast { it != 's' }
-    // 2. 挪位块下标
-    val savedFp = segments.firstOrNull { it.name == CacheSaverLayout.SEGMENT_NAME }?.fingerprint
-    val savedIndex = if (savedFp == null || firstNon < 0) -1 else (firstNon..lastNon).firstOrNull { shape.fingerprints.getOrNull(it) == savedFp } ?: -1
+    // 2. 挪位块下标（卷二：扩大搜索到整个消息列表，兼容新 P4 与升级前老 P0，且共用双分段名识别单源）
+    val savedSeg = segments.firstOrNull { CacheSaverLayout.isSavedBlockSegmentName(it.name) }
+    val savedFp = savedSeg?.fingerprint
+    val savedIndex = if (savedFp == null || firstNon < 0) -1 else (firstNon until shape.fingerprints.size).firstOrNull { shape.fingerprints.getOrNull(it) == savedFp } ?: -1
     val cut = comparison.cacheBreak
 
     // 3. 前置区
@@ -96,7 +97,7 @@ fun buildContextMap(shape: LogRequestShape, segments: List<ContextSegment>, comp
         )
     }
     val saved = if (savedIndex >= 0) {
-        LogMapBlock(LogMapZone.HISTORY, listOf(CacheSaverLayout.SEGMENT_NAME), 0, null, tk(savedIndex), variable = true, savedBlock = true, heightDp = heightOf(tk(savedIndex), total))
+        LogMapBlock(LogMapZone.HISTORY, listOf(savedSeg?.name ?: CacheSaverLayout.SEGMENT_NAME), 0, null, tk(savedIndex), variable = true, savedBlock = true, heightDp = heightOf(tk(savedIndex), total))
     } else null
 
     // 6. 末尾块区
@@ -105,7 +106,7 @@ fun buildContextMap(shape: LogRequestShape, segments: List<ContextSegment>, comp
         segments.filter { it.position == ContextSegment.POSITION_SUFFIX }.forEach { tail += block(LogMapZone.TAIL, listOf(it.name), null, it.estimatedTokens, variable = false) }
     } else if (lastNon >= 0) {
         // TODO(图纸未覆盖): 请求里没有任何非 system 消息（lastNon < 0）时不画末尾块，免得与前置区重复计同一批消息（§11 登记）。
-        val rest = (lastNon + 1 until tokens.size).sumOf { tk(it) }
+        val rest = (lastNon + 1 until tokens.size).filter { it != savedIndex }.sumOf { tk(it) }
         if (rest > 0) tail += block(LogMapZone.TAIL, emptyList(), LogMapLabel.TAIL_BLOCKS, rest, variable = false)
     }
 

@@ -33,29 +33,34 @@ class MeetingTimelineAnnotationTest {
 
     private fun at(iso: String): Long = Instant.parse(iso).toEpochMilli()
 
-    // ── T1-1 行格式逐字节（含 location 空→某地 / activity 空省略 / formatLabel 三档·E13）──
+    // ── T1-1 行格式逐字节（卷二绝对日期化：跨午夜不变字）──
 
     @Test fun `lineFor full location and activity past day`() {
-        // 往日档：M月D日 周X（2026-07-03 = 周五，独立计算）。
         val line = MeetingTimelineAnnotation.lineFor(row(at("2026-07-03T19:20:00Z"), "江边", "散步"), now, zone)
-        assertEquals("【时间 · 7月3日 周五 19:20 · 这中间你们线下见了一面：江边，散步】", line)
+        assertEquals("【时间 · 2026-07-03 周五 19:20 · 这中间你们线下见了一面：江边，散步】", line)
     }
 
     @Test fun `lineFor empty location falls back to 某地 today`() {
-        // 今天档 + location 空 → 某地。
         val line = MeetingTimelineAnnotation.lineFor(row(at("2026-07-10T09:05:00Z"), "", "散步"), now, zone)
-        assertEquals("【时间 · 今天 09:05 · 这中间你们线下见了一面：某地，散步】", line)
+        assertEquals("【时间 · 2026-07-10 周五 09:05 · 这中间你们线下见了一面：某地，散步】", line)
     }
 
     @Test fun `lineFor empty activity omits comma yesterday`() {
-        // 昨天档 + activity 空 → 无「，activity」后缀。
         val line = MeetingTimelineAnnotation.lineFor(row(at("2026-07-09T19:20:00Z"), "公园", ""), now, zone)
-        assertEquals("【时间 · 昨天 19:20 · 这中间你们线下见了一面：公园】", line)
+        assertEquals("【时间 · 2026-07-09 周四 19:20 · 这中间你们线下见了一面：公园】", line)
     }
 
     @Test fun `lineFor both empty gives 某地 and no activity`() {
         val line = MeetingTimelineAnnotation.lineFor(row(at("2026-07-10T23:00:00Z"), "", ""), now, zone)
-        assertEquals("【时间 · 今天 23:00 · 这中间你们线下见了一面：某地】", line)
+        assertEquals("【时间 · 2026-07-10 周五 23:00 · 这中间你们线下见了一面：某地】", line)
+    }
+
+    @Test fun `lineFor is byte-identical across midnight`() {
+        val target = row(at("2026-07-10T19:20:00Z"), "江边", "散步")
+        val before = MeetingTimelineAnnotation.lineFor(target, Instant.parse("2026-07-10T23:59:00Z"), zone)
+        val after = MeetingTimelineAnnotation.lineFor(target, Instant.parse("2026-07-11T00:01:00Z"), zone)
+        assertEquals(before, after)
+        assertEquals("【时间 · 2026-07-10 周五 19:20 · 这中间你们线下见了一面：江边，散步】", before)
     }
 
     // ── T1-2 跨度筛选（窗外/legacy/边界等值排除）+ 超 5 取最新 5（E3）──

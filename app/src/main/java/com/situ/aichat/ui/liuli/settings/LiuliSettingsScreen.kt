@@ -1,7 +1,8 @@
 package com.situ.aichat.ui.liuli.settings
 
-import android.app.Activity
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,11 +10,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -21,10 +24,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -33,7 +38,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.BuildConfig
 import com.situ.aichat.R
+import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.components.contentMaxWidth
+import com.situ.aichat.ui.designsystem.AppTheme
+import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.liuli.designsystem.LiuliSearchSlot
 import com.situ.aichat.ui.liuli.home.LiuliNoResults
 import com.situ.aichat.ui.liuli.page.LiuliGroup
@@ -41,7 +49,6 @@ import com.situ.aichat.ui.liuli.page.LiuliLargeTitle
 import com.situ.aichat.ui.liuli.page.LiuliNavRow
 import com.situ.aichat.ui.liuli.page.LiuliPage
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
-import com.situ.aichat.ui.liuli.page.LiuliValueRow
 import com.situ.aichat.ui.liuli.page.rememberLargeTitleCollapsed
 import com.situ.aichat.ui.settings.SettingsOverviewViewModel
 import com.situ.aichat.ui.settings.hub.SettingsHubEntry
@@ -49,15 +56,14 @@ import com.situ.aichat.ui.settings.hub.SettingsHubGroup
 import com.situ.aichat.ui.settings.hub.SettingsHubSnapshot
 import com.situ.aichat.ui.settings.hub.filterSettingsHub
 import com.situ.aichat.ui.settings.hub.resolvedTrailingValue
-import com.situ.aichat.util.LocaleManager
 import com.situ.aichat.work.BackgroundReliability
 
 private val PAGE_BOTTOM = 24.dp
 
 /**
- * 琉璃 2.0 设置主页（设置全面重构卷一）：
- * 与暖陶共用 [SettingsHubEntry] 目录、[SettingsOverviewViewModel] 单一快照流和行级搜索；
- * 语言弹窗放在 [LiuliPage] 内容层内，享有跨窗真玻璃质感（PITFALLS #25）。
+ * 琉璃 2.0 设置主页（卷二 §4.2）：
+ * 与暖陶共用 15 项 [SettingsHubEntry] 目录与行级搜索；语言切换已迁入「外观与语言」，
+ * 底部「关于」改居中 48dp 轻入口。
  */
 @Composable
 fun LiuliSettingsScreen(
@@ -79,20 +85,13 @@ fun LiuliSettingsScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val currentTag = LocaleManager.currentTag(context)
 
     LiuliSettingsContent(
         snapshot = snapshot,
         isBatteryExempt = isBatteryExempt,
-        currentLangTag = currentTag,
         versionName = BuildConfig.VERSION_NAME,
         onBack = onBack,
         onOpenEntry = onOpenEntry,
-        onSelectLanguage = { tag ->
-            if (tag != currentTag && LocaleManager.setLanguage(context, tag)) {
-                (context as? Activity)?.recreate()
-            }
-        },
         modifier = modifier,
     )
 }
@@ -101,16 +100,14 @@ fun LiuliSettingsScreen(
 internal fun LiuliSettingsContent(
     snapshot: SettingsHubSnapshot,
     isBatteryExempt: Boolean,
-    currentLangTag: String,
     versionName: String,
     onBack: () -> Unit,
     onOpenEntry: (SettingsHubEntry) -> Unit,
-    onSelectLanguage: (String) -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
 ) {
     var term by rememberSaveable { mutableStateOf("") }
-    var showLangDialog by rememberSaveable { mutableStateOf(false) }
+    val haptics = LocalAppHaptics.current
     val bottomInset = PAGE_BOTTOM + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val titles = SettingsHubEntry.entries.associateWith { stringResource(it.titleRes) }
@@ -126,9 +123,6 @@ internal fun LiuliSettingsContent(
         )
     } else {
         emptyList()
-    }
-    val openOrDialog: (SettingsHubEntry) -> Unit = { entry ->
-        if (entry == SettingsHubEntry.LANGUAGE) showLangDialog = true else onOpenEntry(entry)
     }
 
     LiuliPage(
@@ -169,150 +163,95 @@ internal fun LiuliSettingsContent(
                         } else {
                             LiuliGroup(header = stringResource(R.string.settings_hub_search_results)) {
                                 searchHits.forEachIndexed { idx, hit ->
-                                    val (valText, valWarn) = resolvedTrailingValue(
-                                        entry = hit.entry,
-                                        snapshot = snapshot,
-                                        isBatteryExempt = isBatteryExempt,
-                                        currentLangTag = currentLangTag,
-                                        versionName = versionName,
-                                    )
+                                    val (valText, valWarn) = resolvedTrailingValue(hit.entry, snapshot, isBatteryExempt, versionName)
                                     val sub = hit.matchedKeyword?.let {
                                         stringResource(R.string.settings_hub_search_matched, it)
                                     } ?: subtitles[hit.entry]
-                                    LiuliHubRow(
-                                        entry = hit.entry,
+                                    LiuliNavRow(
                                         title = titles[hit.entry].orEmpty(),
                                         subtitle = sub,
                                         value = valText,
                                         valueWarning = valWarn,
+                                        icon = hit.entry.icon,
+                                        tileColor = hit.entry.tileTone,
                                         divider = idx > 0,
-                                        onClick = { openOrDialog(hit.entry) },
+                                        onClick = { onOpenEntry(hit.entry) },
                                     )
                                 }
                             }
                         }
                     } else {
-                        // 顶部两张大卡
+                        // 顶部 2 列双大卡
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = LiuliPageGeometry.groupGap),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = LiuliPageGeometry.groupGap),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             SettingsHubEntry.heroEntries.forEach { entry ->
-                                val (valText, valWarn) = resolvedTrailingValue(
-                                    entry = entry,
-                                    snapshot = snapshot,
-                                    isBatteryExempt = isBatteryExempt,
-                                    currentLangTag = currentLangTag,
-                                    versionName = versionName,
-                                )
+                                val (valText, valWarn) = resolvedTrailingValue(entry, snapshot, isBatteryExempt, versionName)
                                 LiuliSettingsHeroCard(
                                     title = titles[entry].orEmpty(),
                                     value = valText.orEmpty(),
                                     icon = entry.icon,
                                     tileTone = entry.tileTone,
                                     valueWarning = valWarn,
-                                    onClick = { openOrDialog(entry) },
+                                    onClick = { onOpenEntry(entry) },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
                         }
 
-                        // 五组核心入口
+                        // 4 组 11 项核心入口
                         SettingsHubGroup.entries.forEach { group ->
                             LiuliGroup(header = stringResource(group.titleRes)) {
                                 SettingsHubEntry.entriesIn(group).forEachIndexed { idx, entry ->
-                                    val (valText, valWarn) = resolvedTrailingValue(
-                                        entry = entry,
-                                        snapshot = snapshot,
-                                        isBatteryExempt = isBatteryExempt,
-                                        currentLangTag = currentLangTag,
-                                        versionName = versionName,
-                                    )
-                                    LiuliHubRow(
-                                        entry = entry,
+                                    val (valText, valWarn) = resolvedTrailingValue(entry, snapshot, isBatteryExempt, versionName)
+                                    LiuliNavRow(
                                         title = titles[entry].orEmpty(),
                                         subtitle = subtitles[entry],
                                         value = valText,
                                         valueWarning = valWarn,
+                                        icon = entry.icon,
+                                        tileColor = entry.tileTone,
                                         divider = idx > 0,
-                                        onClick = { openOrDialog(entry) },
+                                        onClick = { onOpenEntry(entry) },
                                     )
                                 }
                             }
                         }
 
-                        // 底部两张独立卡：高级 & 关于
-                        SettingsHubEntry.footerEntries.forEach { entry ->
-                            val (valText, valWarn) = resolvedTrailingValue(
-                                entry = entry,
-                                snapshot = snapshot,
-                                isBatteryExempt = isBatteryExempt,
-                                currentLangTag = currentLangTag,
-                                versionName = versionName,
+                        // 页脚 1：高级调优与诊断独立卡
+                        val adv = SettingsHubEntry.ADVANCED
+                        LiuliGroup {
+                            LiuliNavRow(
+                                title = titles[adv].orEmpty(),
+                                subtitle = subtitles[adv],
+                                icon = adv.icon,
+                                tileColor = adv.tileTone,
+                                divider = false,
+                                onClick = { onOpenEntry(adv) },
                             )
-                            LiuliGroup {
-                                LiuliHubRow(
-                                    entry = entry,
-                                    title = titles[entry].orEmpty(),
-                                    subtitle = subtitles[entry],
-                                    value = valText,
-                                    valueWarning = valWarn,
-                                    divider = false,
-                                    onClick = { openOrDialog(entry) },
-                                )
-                            }
+                        }
+
+                        // 页脚 2：居中「关于」轻入口（48dp 最小触达高）
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable(role = Role.Button) {
+                                    haptics.light()
+                                    onOpenEntry(SettingsHubEntry.ABOUT)
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_hub_about_footer, versionName),
+                                style = AppTypography.secondary,
+                                color = AppTheme.colors.text.secondary,
+                            )
                         }
                     }
                 }
             }
         }
-
-        if (showLangDialog) {
-            LiuliLanguageDialog(
-                current = currentLangTag,
-                onDismiss = { showLangDialog = false },
-                onSelect = { tag ->
-                    showLangDialog = false
-                    onSelectLanguage(tag)
-                },
-            )
-        }
-    }
-}
-
-@Composable
-private fun LiuliHubRow(
-    entry: SettingsHubEntry,
-    title: String,
-    subtitle: String?,
-    value: String?,
-    valueWarning: Boolean,
-    divider: Boolean,
-    onClick: () -> Unit,
-) {
-    if (entry == SettingsHubEntry.LANGUAGE) {
-        LiuliValueRow(
-            title = title,
-            value = value.orEmpty(),
-            onClick = onClick,
-            icon = entry.icon,
-            tileColor = entry.tileTone,
-            subtitle = subtitle,
-            valueWarning = valueWarning,
-            divider = divider,
-        )
-    } else {
-        LiuliNavRow(
-            title = title,
-            onClick = onClick,
-            icon = entry.icon,
-            tileColor = entry.tileTone,
-            subtitle = subtitle,
-            value = value,
-            valueWarning = valueWarning,
-            divider = divider,
-        )
     }
 }

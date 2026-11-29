@@ -3,11 +3,13 @@ package com.situ.aichat.prompt.schedule
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.model.EconomicStatusTier
 import com.situ.aichat.data.model.RelationshipQuality
+import com.situ.aichat.data.model.affectField
 import com.situ.aichat.data.model.dynamicInterests
 import com.situ.aichat.data.model.intentQueue
 import com.situ.aichat.data.model.moodHistory
 import com.situ.aichat.data.model.relationshipQuality
 import com.situ.aichat.prompt.IntentExitRenderer
+import com.situ.aichat.prompt.growth.AffectMoodBridge
 import com.situ.aichat.prompt.growth.RelationshipBands
 import com.situ.aichat.prompt.memory.MemorySummarySections
 import com.situ.aichat.util.takeCodePoints
@@ -35,18 +37,49 @@ internal object ScheduleLivenessPromptSections {
 
     // ── C. 心情走向行（!backfill·图纸 §4-C）──────────────────────────────
 
-    /** 心情走向：按 timestamp 倒序取最近 5 条（KDoc 明令不可直接取列表前 N），<3 条返回 null。 */
-    fun moodTrendLine(character: CharacterEntity): String? {
-        val recent = character.moodHistory.sortedByDescending { it.timestamp }.take(5)
-        if (recent.size < 3) return null
-        val colors = recent.groupingBy { it.colorName }.eachCount()
-        val trend = when {
-            (colors["red"] ?: 0) >= 3 -> "持续低落"
-            (colors["yellow"] ?: 0) >= 3 -> "有些起伏"
-            (colors["green"] ?: 0) >= 3 -> "不错"
-            else -> "平稳"
+    private const val AFFECT_SNAPSHOT_RECENT_MS = 48L * 3600 * 1000
+    private const val AFFECT_SNAPSHOT_TREND_WINDOW_MS = 7L * 24 * 3600 * 1000
+
+    /** 心情走向：兼容低频 affect: 快照与既有近 5 条 moodHistory（≥3 条），无足量记录时回退实时情绪场。 */
+    fun moodTrendLine(
+        character: CharacterEntity,
+        nowMs: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String? {
+        val sorted = character.moodHistory.sortedByDescending { it.timestamp }
+        val affectSnapshots = sorted.filter { it.id.startsWith(AffectMoodBridge.SNAPSHOT_ID_PREFIX) }
+        val latestAffectRed48h = affectSnapshots.firstOrNull()?.let {
+            it.colorName == AffectMoodBridge.COLOR_RED && (nowMs - it.timestamp) in 0L..AFFECT_SNAPSHOT_RECENT_MS
+        } == true
+        val recentAffect7d = affectSnapshots
+            .filter { (nowMs - it.timestamp) in 0L..AFFECT_SNAPSHOT_TREND_WINDOW_MS }
+            .take(2)
+        if (
+            latestAffectRed48h ||
+            (
+                recentAffect7d.size >= 2 &&
+                    recentAffect7d.first().colorName != AffectMoodBridge.COLOR_GREEN &&
+                    recentAffect7d.any { it.colorName == AffectMoodBridge.COLOR_RED }
+                )
+        ) {
+            return "最近心情走向：持续低落"
         }
-        return "最近心情走向：$trend"
+        val recent = sorted.take(5)
+        if (recent.size >= 3) {
+            val colors = recent.groupingBy { it.colorName }.eachCount()
+            val trend = when {
+                (colors["red"] ?: 0) >= 3 -> "持续低落"
+                (colors["yellow"] ?: 0) >= 3 -> "有些起伏"
+                (colors["green"] ?: 0) >= 3 -> "不错"
+                else -> "平稳"
+            }
+            return "最近心情走向：$trend"
+        }
+        return if (AffectMoodBridge.hasSignal(character.affectField)) {
+            AffectMoodBridge.moodTrendFallback(character.affectField, nowMs, zone)
+        } else {
+            null
+        }
     }
 
     // ── D. 关系块（!backfill·图纸 §4-D）─────────────────────────────────

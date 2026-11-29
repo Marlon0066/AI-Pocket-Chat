@@ -146,7 +146,8 @@ class PromptBuilderSceneModeTest {
         assertTrue("核心规则普通版身份句", all.contains("在 APP 里"))
         assertTrue("核心规则普通版禁描写(r4)", all.contains("纯文字聊天软件"))
         assertTrue("短信腔·聊天格式在场", all.contains("【聊天格式】"))
-        assertTrue("短信腔·情绪表达在场", all.contains("【情绪表达】"))
+        assertFalse("在线情绪表达已退役", all.contains("【情绪表达】"))
+        assertFalse("在线不再注入 [mood: 指令", all.contains("[mood:"))
         assertFalse("不泄线下核心规则身份句", all.contains("面对面待在一起"))
         assertFalse("不泄沉浸式叙事（线下预设/风格守卫皆未注入）", all.contains("沉浸式叙事"))
         assertFalse("末尾无线下模式标记", all.contains("【当前处于线下见面模式】"))
@@ -302,7 +303,7 @@ class PromptBuilderSceneModeTest {
         val all = allText(msgs)
         assertTrue("脏状态按普通版核心规则", all.contains("纯文字聊天软件"))
         assertTrue("脏状态短信腔在场", all.contains("【聊天格式】"))
-        assertTrue("V-3 时间分割线恢复注入（effectiveScene=ONLINE_CHAT 门控打开）", all.contains("【时间 · "))
+        assertTrue("V-3 时间感知尾标恢复注入（effectiveScene=ONLINE_CHAT 门控打开）", all.contains("<time>2026-06-25 周四 14:56 下午</time>"))
         assertFalse("不用线下核心规则", all.contains("面对面待在一起"))
         assertFalse("末尾非线下模式", all.contains("【当前处于线下见面模式】"))
     }
@@ -338,7 +339,7 @@ class PromptBuilderSceneModeTest {
     fun t2_6_voiceCall_binarizesToOnline_keepsSmsModulesAndPlainCore() {
         val all = allText(buildOnline(AppSettings(), scene = PromptScene.VOICE_CALL))
         assertTrue("语音保留聊天格式", all.contains("【聊天格式】"))
-        assertTrue("语音保留情绪表达", all.contains("【情绪表达】"))
+        assertFalse("语音也不再注入情绪表达", all.contains("【情绪表达】"))
         assertTrue("语音用核心规则普通版", all.contains("纯文字聊天软件"))
         assertFalse("语音不走线下核心规则", all.contains("面对面待在一起"))
     }

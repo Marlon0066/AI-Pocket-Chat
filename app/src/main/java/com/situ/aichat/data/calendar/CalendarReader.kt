@@ -48,12 +48,18 @@ class CalendarReader @Inject constructor(
 
     /**
      * 近期事件的 `[#E1]` 提示词块 + 编号映射；无权限 / 无事件 → null。
-     * 窗口对齐 iOS：此刻 [nowMillis] → 后天 0 点。
+     * [stableDailyWindow] = true（智能缓存优化）时窗口起点固定为当日 0 点，避免每结束一个事件 `#E1/#E2` 重排打碎前缀缓存；
+     * false 时维持原窗口（此刻 [nowMillis] → 后天 0 点）。
      */
-    suspend fun upcomingEvents(nowMillis: Long, zone: ZoneId = ZoneId.systemDefault()): UpcomingEvents? =
+    suspend fun upcomingEvents(
+        nowMillis: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        stableDailyWindow: Boolean = false,
+    ): UpcomingEvents? =
         withContext(Dispatchers.IO) {
             if (!hasPermission()) return@withContext null
-            val events = queryEvents(nowMillis, endOfWindow(nowMillis, zone))
+            val begin = upcomingWindowStart(nowMillis, zone, stableDailyWindow)
+            val events = queryEvents(begin, endOfWindow(nowMillis, zone))
             if (events.isEmpty()) return@withContext null
             formatEventsBlock(events, nowMillis, zone)
         }
@@ -128,6 +134,10 @@ class CalendarReader @Inject constructor(
     companion object {
         private val MD_HM: DateTimeFormatter = DateTimeFormatter.ofPattern("M'月'd'日' HH:mm")
         private val HM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+        /** 提示词查询窗口起点：[stableDailyWindow]=true 固定当日 0 点，false 取 [nowMillis]。通知排程不经此函数。 */
+        internal fun upcomingWindowStart(nowMillis: Long, zone: ZoneId, stableDailyWindow: Boolean): Long =
+            if (stableDailyWindow) DateFormatters.startOfDayMillis(nowMillis, zone) else nowMillis
 
         /**
          * 事件列表 → `[#E1] 标题（相对日 M月d日 HH:mm~HH:mm · 地点）` 多行块 + `#E{n}` → 事件 id 映射。纯函数，单测。

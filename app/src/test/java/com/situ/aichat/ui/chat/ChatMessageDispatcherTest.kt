@@ -145,13 +145,19 @@ class ChatMessageDispatcherTest {
         val (d1, _, g1) = dispatcher()
         d1.onReadyToSend = {}
         d1.enqueue()
-        assertEquals((ChatMessageDispatcher.DEFAULT_WAIT_SECONDS * 1000).toLong(), g1.requested.single())
+        assertEquals(1800L, g1.requested.single())
 
-        val p2 = FakePersistence().apply { waitSeconds = 99f } // 越上限的持久值（防异常写入）
-        val (d2, _, g2) = dispatcher(persistence = p2)
-        d2.onReadyToSend = {}
-        d2.enqueue()
-        assertEquals((ChatMessageDispatcher.MAX_WAIT_SECONDS * 1000).toLong(), g2.requested.single())
+        val pLow = FakePersistence().apply { waitSeconds = 0.5f } // 旧盘下越界值（0.5s → 钳 1.2s）
+        val (dLow, _, gLow) = dispatcher(persistence = pLow)
+        dLow.onReadyToSend = {}
+        dLow.enqueue()
+        assertEquals(1200L, gLow.requested.single())
+
+        val pHigh = FakePersistence().apply { waitSeconds = 5.0f } // 旧盘上越界值（5.0s → 钳 3.2s）
+        val (dHigh, _, gHigh) = dispatcher(persistence = pHigh)
+        dHigh.onReadyToSend = {}
+        dHigh.enqueue()
+        assertEquals(3200L, gHigh.requested.single())
     }
 
     @Test
@@ -196,13 +202,13 @@ class ChatMessageDispatcherTest {
     }
 
     @Test
-    fun 自适应_P75加补偿_钳下限() {
-        // 5 个 0.1s 间隔：P75=0.1 → +0.5=0.6 在范围内
+    fun 自适应_P75加补偿_钳上下限() {
+        // 5 个 0.1s 间隔：P75=0.1 → +0.5=0.6 → 钳底 1.2s
         val fast = (0..5).map { it * 100L }
-        assertEquals(0.6f, computeAdaptiveWaitSeconds(fast)!!, 1e-4f)
-        // 5 个 9s 间隔：P75=9 → +0.5=9.5 → 钳到上限 5
+        assertEquals(1.2f, computeAdaptiveWaitSeconds(fast)!!, 1e-4f)
+        // 5 个 9s 间隔：P75=9 → +0.5=9.5 → 钳顶 3.2s
         val slow = (0..5).map { it * 9_000L }
-        assertEquals(ChatMessageDispatcher.MAX_WAIT_SECONDS, computeAdaptiveWaitSeconds(slow)!!, 1e-4f)
+        assertEquals(3.2f, computeAdaptiveWaitSeconds(slow)!!, 1e-4f)
     }
 
     @Test

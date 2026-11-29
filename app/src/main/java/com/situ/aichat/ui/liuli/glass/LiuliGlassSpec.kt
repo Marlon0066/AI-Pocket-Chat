@@ -48,6 +48,10 @@ object LiuliGlassSpec {
     // ── 影 ──
     val shadowElevation = 8.dp
     val buttonShadowElevation = 2.dp
+    /** 轻浮悬浮底栏（双脸底栏重构 §4.2）：显式 opt-in，不改 Bar/Panel 默认影高。 */
+    val floatingBarShadowOffsetY = 4.dp
+    val floatingBarShadowBlur = 10.dp
+    val floatingBarShadowElevation = 4.dp
 
     // ── 零件描边（Chip / Field / SaveBar / DraftBar / PopupMenu 沿用·卷二换零件时再议） ──
     val hairlineLight = Palette.DawnInk.copy(alpha = 0.09f)

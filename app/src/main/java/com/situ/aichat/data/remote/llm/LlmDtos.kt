@@ -27,7 +27,17 @@ data class ChatRequestDto(
     @SerialName("response_format") val responseFormat: ResponseFormatDto? = null,
     @SerialName("tool_choice") val toolChoice: String? = null,
     @SerialName("stream_options") val streamOptions: StreamOptionsDto? = null,
+    /** OpenAI 直连缓存分桶键（卷二 §3.4：仅 `api.openai.com` 发，截 64 字，null 省略）。 */
+    @SerialName("prompt_cache_key") val promptCacheKey: String? = null,
 )
+
+/** OpenRouter Claude 显式缓存断点标记（卷二 §3.4：`{"type":"ephemeral"}`）。 */
+@Serializable
+data class CacheControlDto(val type: String = "ephemeral") {
+    companion object {
+        val EPHEMERAL = CacheControlDto("ephemeral")
+    }
+}
 
 @Serializable(with = ChatMessageDtoSerializer::class)
 data class ChatMessageDto(

@@ -109,7 +109,7 @@ class PromptBuilderQuoteLineTest {
         )
         assertTrue(
             "实际：${quotingTurnText(msgs)}",
-            quotingTurnText(msgs).startsWith("【司徒在回复你 8月17日 周一 09:12 说的这句：「晚上七点老地方」】\n好"),
+            quotingTurnText(msgs).startsWith("【司徒在回复你 2026-08-17 周一 09:12 说的这句：「晚上七点老地方」】\n好"),
         )
     }
 
@@ -141,7 +141,7 @@ class PromptBuilderQuoteLineTest {
         )
         val text = quotingTurnText(msgs)
         assertTrue("实际：$text", text.startsWith("【司徒在回复你先前说的这句：「晚上七点老地方」】\n好"))
-        assertFalse("线下不许冒出时间锚", text.contains("8月17日"))
+        assertFalse("线下不许冒出时间锚", text.contains("2026-08-17"))
     }
 
     // ---- 决策三：引用到的表情走语义，而不是零信息的 `[表情包]` ----
@@ -157,7 +157,7 @@ class PromptBuilderQuoteLineTest {
         val text = quotingTurnText(msgs)
         assertTrue(
             "实际：$text",
-            text.startsWith("【司徒在回复你 8月17日 周一 09:12 说的这句：「[非语言情绪：无奈地摊手]」】\n好"),
+            text.startsWith("【司徒在回复你 2026-08-17 周一 09:12 说的这句：「[非语言情绪：无奈地摊手]」】\n好"),
         )
         assertFalse("内部标签绝不许漏给模型", text.contains("[sticker:"))
         assertFalse("零信息的显示串不该进提示词", text.contains("[表情包]"))
@@ -185,7 +185,7 @@ class PromptBuilderQuoteLineTest {
         assertTrue("实际：${quotingTurnText(msgs)}", quotingTurnText(msgs).startsWith("【用户在回复你 "))
     }
 
-    // ---- 回归守卫：不带引用的消息一个字都不许变（B1） ----
+    // ---- 回归守卫：不带引用的消息不注入任何引用旁注（B1） ----
 
     @Test
     fun `没有引用的用户消息不注入任何旁注`() {
@@ -197,7 +197,10 @@ class PromptBuilderQuoteLineTest {
             timestamp = at(2026, 8, 20, 20, 55),
         )
         val msgs = build(history = listOf(plain), refs = emptyMap())
-        assertTrue("实际：${quotingTurnText(msgs)}", quotingTurnText(msgs) == "在干嘛")
+        assertTrue(
+            "实际：${quotingTurnText(msgs)}",
+            quotingTurnText(msgs) == "在干嘛\n<time>2026-08-20 周四 20:55 晚上</time>",
+        )
     }
 
     @Test
@@ -207,7 +210,10 @@ class PromptBuilderQuoteLineTest {
             history = listOf(quotedMessage(), quotingMessage(snapshot = "")),
             refs = mapOf("q1" to QuotedMessageRef(timestampMillis = quotedAt, rawContent = "晚上七点老地方")),
         )
-        assertTrue("实际：${quotingTurnText(msgs)}", quotingTurnText(msgs) == "好")
+        assertTrue(
+            "实际：${quotingTurnText(msgs)}",
+            quotingTurnText(msgs) == "好\n<time>2026-08-20 周四 20:55 晚上</time>",
+        )
     }
     @Test
     fun `引用一张老红包卡时_报文里只有脱敏快照绝无金额`() {
@@ -229,7 +235,7 @@ class PromptBuilderQuoteLineTest {
         val text = quotingTurnText(msgs)
 
         assertTrue("应回退落库脱敏快照并照给时间锚，实际：$text",
-            text.startsWith("【司徒在回复你 8月17日 周一 09:12 说的这句：「🧧 红包」】\n好"))
+            text.startsWith("【司徒在回复你 2026-08-17 周一 09:12 说的这句：「🧧 红包」】\n好"))
         val whole = msgs.joinToString("\n") { it.content.orEmpty() }
         assertFalse("红包金额绝不许进提示词", whole.contains("88"))
         assertFalse("原始 JSON 绝不许进提示词", whole.contains("red_packet"))

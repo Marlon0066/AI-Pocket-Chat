@@ -56,12 +56,19 @@ class LlmClientProviderAdaptWiringTest {
     private val deepseek = cfg(ApiProviderType.DEEPSEEK, "https://api.deepseek.com/v1", "deepseek-v4-flash")
     private val claude = cfg(ApiProviderType.ANTHROPIC, "https://api.anthropic.com", "claude-sonnet-4-5")
     private val openRouterClaude = cfg(ApiProviderType.OPENROUTER, "https://openrouter.ai/api/v1", "anthropic/claude-sonnet-4-5")
+    private val openRouterDeepSeek = cfg(ApiProviderType.OPENROUTER, "https://openrouter.ai/api/v1", "deepseek/deepseek-v4-flash")
+    private val directOpenAi = cfg(ApiProviderType.OPENAI_COMPATIBLE, "https://api.openai.com/v1", "gpt-5")
+    private val relayOpenAi = cfg(ApiProviderType.OPENAI_COMPATIBLE, "https://relay.example.com/v1", "gpt-5")
     private val grok = cfg(ApiProviderType.OPENAI_COMPATIBLE, "https://api.x.ai/v1", "grok-4")
     private val miniMax = cfg(ApiProviderType.MINIMAX, "https://api.minimaxi.com/v1", "MiniMax-M2")
 
     private val paramRejection =
         """{"error":{"message":"Unsupported parameter: 'max_tokens' is not supported with this model. """ +
             """Use 'max_completion_tokens' instead.","type":"invalid_request_error","param":"max_tokens"}}"""
+    private val maxTokensTooLarge =
+        """{"error":{"message":"max_tokens must be <= 4096","type":"invalid_request_error","param":"max_tokens"}}"""
+    private val temperatureRejection =
+        """{"error":{"message":"Unsupported parameter: 'temperature' is not supported with this model.","type":"invalid_request_error","param":"temperature"}}"""
 
     private fun completionJson(content: String, finishReason: String = "stop") =
         """{"choices":[{"message":{"content":"$content"},"finish_reason":"$finishReason"}]}"""
@@ -151,21 +158,24 @@ class LlmClientProviderAdaptWiringTest {
     }
 
     @Test
-    fun `E11_流式首调400换名重试_第二发头与改写仍在`() = runBlocking {
+    fun `E11_流式首调400换名重试_第二发头与改写及OpenRouter断点仍在`() = runBlocking {
         val client = clientResponding(400 to paramRejection, 200 to sseBody("她推开门"))
         val contents = client.streamChat(messages = chat, config = openRouterClaude, maxTokens = 1_000, sessionKey = "conv-3")
             .filterIsInstance<StreamToken.Content>().toList()
         assertEquals("她推开门", contents.joinToString("") { it.text })
         assertEquals(2, bodies.size)
         assertTrue(bodies[1], bodies[1].contains("\"max_completion_tokens\":1000"))
+        val expectedWithBreakpoints = OpenRouterCacheControl.injectBreakpoints(adaptedChat)
         for (i in 0..1) {
             assertEquals("第 ${i + 1} 发", "apc-conv-3", headers[i]["x-session-id"])
-            assertEquals("第 ${i + 1} 发", encoded(adaptedChat), messagesOf(bodies[i]))
+            assertEquals("第 ${i + 1} 发", encoded(expectedWithBreakpoints), messagesOf(bodies[i]))
+            assertTrue("含显式 ephemeral 断点", bodies[i].contains(""""cache_control":{"type":"ephemeral"}"""))
+            assertFalse("非 OpenAI 不发 prompt_cache_key", bodies[i].contains("prompt_cache_key"))
         }
     }
 
     @Test
-    fun `E11_非流式换名后撞限升额_三发都带头且都改写`() = runBlocking {
+    fun `E11_非流式换名后撞限升额_三发都带头且都改写与断点`() = runBlocking {
         val client = clientResponding(
             400 to paramRejection,
             200 to completionJson("半截", "length"),
@@ -174,10 +184,71 @@ class LlmClientProviderAdaptWiringTest {
         val result = client.completion(messages = chat, config = openRouterClaude, maxTokens = 1_000, sessionKey = "conv-4")
         assertEquals("完整", result)
         assertEquals(3, bodies.size)
+        val expectedWithBreakpoints = OpenRouterCacheControl.injectBreakpoints(adaptedChat)
         for (i in 0..2) {
             assertEquals("第 ${i + 1} 发", "apc-conv-4", headers[i]["x-session-id"])
-            assertEquals("第 ${i + 1} 发", encoded(adaptedChat), messagesOf(bodies[i]))
+            assertEquals("第 ${i + 1} 发", encoded(expectedWithBreakpoints), messagesOf(bodies[i]))
         }
+    }
+
+    @Test
+    fun `E14_E15_直连OpenAI首调与三条400重试均发prompt_cache_key且不发cache_control`() = runBlocking {
+        // 换名重试
+        val swapClient = clientResponding(400 to paramRejection, 200 to sseBody("好"))
+        swapClient.streamChat(messages = chat, config = directOpenAi, maxTokens = 1_000, sessionKey = "conv-oa").toList()
+        assertEquals(2, bodies.size)
+        bodies.forEach { body ->
+            assertTrue(body, body.contains(""""prompt_cache_key":"apc-conv-oa""""))
+            assertFalse(body, body.contains("cache_control"))
+        }
+
+        // 降额重试
+        bodies.clear()
+        val clampClient = clientResponding(400 to maxTokensTooLarge, 200 to sseBody("好"))
+        clampClient.streamChat(messages = chat, config = directOpenAi, maxTokens = 32_000, sessionKey = "conv-clamp").toList()
+        assertEquals(2, bodies.size)
+        bodies.forEach { body ->
+            assertTrue(body, body.contains(""""prompt_cache_key":"apc-conv-clamp""""))
+            assertFalse(body, body.contains("cache_control"))
+        }
+
+        // 去温度重试
+        bodies.clear()
+        val dropTempClient = clientResponding(400 to temperatureRejection, 200 to sseBody("好"))
+        dropTempClient.streamChat(messages = chat, config = directOpenAi, temperature = 0.8, sessionKey = "conv-temp").toList()
+        assertEquals(2, bodies.size)
+        bodies.forEach { body ->
+            assertTrue(body, body.contains(""""prompt_cache_key":"apc-conv-temp""""))
+            assertFalse(body, body.contains("cache_control"))
+        }
+
+        // 非流式 completion 同样携带
+        bodies.clear()
+        val compClient = clientResponding(200 to completionJson("好"))
+        compClient.completion(messages = chat, config = directOpenAi, sessionKey = "conv-comp")
+        assertTrue(bodies.single(), bodies.single().contains(""""prompt_cache_key":"apc-conv-comp""""))
+        assertFalse(bodies.single(), bodies.single().contains("cache_control"))
+    }
+
+    @Test
+    fun `E14_OpenRouterDeepSeek与国内中转站与直连Anthropic均不泄漏两协议字段`() = runBlocking {
+        val c1 = clientResponding(200 to sseBody("好"))
+        c1.streamChat(messages = chat, config = openRouterDeepSeek, sessionKey = "conv-or-ds").toList()
+        assertEquals("apc-conv-or-ds", headers.single()["x-session-id"])
+        assertFalse(bodies.single(), bodies.single().contains("cache_control"))
+        assertFalse(bodies.single(), bodies.single().contains("prompt_cache_key"))
+
+        bodies.clear(); headers.clear()
+        val c2 = clientResponding(200 to sseBody("好"))
+        c2.streamChat(messages = chat, config = relayOpenAi, sessionKey = "conv-relay").toList()
+        assertFalse(bodies.single(), bodies.single().contains("cache_control"))
+        assertFalse(bodies.single(), bodies.single().contains("prompt_cache_key"))
+
+        bodies.clear(); headers.clear()
+        val c3 = clientResponding(200 to sseBody("好"))
+        c3.streamChat(messages = chat, config = claude, sessionKey = "conv-anth").toList()
+        assertFalse(bodies.single(), bodies.single().contains("cache_control"))
+        assertFalse(bodies.single(), bodies.single().contains("prompt_cache_key"))
     }
 
     @Test

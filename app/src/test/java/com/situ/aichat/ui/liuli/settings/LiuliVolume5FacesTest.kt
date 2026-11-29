@@ -44,8 +44,8 @@ class LiuliVolume5FacesTest {
 
     @Test fun 三十处包装与暖陶逐一同签名() {
         PINS.forEach(::check)
-        // 三十五处包装（含卷一「高级」+ 卷二「语音」「记忆提示词」+ 卷三「日程」「宠物」「钱包」）。
-        assertEquals(35, PINS.size)
+        // 三十七处包装（含卷二新增「日常陪伴」五合一与「日记与朋友圈」二合一）。
+        assertEquals(37, PINS.size)
     }
 
     @Test fun 参数个数逐条钉死() {
@@ -53,6 +53,7 @@ class LiuliVolume5FacesTest {
         assertEquals(1, declaredParams(FACES_B, "SkinnedMemoryHubScreen"))
         assertEquals(1, declaredParams(FACES_B, "SkinnedMemoryPromptsScreen"))
         assertEquals(3, declaredParams(FACES_B, "SkinnedGrowthSettingsScreen"))
+        assertEquals(2, declaredParams(FACES_B, "SkinnedReplyRuleSettingsScreen"))
         assertEquals(6, declaredParams(FACES_C, "SkinnedApiConfigScreen"))
         assertEquals(2, declaredParams(FACES_C, "SkinnedApiConfigEditScreen"))
         assertEquals(2, declaredParams(FACES_C, "SkinnedQrScanScreen"))
@@ -60,6 +61,8 @@ class LiuliVolume5FacesTest {
         assertEquals(1, declaredParams(FACES_C, "SkinnedScheduleSettingsScreen"))
         assertEquals(1, declaredParams(FACES_C, "SkinnedPetSettingsScreen"))
         assertEquals(2, declaredParams(FACES_C, "SkinnedWalletSettingsScreen"))
+        assertEquals(2, declaredParams(FACES_C, "SkinnedCompanionSettingsScreen"))
+        assertEquals(2, declaredParams(FACES_C, "SkinnedDiaryAndMomentSettingsScreen"))
         assertEquals(2, declaredParams(FACES_C, "SkinnedAboutScreen"))
         assertEquals(3, declaredParams(FACES_DIARY, "SkinnedDiaryPromptSettingsScreen"))
         assertEquals(2, declaredParams(FACES_BACKUP, "SkinnedBackupScreen"))
@@ -106,6 +109,8 @@ class LiuliVolume5FacesTest {
             Pin(FACES_C, "SkinnedBackgroundReliabilityScreen", WARM_SETTINGS + "BackgroundReliabilityScreenKt", "BackgroundReliabilityScreen", 0),
             Pin(FACES_C, "SkinnedKernelObservatoryScreen", WARM_SETTINGS + "KernelObservatoryScreenKt", "KernelObservatoryScreen", 1),
             Pin(FACES_C, "SkinnedAdvancedSettingsScreen", WARM_SETTINGS + "AdvancedSettingsScreenKt", "AdvancedSettingsScreen", 1),
+            Pin(FACES_C, "SkinnedCompanionSettingsScreen", WARM_SETTINGS + "CompanionSettingsScreenKt", "CompanionSettingsScreen", 2),
+            Pin(FACES_C, "SkinnedDiaryAndMomentSettingsScreen", WARM_SETTINGS + "DiaryAndMomentSettingsScreenKt", "DiaryAndMomentSettingsScreen", 2),
             Pin(FACES_DIARY, "SkinnedDiarySettingsScreen", "com.situ.aichat.ui.diary.DiarySettingsScreenKt", "DiarySettingsScreen", 1),
             Pin(FACES_DIARY, "SkinnedDiaryPromptSettingsScreen", "com.situ.aichat.ui.diary.DiaryPromptSettingsScreenKt", "DiaryPromptSettingsScreen", 1),
             Pin(FACES_DIARY, "SkinnedDiaryPromptPreviewScreen", "com.situ.aichat.ui.diary.DiaryPromptPreviewScreenKt", "DiaryPromptPreviewScreen", 1),

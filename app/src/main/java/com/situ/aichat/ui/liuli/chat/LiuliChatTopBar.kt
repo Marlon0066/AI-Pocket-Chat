@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
+import com.situ.aichat.prompt.growth.AffectMoodTone
 import com.situ.aichat.ui.chat.truncateScheduleSubtitle
 import com.situ.aichat.ui.components.AppMotion
 import com.situ.aichat.ui.components.CharacterAvatar
@@ -43,6 +44,7 @@ import com.situ.aichat.ui.liuli.designsystem.LiuliShapes
 import com.situ.aichat.ui.liuli.designsystem.LiuliTheme
 import com.situ.aichat.ui.liuli.designsystem.liuliPressLight
 import com.situ.aichat.ui.liuli.glass.liuliGlass
+import com.situ.aichat.ui.liuli.glass.liuliGlassContainer
 import com.situ.aichat.ui.liuli.page.liuliFootprint
 import com.situ.aichat.ui.theme.LocalIsDarkTheme
 
@@ -73,21 +75,24 @@ internal fun LiuliChatTopBar(
     canStartCall: Boolean,
     onStartCall: () -> Unit,
     modifier: Modifier = Modifier,
+    affectTone: AffectMoodTone? = null,
 ) {
     val colors = AppTheme.colors
     val dark = LocalIsDarkTheme.current
     val onGlass = LiuliTheme.onGlass
+    val reduceMotion = rememberReduceMotion()
     val openProfileLabel = stringResource(R.string.chat_open_profile)
     // B2 照抄：会话/角色都未就绪前不显假名（占位圆恒定高度·无跳变）。
     val displayName = if (loading) "" else characterName.ifEmpty { "聊天" }
     // 心情圈取色与呼吸圈本体 2026-09-05 卷二C C6c 只搬不改抽到 LiuliMoodRing.kt（空会话引导共用同一枚）。
-    val ringColor = liuliMoodRingColor(moodEmoji)
+    val ringColor = liuliMoodRingColor(affectTone, moodEmoji)
 
     Row(
         modifier = modifier
             .statusBarsPadding()
             .padding(start = LiuliChatGeometry.topBarSide, end = LiuliChatGeometry.topBarSide, top = LiuliChatGeometry.topBarInsetTop)
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .liuliGlassContainer(mergeDistance = TOP_BAR_GLASS_MERGE_DISTANCE, reduceMotion = reduceMotion),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LiuliChatGeometry.topBarPieceGap),
     ) {
@@ -110,7 +115,7 @@ internal fun LiuliChatTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            LiuliMoodRing(ringColor = ringColor, size = 40.dp, breathing = !rememberReduceMotion()) {
+            LiuliMoodRing(ringColor = ringColor, size = 40.dp, breathing = !reduceMotion) {
                 if (loading) {
                     Box(Modifier.size(34.dp).clip(CircleShape).background(colors.surface.sunken))
                 } else {
@@ -204,4 +209,7 @@ private fun LiuliTopBarSubtitleContent(
         overflow = TextOverflow.Ellipsis,
     )
 }
+
+/** 聊天顶栏液态玻璃融合距离（Haze 2.1 卷一 §4.1 锁定 8dp，严格小于静止片间距 10dp 零粘连）。 */
+private val TOP_BAR_GLASS_MERGE_DISTANCE = 8.dp
 

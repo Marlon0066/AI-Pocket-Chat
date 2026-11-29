@@ -56,11 +56,11 @@ internal object PromptQuoteLine {
     ): String {
         val target = if (quotedSenderRole == "user") "自己" else "你"
         val anchor = if (quotedTimestampMillis != null && now != null) {
-            HistoryTimeDivider.formatLabel(quotedTimestampMillis, now, zone)
+            MessageTimestampTag.formatShort(quotedTimestampMillis, zone)
         } else {
             null
         }
-        // 有锚：「在回复你 8月17日 周日 09:12 说的这句」；无锚：「在回复你先前说的这句」（逐字锁定·图纸 §3.2）。
+        // 有锚：「在回复你 2026-08-17 周一 09:12 说的这句」；无锚：「在回复你先前说的这句」（卷二绝对日期化）。
         val middle = if (anchor != null) " $anchor " else "先前"
         return "【${userName}在回复${target}${middle}说的这句：「${truncate(quotedContent)}」】"
     }

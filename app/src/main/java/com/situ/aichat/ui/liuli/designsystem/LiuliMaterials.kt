@@ -48,8 +48,14 @@ object LiuliMaterials {
     /** 未选标签 / 搜索槽 / 未选选项卡底（稿 chipBg）。 */
     fun chipFill(dark: Boolean): Color = Color.White.copy(alpha = if (dark) 0.07f else 0.55f)
 
-    /** 输入框底（稿 fieldBg）。 */
-    fun fieldFill(dark: Boolean): Color = Color.White.copy(alpha = if (dark) 0.06f else 0.62f)
+    /** 输入框微凹槽底（Haze 2.1 卷一 §4.3 销挂账 A-1：浅 #ECE9F1@75% 叠白呈 #F1EEF4；深纯黑@20%）。 */
+    fun fieldFill(dark: Boolean): Color = if (dark) Color.Black.copy(alpha = 0.20f) else Palette.DawnSunken.copy(alpha = 0.75f)
+
+    /** 输入框未聚焦 1dp 轮廓边（浅柔墨 14% 叠白呈 #E1E0E4；深白 14%）。 */
+    fun fieldRim(dark: Boolean): Color = if (dark) Color.White.copy(alpha = 0.14f) else Palette.DawnInk.copy(alpha = 0.14f)
+
+    /** 输入框底外沿 1px 迎光唇线（塑造微凹边缘：浅白 85% / 深白 8%）。 */
+    fun fieldBottomLip(dark: Boolean): Color = Color.White.copy(alpha = if (dark) 0.08f else 0.85f)
 
     /** 分段轨（稿 segBg）。 */
     fun segTrack(dark: Boolean): Color = if (dark) Color.White.copy(alpha = 0.07f) else Palette.DawnInk.copy(alpha = 0.06f)

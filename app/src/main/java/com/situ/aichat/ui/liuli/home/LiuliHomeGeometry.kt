@@ -48,33 +48,25 @@ internal object LiuliHomeGeometry {
     val unreadHeight: Dp = 20.dp
     val unreadSidePadding: Dp = 7.dp
 
-    // ── 玻璃底栏（§4.1·E 表） ────────────────────────────────────────────────────
-    val tabBar: Dp = 66.dp
-    val tabBarSide: Dp = 12.dp
+    // ── 玻璃底栏（双脸底栏同心琉璃与液态透镜重构 §4.2） ─────────────────────────
+    val tabBar: Dp = 60.dp
+    /** 屏侧边距 20dp，与主页四屏卡片视觉边缘对齐。 */
+    val tabBarSide: Dp = gutter
     val tabBarBottom: Dp = 12.dp
-    /** 当前 Tab 的玻璃透镜丸：72×46 扁透镜（用户 2026-09-06 拍板「丸甲 + 形状 B」·原 64×52 平染）。 */
-    val tabPillWidth: Dp = 72.dp
-    val tabPillHeight: Dp = 46.dp
-    /** 丸在 66 高栏内的顶距（(66 − 46) / 2 = 10）。 */
-    val tabPillTop: Dp = (tabBar - tabPillHeight) / 2
-    /** Tab 槽高 52（≥ 48 触达·丸只是视觉，槽不跟丸变矮）。 */
-    val tabSlot: Dp = 52.dp
-    /** 槽在 66 高栏内的上下留白（(66 − 52) / 2 = 7）。 */
-    val tabBarVPad: Dp = (tabBar - tabSlot) / 2
-    val tabMini: Dp = 44.dp
-    val tabIcon: Dp = 24.dp
-    val tabMiniIcon: Dp = 20.dp
-    val tabMiniStart: Dp = 12.dp
-    val tabMiniEnd: Dp = 16.dp
-    val tabMiniGap: Dp = 6.dp
-    val tabLabelGap: Dp = 3.dp
-    /** 徽章：16 高 min 16 宽，贴图标右上偏移 +6 / −4。 */
+    /** 同心内距（上/下/左/右四边等距 4dp）。 */
+    val tabBarInset: Dp = 4.dp
+    /** Tab 槽与同心内囊高 = 60 − 4 × 2 = 52dp（≥ 48dp 无障碍触达）。 */
+    val tabSlot: Dp = tabBar - tabBarInset * 2
+    val tabIcon: Dp = 22.dp
+    val tabLabelGap: Dp = 2.dp
+    /** 徽章：16 高 min 16 宽，贴图标右上偏移 +7 / −3。 */
     val badge: Dp = 16.dp
-    val badgeOffsetX: Dp = 6.dp
-    val badgeOffsetY: Dp = (-4).dp
-    /** 缩丸 / 展开的滚动累计阈值。 */
-    val collapseThreshold: Dp = 24.dp
-    /** 列表底留白 = 12 + 66 + 12（不含导航栏 inset·调用方另加）。 */
+    val badgeOffsetX: Dp = 7.dp
+    val badgeOffsetY: Dp = (-3).dp
+    /** 屏底渐进柔雾带：高出底栏顶 20dp，导航栏之上总高 = 12 + 60 + 20 = 92dp。 */
+    val bottomEdgeTail: Dp = 20.dp
+    val bottomEdgeAboveNav: Dp = tabBarBottom + tabBar + bottomEdgeTail
+    /** 列表底留白 = 12 + 60 + 12 = 84dp（不含导航栏 inset·调用方另加）。 */
     val listBottomInset: Dp = tabBarBottom + tabBar + tabBarBottom
 
     // ── 卡片流（§3.2「卡片」） ───────────────────────────────────────────────────

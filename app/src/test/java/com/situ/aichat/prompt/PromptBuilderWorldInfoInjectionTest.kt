@@ -44,7 +44,11 @@ class PromptBuilderWorldInfoInjectionTest {
 
     private fun strings() = PromptStrings(RuntimeEnvironment.getApplication())
 
-    private fun build(worldInfo: WorldInfoActivationResult?): List<ChatMessageDto> {
+    // 卷二起默认开智能缓存优化：未区分常驻/触发的旧世界书结果会进 P4 挪位块（由 PromptBuilderCacheSaverTest 专测）；
+    // 本组聚焦世界书四锚点夹住角色身份、宏替换与前后置分段，采用 classicSettings（关缓存优化）并在前后桶用例同时验常驻条目留前缀。
+    private val classicSettings = AppSettings(cacheSaverEnabled = false)
+
+    private fun build(worldInfo: WorldInfoActivationResult?, appSettings: AppSettings = classicSettings): List<ChatMessageDto> {
         val character = CharacterEntity(uuid = "c1", name = "小雨", creationDate = 0L)
         val messages = listOf(
             MessageEntity(messageUUID = "u1", conversationUuid = "c1", roleRaw = "user", content = "第一句聊天", timestamp = 1L),
@@ -55,7 +59,7 @@ class PromptBuilderWorldInfoInjectionTest {
             character = character,
             sortedMessages = messages,
             userProfile = null,
-            appSettings = AppSettings(),
+            appSettings = appSettings,
             strings = strings(),
             worldInfo = worldInfo,
             now = fixedNow,
@@ -134,7 +138,7 @@ class PromptBuilderWorldInfoInjectionTest {
             character = character,
             sortedMessages = emptyList(),
             userProfile = user,
-            appSettings = AppSettings(),
+            appSettings = classicSettings,
             strings = strings(),
             worldInfo = world(before = "{{CHAR}}与{{User}}在{{NOW}}相遇"),
             now = fixedNow,
@@ -155,7 +159,7 @@ class PromptBuilderWorldInfoInjectionTest {
             character = character,
             sortedMessages = messages,
             userProfile = null,
-            appSettings = AppSettings(),
+            appSettings = classicSettings,
             strings = strings(),
             worldInfo = world(before = "前设定", after = "后设定", suffix = "尾设定"),
             now = fixedNow,

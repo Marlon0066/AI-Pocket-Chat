@@ -106,6 +106,10 @@ class NotificationSettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setEconomyNotificationTier(tier.raw) }
     }
 
+    fun setMomentNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setMomentNotificationsEnabled(enabled) }
+    }
+
     fun setMomentNewPostEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setMomentNewPostNotificationEnabled(enabled) }
     }

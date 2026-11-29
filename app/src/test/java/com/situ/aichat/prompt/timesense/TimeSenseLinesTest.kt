@@ -64,13 +64,12 @@ class TimeSenseLinesTest {
     }
 
     @Test
-    fun `E19_间隔行_恰5分钟出_4分59秒不出_约只出现一次`() {
-        assertEquals("这条消息距离上条过去了约 5 分钟", lines(300).gapLine)
+    fun `E8_卷二在线聊天gapLine恒为null`() {
+        assertNull(lines(300).gapLine)
         assertNull(lines(299).gapLine)
         assertNull(lines(null).gapLine)
-        assertEquals("这条消息距离上条过去了约 25 分钟", lines(25 * 60).gapLine)
-        assertEquals("这条消息距离上条过去了约 6 小时", lines(6 * 3600).gapLine)
-        assertFalse(lines(25 * 60).gapLine!!.contains("约约"))
+        assertNull(lines(25 * 60).gapLine)
+        assertNull(lines(6 * 3600).gapLine)
     }
 
     @Test
@@ -96,26 +95,28 @@ class TimeSenseLinesTest {
         assertEquals("普通日无日子行", emptyList<String>(), lines(null).calendarLines)
     }
 
-    // MARK: - 现在卡装配（§3.5 ④·M3–M6）
+    // MARK: - 现在卡装配（卷二：无 gapLine / 无 PAUSE_DAMPENER，保留日子/相识/作息与 ≥2h 五档提醒）
 
     private fun block(anchor: String) = anchor.substringAfter("<time_context>\n").substringBefore("\n</time_context>").split("\n")
 
     @Test
-    fun `现在卡_在线聊天整张_日子行在现在行后_间隔行取代旧行_附言按序`() {
+    fun `现在卡_在线聊天整张_无gapLine与降温句_保留日子行与五档`() {
         val now = at(2026, 9, 26, 21, 40)
         val sense = TimeSenseLines.build(ChatTimeSense(5 * 3600 - 60, null), days(LocalDate.of(2026, 9, 26)), now, zone)
         val out = TimeAnchorFormatter.buildTimeAnchor(now, now.minusSeconds(5 * 3600), sense = sense)
         assertEquals(
             "<time_context>\n现在：2026-09-26 周六 21:40（晚上）\n今天：中秋节假期第 2 天（9月25日–9月27日）\n" +
-                "这条消息距离上条过去了约 5 小时\n</time_context>\n" +
-                "↑ 以上是此刻的真实时间，以它为准。$pause$calendarOnce" +
+                "</time_context>\n" +
+                "↑ 以上是此刻的真实时间，以它为准。$calendarOnce" +
                 "这几个小时你在过自己的生活，现在才重新拿起手机。前面聊的还算近，接得上就自然接。$persistent",
             out,
         )
+        assertFalse(out.contains("这条消息距离上条过去了"))
+        assertFalse(out.contains(pause))
     }
 
     @Test
-    fun `现在卡_相识行在日子行之后_作息行在间隔行之后`() {
+    fun `现在卡_相识行在日子行之后_作息行在相识行之后`() {
         val now = at(2026, 9, 26, 4, 0)
         val sense = TimeSenseLines.build(ChatTimeSense(600, "20:00–01:00"), days(LocalDate.of(2026, 9, 26)), now, zone)
         val acq = TimeAnchorFormatter.AcquaintanceFacts(firstMessageDate = at(2026, 6, 1, 10, 0).toEpochMilli(), streakCount = 3)
@@ -125,7 +126,6 @@ class TimeSenseLinesTest {
                 "现在：2026-09-26 周六 04:00（深夜）",
                 "今天：中秋节假期第 2 天（9月25日–9月27日）",
                 "你和小明是 2026-06-01 第一次聊天认识的，到今天相识 117 天。",
-                "这条消息距离上条过去了约 10 分钟",
                 "小明过去一个月的消息大多在 20:00–01:00 之间，这个钟点前后还没来找过你",
             ),
             block(out),
@@ -147,18 +147,27 @@ class TimeSenseLinesTest {
     }
 
     @Test
-    fun `无日子时不加日子附言_短间隔无五档`() {
+    fun `E8_12分钟短间隔无gapLine无降温句无五档_4天大间隔保留五档与话题优先级`() {
         val now = at(2026, 7, 10, 21, 40)
-        val out = TimeAnchorFormatter.buildTimeAnchor(now, now.minusSeconds(420), sense = lines(420))
+        val shortOut = TimeAnchorFormatter.buildTimeAnchor(now, now.minusSeconds(12 * 60), sense = lines(12 * 60))
         assertEquals(
-            "<time_context>\n现在：2026-07-10 周五 21:40（晚上）\n这条消息距离上条过去了约 7 分钟\n</time_context>\n" +
-                "↑ 以上是此刻的真实时间，以它为准。$pause",
-            out,
+            "<time_context>\n现在：2026-07-10 周五 21:40（晚上）\n</time_context>\n" +
+                "↑ 以上是此刻的真实时间，以它为准。",
+            shortOut,
         )
+        assertFalse(shortOut.contains("这条消息距离上条过去了"))
+        assertFalse(shortOut.contains(pause))
+
+        val longOut = TimeAnchorFormatter.buildTimeAnchor(now, now.minusSeconds(4L * 86400), sense = lines(4L * 86400))
+        assertFalse(longOut.contains("这条消息距离上条过去了"))
+        assertFalse(longOut.contains(pause))
+        assertTrue(longOut.contains(TimeAnchorFormatter.TIER_FEW_DAYS))
+        assertTrue(longOut.contains(TimeAnchorFormatter.TOPIC_PRIORITY_NOTE))
+        assertTrue(longOut.contains(TimeAnchorFormatter.PERSISTENT_NOTE))
     }
 
     @Test
-    fun `E20_任何情况都不出这次从_聊到现在`() {
+    fun `E20_任何情况都不出这次从_聊到现在与旧间隔行`() {
         val now = at(2026, 9, 26, 21, 40)
         val outs = listOf(
             TimeAnchorFormatter.buildTimeAnchor(now, now.minusSeconds(60), sense = lines(60)),
@@ -170,7 +179,9 @@ class TimeSenseLinesTest {
             assertFalse(o, o.contains("这一段从"))
             assertFalse(o, o.contains("聊到现在"))
             assertFalse("在线新路不再出旧方向化间隔行：$o", o.contains("隔了约"))
+            assertFalse("卷二在线新路不再出时差计算行：$o", o.contains("这条消息距离上条过去了"))
+            assertFalse("卷二在线新路不再出短停顿降温句：$o", o.contains(pause))
         }
-        assertTrue(outs[1].contains("这条消息距离上条过去了约 3 天"))
+        assertTrue(outs[1].contains(TimeAnchorFormatter.TIER_FEW_DAYS))
     }
 }

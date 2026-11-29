@@ -122,4 +122,42 @@ class LogSentModelTest {
         val view = sentFromRequest(json, stored(adapted.messages), asIs = false)!!
         assertEquals(listOf(LogSentPiece.Added(LogAddedKind.NOTE, ProviderMessageAdapter.EXPLAIN_NOTE)), view.messages[0].pieces)
     }
+
+    @Test
+    fun timeTag_highlightedAsTimeMarker_inAsIsAdaptedAndRendered() {
+        val tag = "<time>2026-11-28 周六 11:05 上午</time>"
+        val msgs = listOf(
+            ChatMessageDto(role = "system", content = "你是林晚。"),
+            ChatMessageDto(role = "user", content = "刚到家\n$tag"),
+            ChatMessageDto(role = "assistant", content = "辛苦啦"),
+            ChatMessageDto(role = "user", content = "想吃火锅\n$tag"),
+            ChatMessageDto(role = "system", content = "【回复提醒】只说口语消息。"),
+        )
+        // asIs = true：user 尾标拆出 TIME_MARKER
+        val asIsView = sentFromRequest(json, stored(msgs), asIs = true)!!
+        assertEquals(
+            listOf(LogSentPiece.Text("刚到家"), LogSentPiece.Added(LogAddedKind.TIME_MARKER, tag)),
+            asIsView.messages[1].pieces,
+        )
+        assertEquals(listOf(LogSentPiece.Text("辛苦啦")), asIsView.messages[2].pieces)
+
+        // asIs = false（改写模式）：先拆【系统说明】框，再拆 <time> 为 TIME_MARKER
+        val adapted = ProviderMessageAdapter.adapt(msgs)
+        val adaptedView = sentFromRequest(json, stored(adapted.messages), asIs = false)!!
+        assertEquals(
+            listOf(
+                LogSentPiece.Text("想吃火锅"),
+                LogSentPiece.Added(LogAddedKind.TIME_MARKER, tag),
+                LogSentPiece.Added(LogAddedKind.NOTE, "【回复提醒】只说口语消息。"),
+            ),
+            adaptedView.messages[3].pieces,
+        )
+
+        // 改写前渲染视图同样标出 <time>
+        val renderedView = sentFromRendered(LogContextFormat.render(msgs))!!
+        assertEquals(
+            listOf(LogSentPiece.Text("刚到家"), LogSentPiece.Added(LogAddedKind.TIME_MARKER, tag)),
+            renderedView.messages[1].pieces,
+        )
+    }
 }

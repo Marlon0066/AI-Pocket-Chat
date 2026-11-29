@@ -41,6 +41,14 @@ internal object WorldInfoBudgeter {
         return BudgetOutcome(kept, dropped)
     }
 
+    /** 智能缓存优化分桶结果：常驻条目留前缀吃缓存，触发条目进 P4 动态块。 */
+    data class SplitBuckets(
+        val constantBefore: String,
+        val dynamicBefore: String,
+        val constantAfter: String,
+        val dynamicAfter: String,
+    )
+
     fun assembleBuckets(
         kept: List<ActivatedCandidate>,
         strategy: WorldInfoInsertionStrategy,
@@ -50,6 +58,22 @@ internal object WorldInfoBudgeter {
         val after = joinContents(sorted.filter { it.entry.position in setOf(1, 5, 6) })
         val suffix = joinContents(sorted.filter { it.entry.position in setOf(2, 3) })
         return Triple(before, after, suffix)
+    }
+
+    /** 按 `entry.constant` 拆出常驻 / 触发型前后锚点（复用同一 [bucketComparator]）。 */
+    fun assembleSplitBuckets(
+        kept: List<ActivatedCandidate>,
+        strategy: WorldInfoInsertionStrategy,
+    ): SplitBuckets {
+        val sorted = kept.sortedWith(bucketComparator(strategy))
+        val beforeAll = sorted.filter { it.entry.position == 0 }
+        val afterAll = sorted.filter { it.entry.position in setOf(1, 5, 6) }
+        return SplitBuckets(
+            constantBefore = joinContents(beforeAll.filter { it.entry.constant }),
+            dynamicBefore = joinContents(beforeAll.filter { !it.entry.constant }),
+            constantAfter = joinContents(afterAll.filter { it.entry.constant }),
+            dynamicAfter = joinContents(afterAll.filter { !it.entry.constant }),
+        )
     }
 
     fun assembleAtDepth(

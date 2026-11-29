@@ -28,9 +28,11 @@ import com.situ.aichat.data.model.relationshipQuality
 import com.situ.aichat.data.model.syncedTo
 import com.situ.aichat.data.model.toQuality
 import com.situ.aichat.data.remote.llm.ApiConfigValues
+import com.situ.aichat.data.repository.CharacterRepository
 import com.situ.aichat.data.repository.CharacterWriteLock
 import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.maintenance.MaintenanceThrottleStore
+import kotlinx.coroutines.CancellationException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -67,6 +69,8 @@ class GrowthAnalysisCoordinator @Inject constructor(
     private val intentKernel: IntentKernel,
     /** 修缮卷 J11：注入时钟（生产 = 系统钟·`di/ClockModule`），长程模拟测试才钉得住时刻；`now`（LLM 前）与 `writeNow`（LLM 后）两次取。 */
     private val clock: Clock,
+    /** 在线情绪标签卸载卷一：分析落场并退出 [CharacterWriteLock] 后追加低频 `affect:` 快照到 `moodHistoryJSON`。 */
+    private val characterRepo: CharacterRepository,
 ) {
 
     /**
@@ -85,11 +89,12 @@ class GrowthAnalysisCoordinator @Inject constructor(
         if (!throttleStore.isDue(MaintenanceThrottleStore.KEY_RELATIONSHIP_DECAY, MaintenanceThrottleStore.DAY_MS, now)) {
             return
         }
-        if (!settingsRepo.getAppSettings().growthSystemEnabled) return // 不 markRun（对齐 iOS guard 早返回）
+        val settings = settingsRepo.getAppSettings()
+        if (!settings.growthSystemEnabled) return // 不 markRun（对齐 iOS guard 早返回）
         val characters = characterDao.getAll()
         var decayedCount = 0
         for (character in characters) {
-            if (decayOneCharacter(character.uuid, now, zone)) decayedCount++
+            if (decayOneCharacter(character.uuid, now, zone, settings.growthLogMaxCount)) decayedCount++
         }
         throttleStore.markRun(MaintenanceThrottleStore.KEY_RELATIONSHIP_DECAY, now)
         if (decayedCount > 0) Log.i("GrowthAnalysis", "闲置淡化扫：$decayedCount 个角色关系维度自然衰减")
@@ -99,7 +104,12 @@ class GrowthAnalysisCoordinator @Inject constructor(
      * 对单角色应用关系淡化并列级写回；**维度真衰减**才返回 true（R1 🔵-4：仅重叠泄放 / relaxedAt 刷新的写不计入观测行）。锁内 fresh 读 → 复用 [applyRelationshipDecay]（与聊天分析前
      * 用的同一规则/同一幂等）→ 仅写关系/元数据/日志 3 列。无变更（在宽限期/同日已淡化/已触底）则不写、返回 false。
      */
-    private suspend fun decayOneCharacter(characterUuid: String, now: Long, zone: ZoneId): Boolean =
+    private suspend fun decayOneCharacter(
+        characterUuid: String,
+        now: Long,
+        zone: ZoneId,
+        maxLogCount: Int = AppSettings.DEFAULT_GROWTH_LOG_MAX_COUNT,
+    ): Boolean =
         characterWriteLock.withCharacterLock(characterUuid) {
             val character = characterDao.getByUuid(characterUuid) ?: return@withCharacterLock false
             val currentRelationship = milestoneDao.getForCharacter(characterUuid).lastOrNull()?.relationshipName
@@ -108,7 +118,7 @@ class GrowthAnalysisCoordinator @Inject constructor(
             val growthLog = character.growthLog.toMutableList()
             val (quality, metadata) = applyRelationshipDecay(
                 beforeQuality, beforeMetadata, character.lastChatDate, currentRelationship,
-                character.relationshipArchetypeId, growthLog, now, zone,
+                character.relationshipArchetypeId, growthLog, now, zone, maxLogCount,
             )
             // 卷二表1 ⑥：淡化是净额下降 ⇒ 经 applyNetDelta 落成**负压**，而不是把正压抹掉。
             // 有意为之——久不聊天累积的是「疏远压」，久别重逢后关系恢复得更慢一点，这正是活人感（W3）。
@@ -137,179 +147,202 @@ class GrowthAnalysisCoordinator @Inject constructor(
         config: ApiConfigValues,
         userName: String,
         settings: AppSettings,
-    ): GrowthAnalysisResult = characterWriteLock.withCharacterLock(characterUuid) {
-        val character = characterDao.getByUuid(characterUuid) ?: throw GrowthAnalysisError.NoMessages
-        // 卷零 §3.4：取材从「最近 200 条」改「上次分析之后的全部 + 之前 4 轮前置」。
-        // fresh 为空 = 上次分析后一句话都没聊 ⇒ 复用 NoMessages 早退，不空跑 LLM（调用方本就静默吞它）。
-        val window = service.collectAnalysisWindow(characterUuid, character.growthMetadata.lastAnalysisDate)
-        if (window.fresh.isEmpty()) throw GrowthAnalysisError.NoMessages
-        val messages = window.all
+    ): GrowthAnalysisResult {
+        var persistedField: AffectField? = null
+        var snapshotWriteNow = 0L
+        val analysisResult = characterWriteLock.withCharacterLock(characterUuid) {
+            val character = characterDao.getByUuid(characterUuid) ?: throw GrowthAnalysisError.NoMessages
+            // 卷零 §3.4：取材从「最近 200 条」改「上次分析之后的全部 + 之前 4 轮前置」。
+            // fresh 为空 = 上次分析后一句话都没聊 ⇒ 复用 NoMessages 早退，不空跑 LLM（调用方本就静默吞它）。
+            val window = service.collectAnalysisWindow(characterUuid, character.growthMetadata.lastAnalysisDate)
+            if (window.fresh.isEmpty()) throw GrowthAnalysisError.NoMessages
+            val messages = window.all
 
-        val now = clock.millis()
-        val milestones = milestoneDao.getForCharacter(characterUuid) // 升序 = iOS sortedMilestones
-        val currentRelationship = milestones.lastOrNull()?.relationshipName
-        val lastMilestoneEstablished = milestones.lastOrNull()?.establishedDate
+            val now = clock.millis()
+            val milestones = milestoneDao.getForCharacter(characterUuid) // 升序 = iOS sortedMilestones
+            val currentRelationship = milestones.lastOrNull()?.relationshipName
+            val lastMilestoneEstablished = milestones.lastOrNull()?.establishedDate
 
-        // 工作态（各解码一次）
-        var spectrum = character.personalitySpectrum
-        var quality = character.relationshipQuality
-        var pressure = character.relationshipPressure   // 卷二：空列走访问器兜底播种（pos = 净额, neg = 0）
-        val interests = character.dynamicInterests.toMutableList()
-        var metadata = character.growthMetadata
-        val growthLog = character.growthLog.toMutableList()
+            // 工作态（各解码一次）
+            var spectrum = character.personalitySpectrum
+            var quality = character.relationshipQuality
+            var pressure = character.relationshipPressure   // 卷二：空列走访问器兜底播种（pos = 净额, neg = 0）
+            val interests = character.dynamicInterests.toMutableList()
+            var metadata = character.growthMetadata
+            val growthLog = character.growthLog.toMutableList()
 
-        // 首次分析：从 initialInterests 种子化动态兴趣
-        if (metadata.totalAnalysisCount == 0) {
-            seedInitialInterests(character.initialInterests, interests, now)
-        }
-
-        // LLM 分析前先执行关系淡化，让淡化后的维度值进入分析提示词
-        val decayed = applyRelationshipDecay(quality, metadata, character.lastChatDate, currentRelationship, character.relationshipArchetypeId, growthLog, now)
-        quality = decayed.first
-        metadata = decayed.second
-        // 卷二：分析前这次淡化与 ⑥ 同语义 —— 净额下降落成**负压**（先同步，后面 LLM 那步才好在它上面加两股力）。
-        // 修缮卷 J2：接着泄重叠（净额恒等·在 LLM 前算、随 updateGrowthAnalysis 落库；LLM 失败则下次按 relaxedAt 重算，幂等）。
-        pressure = pressure.syncedTo(quality).relaxOverlap(now)
-
-        // LLM 分析（失败上抛；本轮种子化/淡化未落库 → 见类注释偏差说明）
-        val result = service.analyzeGrowth(
-            messages = messages,
-            characterName = character.name,
-            spectrum = spectrum,
-            quality = quality,
-            interests = interests,
-            config = config,
-            userName = userName,
-            scheduleSystemEnabled = settings.scheduleSystemEnabled,
-            characterUuid = characterUuid,
-            nowMillis = now,
-            leadInMessageCount = window.leadIn.size,
-            customGainLabels = character.personaGains.custom.map { it.label },
-            // 卷四 §3.5：层 ② 意图段（锁内 fresh 读到的队列·双名第三人称）；无 live 意图 ⇒ ""（提示词逐字节同卷三）。
-            intentSection = IntentStatusParsing.section(character.intentQueue.intents, character.name, userName.ifEmpty { "用户" }, now),
-        )
-
-        // 修缮卷 🔵-10：LLM 往返可能跨过午夜，落库时刻改用 LLM **之后**的时钟（rollDay / 预算 / 时间戳全按它）；
-        // `now`（LLM 前）只供淡化、提示词与 relaxOverlap 用。
-        val writeNow = clock.millis()
-
-        // 卷三 §3.4 步骤 2–11：场内核 Mutex 内（锁序 CharacterWriteLock → AffectKernel.Mutex，永不反向）。
-        // field0 已 rollDay + 松弛到 writeNow（无脉冲）；块返回新场，内核在块外写 updateAffectField 恰 1 次。
-        // 卷四 §3.6：场锁内再进意图锁（→ IntentKernel.Mutex·K-16），只在卷三序上**插入** (a)(c)(d) 三处、其余步骤一字不动；
-        // 写序由块嵌套决定：updateGrowthAnalysis → updateIntentQueue → updateAffectField（分析通道恒 3 写·§3.8）。
-        affectKernel.withFieldLocked(characterUuid, writeNow) { field0 ->
-            var fieldOut = field0
-            intentKernel.withQueueLocked(characterUuid, writeNow) { qLoaded ->
-                // 3. 本通道起点快照（带守卫与 bandUp 用）
-                val spectrum0 = spectrum
-                val quality0 = quality
-
-                // (a) 层 ② 判定落队列；本次新了结的意图记关系正压（K-6：水位 = lastAnalysisDate ⇒ 恰记一次，零新字段）
-                val queue1 = IntentKernel.applyStatus(qLoaded, result.intentStatus, writeNow)
-                val bonus = IntArray(RelationshipQuality.DIMENSION_KEYS.size)
-                for (credited in queue1.intents) {
-                    if (credited.state != IntentState.RESOLVED || credited.lastChangeAt <= (metadata.lastAnalysisDate ?: 0L)) continue
-                    val (dim, n) = IntentRules.resolveBonus(credited.kind)
-                    bonus[RelationshipQuality.DIMENSION_KEYS.indexOf(dim)] += n
-                }
-
-                // 4. 意向位移（全为整数）：a 性格走 saturate（K-2）· b 关系走卷二四步（零碰）+ 了结正压进 rΔ 池（K-7）· c 事件投影进场 · d 场扩散到 16 维
-                val pDelta = personalityIntent(result.personalityChanges)
-                val (q1, p1) = applyRelationshipChanges(result.relationshipChanges, quality, pressure)
-                val rDelta = q1.values.indices.map { i -> (q1.values[i] - quality.values[i]) + bonus[i] }
-                val fDelta = AffectKernel.project(result.gainHits, result.customHits, character.personaGains)
-                val dDelta = AffectKernel.diffuse(fDelta)
-
-                // 5. 日位移预算（K-3：只管这 16 维的三组位移，场不进池）
-                val budget = scaleToBudget(pDelta, rDelta, dDelta, field0.budgetUsed)
-
-                // 6. 落用：性格 = 意向 + 扩散；关系一律经 setNetKeepingNeg（R1-1：系统侧调整只动 pos）；
-                //    场按投影落、不缩放——修缮卷 J3：慢场另受「每场每日 |Δ| ≤ FIELD_DAY_CAP」日帽（快场一天内自己回落，无帽）
-                for (d in pDelta.indices) {
-                    spectrum = spectrum.setValue(d, spectrum.values[d] + budget.personality[d] + budget.diffusion[d])
-                }
-                pressure = p1
-                for (i in rDelta.indices) {
-                    pressure = pressure.setNetKeepingNeg(i, quality.values[i] + budget.relationship[i] + budget.diffusion[pDelta.size + i])
-                }
-                quality = pressure.toQuality()
-                val capS = RelationshipBands.FIELD_DAY_CAP - field0.slowDayUsed[0]
-                val capI = RelationshipBands.FIELD_DAY_CAP - field0.slowDayUsed[1]
-                val dS = fDelta.security.coerceIn(-capS, capS)
-                val dI = fDelta.investment.coerceIn(-capI, capI)
-                var field = field0.copy(
-                    security = (field0.security + dS).coerceIn(0, 100),
-                    investment = (field0.investment + dI).coerceIn(0, 100),
-                    valence = (field0.valence + fDelta.valence).coerceIn(-100, 100),
-                    arousal = (field0.arousal + fDelta.arousal).coerceIn(0, 100),
-                    budgetUsed = (field0.budgetUsed + budget.used).coerceIn(0, RelationshipBands.DAILY_BUDGET),
-                    slowDayUsed = listOf(field0.slowDayUsed[0] + abs(dS), field0.slowDayUsed[1] + abs(dI)),
-                )
-
-                // (c) 萌生：本次命中 + 落用后的场（K-2 确定性规则·一次最多 2 个·同类冷却 / 刷新 / 队列 3 淘汰）
-                val queue2 = IntentKernel.birth(queue1, result.gainHits, character.personaGains, field, writeNow)
-
-                // 7. 既有：兴趣 → 跷跷板（saturate 版·天花板 = anchor+20，空锚点列保留 70·K-4）→ 泄压
-                //    → 压强同步（取代旧的整体「按目标净额补增量」那一句·K-6：只对联动/泄压改过的维、只动 pos）
-                applyNewInterests(result.newInterests, interests, writeNow)
-                applyInterestHeatChanges(result.interestHeatChanges, interests, writeNow)
-                val qualityBeforeInterplay = quality
-                val interplay = applyDimensionInterplay(quality, spectrum, opennessCapFor(character))
-                quality = interplay.first
-                spectrum = interplay.second
-                // 修缮卷 D-7：本次有负向命中（投影表效价 < 0 的系统项 / 专属项 neg）⇒ 张力不恒定泄压，否则吵完架照掉 2
-                val hasNegativeHit = result.gainHits.any { it in AffectCoefficients.NEGATIVE_HIT_KEYS } || result.customHits.any { !it.positive }
-                if (!hasNegativeHit) quality = applyTensionRelief(quality)
-                for (i in quality.values.indices) {
-                    if (quality.values[i] != qualityBeforeInterplay.values[i]) pressure = pressure.setNetKeepingNeg(i, quality.values[i])
-                }
-
-                // 8. 弹簧 + 带守卫（仅锚点列非空·K-4；界内钳住、界外只许往里·K-5）
-                if (character.personalityAnchorJSON.isNotEmpty()) {
-                    val anchor = character.personalityAnchor
-                    for (d in spectrum0.values.indices) {
-                        val x = spectrum.values[d] + springStep(spectrum.values[d], anchor.values[d])
-                        spectrum = spectrum.setValue(d, guardBand(before = spectrum0.values[d], after = x, anchor = anchor.values[d]))
-                    }
-                }
-
-                // 9. 既有：冷却 → 阶段 → 日志 → (d) 意图行 / 清理 → 元数据
-                coolDownStaleInterests(interests, settings.interestCooldownDays, writeNow)
-                metadata = detectPhaseTransition(quality, metadata, lastMilestoneEstablished, character.lastChatDate, growthLog, writeNow)
-                appendGrowthLog(result.events, result.narrative, growthLog, settings.growthLogMaxCount, writeNow)
-                // (d) 意图 growthLog 行只在分析通道写（K-21）；RESOLVED 过 24h 才清理（K-8 先记账后清理）；
-                //     性格复盘已砍（修缮卷·用户 2026-09-02 拍板）——`reviewRoundsAccrued` 不再累加，字段只随列透传兼容旧 JSON。
-                growthLog.addAll(IntentKernel.logLines(qLoaded, queue2, metadata.lastAnalysisDate, character.name, userName.ifEmpty { "用户" }, writeNow))
-                trimLog(growthLog, settings.growthLogMaxCount)
-                val queue3 = IntentKernel.pruneResolved(queue2, writeNow)
-                metadata = updateMetadata(metadata, writeNow)
-
-                // 10. 命中落场（K-12：供算子 c07–c09 / c12 在 24h 内求值）
-                val bandUp = anyDimBandRoseUp(quality0, quality)
-                field = field.copy(
-                    hits = (result.gainHits + listOfNotNull(AffectField.BAND_UP.takeIf { bandUp })).take(AffectField.MAX_HITS),
-                    hitsAt = writeNow,
-                    updatedAt = writeNow,
-                )
-
-                // 11. 一次性列级写回（P12.6 D1：只写自己这 6 列，不整行覆盖）；场交还内核（块外 1 次 updateAffectField）
-                characterDao.updateGrowthAnalysis(
-                    uuid = characterUuid,
-                    personalitySpectrum = GrowthJson.encode(spectrum),
-                    relationshipQuality = GrowthJson.encode(pressure.toQuality()),
-                    dynamicInterests = GrowthJson.encodeDynamicInterests(interests),
-                    growthMetadata = GrowthJson.encode(metadata),
-                    growthLog = GrowthJson.encodeGrowthLog(growthLog),
-                    relationshipPressure = GrowthJson.encode(pressure),
-                )
-                fieldOut = field
-                queue3
+            // 首次分析：从 initialInterests 种子化动态兴趣
+            if (metadata.totalAnalysisCount == 0) {
+                seedInitialInterests(character.initialInterests, interests, now)
             }
-            fieldOut
+
+            // LLM 分析前先执行关系淡化，让淡化后的维度值进入分析提示词
+            val decayed = applyRelationshipDecay(
+                quality, metadata, character.lastChatDate, currentRelationship,
+                character.relationshipArchetypeId, growthLog, now, maxLogCount = settings.growthLogMaxCount,
+            )
+            quality = decayed.first
+            metadata = decayed.second
+            // 卷二：分析前这次淡化与 ⑥ 同语义 —— 净额下降落成**负压**（先同步，后面 LLM 那步才好在它上面加两股力）。
+            // 修缮卷 J2：接着泄重叠（净额恒等·在 LLM 前算、随 updateGrowthAnalysis 落库；LLM 失败则下次按 relaxedAt 重算，幂等）。
+            pressure = pressure.syncedTo(quality).relaxOverlap(now)
+
+            // LLM 分析（失败上抛；本轮种子化/淡化未落库 → 见类注释偏差说明）
+            val result = service.analyzeGrowth(
+                messages = messages,
+                characterName = character.name,
+                spectrum = spectrum,
+                quality = quality,
+                interests = interests,
+                config = config,
+                userName = userName,
+                scheduleSystemEnabled = settings.scheduleSystemEnabled,
+                characterUuid = characterUuid,
+                nowMillis = now,
+                leadInMessageCount = window.leadIn.size,
+                customGainLabels = character.personaGains.custom.map { it.label },
+                // 卷四 §3.5：层 ② 意图段（锁内 fresh 读到的队列·双名第三人称）；无 live 意图 ⇒ ""（提示词逐字节同卷三）。
+                intentSection = IntentStatusParsing.section(character.intentQueue.intents, character.name, userName.ifEmpty { "用户" }, now),
+            )
+
+            // 修缮卷 🔵-10：LLM 往返可能跨过午夜，落库时刻改用 LLM **之后**的时钟（rollDay / 预算 / 时间戳全按它）；
+            // `now`（LLM 前）只供淡化、提示词与 relaxOverlap 用。
+            val writeNow = clock.millis()
+
+            // 卷三 §3.4 步骤 2–11：场内核 Mutex 内（锁序 CharacterWriteLock → AffectKernel.Mutex，永不反向）。
+            // field0 已 rollDay + 松弛到 writeNow（无脉冲）；块返回新场，内核在块外写 updateAffectField 恰 1 次。
+            // 卷四 §3.6：场锁内再进意图锁（→ IntentKernel.Mutex·K-16），只在卷三序上**插入** (a)(c)(d) 三处、其余步骤一字不动；
+            // 写序由块嵌套决定：updateGrowthAnalysis → updateIntentQueue → updateAffectField（分析通道恒 3 写·§3.8）。
+            affectKernel.withFieldLocked(characterUuid, writeNow) { field0 ->
+                var fieldOut = field0
+                intentKernel.withQueueLocked(characterUuid, writeNow) { qLoaded ->
+                    // 3. 本通道起点快照（带守卫与 bandUp 用）
+                    val spectrum0 = spectrum
+                    val quality0 = quality
+
+                    // (a) 层 ② 判定落队列；本次新了结的意图记关系正压（K-6：水位 = lastAnalysisDate ⇒ 恰记一次，零新字段）
+                    val queue1 = IntentKernel.applyStatus(qLoaded, result.intentStatus, writeNow)
+                    val bonus = IntArray(RelationshipQuality.DIMENSION_KEYS.size)
+                    for (credited in queue1.intents) {
+                        if (credited.state != IntentState.RESOLVED || credited.lastChangeAt <= (metadata.lastAnalysisDate ?: 0L)) continue
+                        val (dim, n) = IntentRules.resolveBonus(credited.kind)
+                        bonus[RelationshipQuality.DIMENSION_KEYS.indexOf(dim)] += n
+                    }
+
+                    // 4. 意向位移（全为整数）：a 性格走 saturate（K-2）· b 关系走卷二四步（零碰）+ 了结正压进 rΔ 池（K-7）· c 事件投影进场 · d 场扩散到 16 维
+                    val pDelta = personalityIntent(result.personalityChanges)
+                    val (q1, p1) = applyRelationshipChanges(result.relationshipChanges, quality, pressure)
+                    val rDelta = q1.values.indices.map { i -> (q1.values[i] - quality.values[i]) + bonus[i] }
+                    val fDelta = AffectKernel.project(result.gainHits, result.customHits, character.personaGains)
+                    val dDelta = AffectKernel.diffuse(fDelta)
+
+                    // 5. 日位移预算（K-3：只管这 16 维的三组位移，场不进池）
+                    val budget = scaleToBudget(pDelta, rDelta, dDelta, field0.budgetUsed)
+
+                    // 6. 落用：性格 = 意向 + 扩散；关系一律经 setNetKeepingNeg（R1-1：系统侧调整只动 pos）；
+                    //    场按投影落、不缩放——修缮卷 J3：慢场另受「每场每日 |Δ| ≤ FIELD_DAY_CAP」日帽（快场一天内自己回落，无帽）
+                    for (d in pDelta.indices) {
+                        spectrum = spectrum.setValue(d, spectrum.values[d] + budget.personality[d] + budget.diffusion[d])
+                    }
+                    pressure = p1
+                    for (i in rDelta.indices) {
+                        pressure = pressure.setNetKeepingNeg(i, quality.values[i] + budget.relationship[i] + budget.diffusion[pDelta.size + i])
+                    }
+                    quality = pressure.toQuality()
+                    val capS = RelationshipBands.FIELD_DAY_CAP - field0.slowDayUsed[0]
+                    val capI = RelationshipBands.FIELD_DAY_CAP - field0.slowDayUsed[1]
+                    val dS = fDelta.security.coerceIn(-capS, capS)
+                    val dI = fDelta.investment.coerceIn(-capI, capI)
+                    var field = field0.copy(
+                        security = (field0.security + dS).coerceIn(0, 100),
+                        investment = (field0.investment + dI).coerceIn(0, 100),
+                        valence = (field0.valence + fDelta.valence).coerceIn(-100, 100),
+                        arousal = (field0.arousal + fDelta.arousal).coerceIn(0, 100),
+                        budgetUsed = (field0.budgetUsed + budget.used).coerceIn(0, RelationshipBands.DAILY_BUDGET),
+                        slowDayUsed = listOf(field0.slowDayUsed[0] + abs(dS), field0.slowDayUsed[1] + abs(dI)),
+                    )
+
+                    // (c) 萌生：本次命中 + 落用后的场（K-2 确定性规则·一次最多 2 个·同类冷却 / 刷新 / 队列 3 淘汰）
+                    val queue2 = IntentKernel.birth(queue1, result.gainHits, character.personaGains, field, writeNow)
+
+                    // 7. 既有：兴趣 → 跷跷板（saturate 版·天花板 = anchor+20，空锚点列保留 70·K-4）→ 泄压
+                    //    → 压强同步（取代旧的整体「按目标净额补增量」那一句·K-6：只对联动/泄压改过的维、只动 pos）
+                    applyNewInterests(result.newInterests, interests, writeNow)
+                    applyInterestHeatChanges(result.interestHeatChanges, interests, writeNow)
+                    val qualityBeforeInterplay = quality
+                    val interplay = applyDimensionInterplay(quality, spectrum, opennessCapFor(character))
+                    quality = interplay.first
+                    spectrum = interplay.second
+                    // 修缮卷 D-7：本次有负向命中（投影表效价 < 0 的系统项 / 专属项 neg）⇒ 张力不恒定泄压，否则吵完架照掉 2
+                    val hasNegativeHit = result.gainHits.any { it in AffectCoefficients.NEGATIVE_HIT_KEYS } || result.customHits.any { !it.positive }
+                    if (!hasNegativeHit) quality = applyTensionRelief(quality)
+                    for (i in quality.values.indices) {
+                        if (quality.values[i] != qualityBeforeInterplay.values[i]) pressure = pressure.setNetKeepingNeg(i, quality.values[i])
+                    }
+
+                    // 8. 弹簧 + 带守卫（仅锚点列非空·K-4；界内钳住、界外只许往里·K-5）
+                    if (character.personalityAnchorJSON.isNotEmpty()) {
+                        val anchor = character.personalityAnchor
+                        for (d in spectrum0.values.indices) {
+                            val x = spectrum.values[d] + springStep(spectrum.values[d], anchor.values[d])
+                            spectrum = spectrum.setValue(d, guardBand(before = spectrum0.values[d], after = x, anchor = anchor.values[d]))
+                        }
+                    }
+
+                    // 9. 既有：冷却 → 阶段 → 日志 → (d) 意图行 / 清理 → 元数据
+                    coolDownStaleInterests(interests, settings.interestCooldownDays, writeNow)
+                    metadata = detectPhaseTransition(quality, metadata, lastMilestoneEstablished, character.lastChatDate, growthLog, writeNow, settings.growthLogMaxCount)
+                    appendGrowthLog(result.events, result.narrative, growthLog, settings.growthLogMaxCount, writeNow)
+                    // (d) 意图 growthLog 行只在分析通道写（K-21）；RESOLVED 过 24h 才清理（K-8 先记账后清理）；
+                    //     性格复盘已砍（修缮卷·用户 2026-09-02 拍板）——`reviewRoundsAccrued` 不再累加，字段只随列透传兼容旧 JSON。
+                    growthLog.addAll(IntentKernel.logLines(qLoaded, queue2, metadata.lastAnalysisDate, character.name, userName.ifEmpty { "用户" }, writeNow))
+                    trimLog(growthLog, settings.growthLogMaxCount)
+                    val queue3 = IntentKernel.pruneResolved(queue2, writeNow)
+                    metadata = updateMetadata(metadata, writeNow)
+
+                    // 10. 命中落场（K-12：供算子 c07–c09 / c12 在 24h 内求值）
+                    val bandUp = anyDimBandRoseUp(quality0, quality)
+                    field = field.copy(
+                        hits = (result.gainHits + listOfNotNull(AffectField.BAND_UP.takeIf { bandUp })).take(AffectField.MAX_HITS),
+                        hitsAt = writeNow,
+                        updatedAt = writeNow,
+                    )
+
+                    // 11. 一次性列级写回（P12.6 D1：只写自己这 6 列，不整行覆盖）；场交还内核（块外 1 次 updateAffectField）
+                    characterDao.updateGrowthAnalysis(
+                        uuid = characterUuid,
+                        personalitySpectrum = GrowthJson.encode(spectrum),
+                        relationshipQuality = GrowthJson.encode(pressure.toQuality()),
+                        dynamicInterests = GrowthJson.encodeDynamicInterests(interests),
+                        growthMetadata = GrowthJson.encode(metadata),
+                        growthLog = GrowthJson.encodeGrowthLog(growthLog),
+                        relationshipPressure = GrowthJson.encode(pressure),
+                    )
+                    fieldOut = field
+                    queue3
+                }
+                persistedField = fieldOut
+                snapshotWriteNow = writeNow
+                fieldOut
+            }
+            // 观测点（真机验直接看；对齐 M05 向量层的 Logcat 风格）
+            Log.i("GrowthAnalysis", "✓ ${character.name}: 性格${result.personalityChanges.size}项 关系${result.relationshipChanges.size}项 新兴趣${result.newInterests.size}个 命中${result.gainHits.size + result.customHits.size}项 丢弃${result.droppedHits} 阶段=${metadata.currentPhase} 总分析#${metadata.totalAnalysisCount} | ${result.narrative}")
+            result
         }
-        // 观测点（真机验直接看；对齐 M05 向量层的 Logcat 风格）
-        Log.i("GrowthAnalysis", "✓ ${character.name}: 性格${result.personalityChanges.size}项 关系${result.relationshipChanges.size}项 新兴趣${result.newInterests.size}个 命中${result.gainHits.size + result.customHits.size}项 丢弃${result.droppedHits} 阶段=${metadata.currentPhase} 总分析#${metadata.totalAnalysisCount} | ${result.narrative}")
-        result
+        // 在线情绪标签卸载卷一：退出 CharacterWriteLock 后追加低频 affect: 快照（零嵌套锁；失败隔离不回滚分析结果）。
+        persistedField?.let { field ->
+            runCatching {
+                characterRepo.appendMoodHistory(
+                    characterUuid,
+                    AffectMoodBridge.snapshotEntry(field, snapshotWriteNow),
+                    AppSettings.DEFAULT_MOOD_HISTORY_MAX_COUNT,
+                )
+            }.onFailure { e ->
+                if (e is CancellationException) throw e
+                Log.w("GrowthAnalysis", "追加场情绪快照失败（已忽略）：${e.javaClass.simpleName}")
+            }
+        }
+        return analysisResult
     }
 
     // MARK: - 种子化初始兴趣
@@ -401,6 +434,7 @@ class GrowthAnalysisCoordinator @Inject constructor(
         lastChatDate: Long?,
         growthLog: MutableList<GrowthLogEntry>,
         now: Long,
+        maxLogCount: Int = AppSettings.DEFAULT_GROWTH_LOG_MAX_COUNT,
     ): GrowthAnalysisMetadata {
         val oldPhase = metadata.currentPhase
         val nowInstant = Instant.ofEpochMilli(now)
@@ -446,7 +480,7 @@ class GrowthAnalysisCoordinator @Inject constructor(
                 else -> newPhase
             }
             growthLog.add(GrowthLogEntry(timestamp = now, type = GrowthEventType.RELATIONSHIP_CHANGE, summary = "关系进入$phaseName"))
-            trimLog(growthLog, 100)
+            trimLog(growthLog, maxLogCount)
         }
         return metadata.copy(currentPhase = newPhase, phaseEnteredDate = now)
     }
@@ -479,6 +513,7 @@ class GrowthAnalysisCoordinator @Inject constructor(
         growthLog: MutableList<GrowthLogEntry>,
         now: Long,
         zone: ZoneId = ZoneId.systemDefault(),
+        maxLogCount: Int = AppSettings.DEFAULT_GROWTH_LOG_MAX_COUNT,
     ): Pair<RelationshipQuality, GrowthAnalysisMetadata> {
         val lastChat = lastChatDate ?: return quality to metadata
 
@@ -511,7 +546,7 @@ class GrowthAnalysisCoordinator @Inject constructor(
         if (q == quality) return quality to metadata
 
         growthLog.add(GrowthLogEntry(timestamp = now, type = GrowthEventType.RELATIONSHIP_CHANGE, summary = "因${inactiveDays}天未互动，关系维度自然衰减"))
-        trimLog(growthLog, 100)
+        trimLog(growthLog, maxLogCount)
         Log.i("GrowthAnalysis", "关系淡化: ${inactiveDays}天未互动 (本次衰减${newDecayDays}天, floor=${archetype?.id ?: dynamicFloor})")
 
         val todayStartMillis = today.atStartOfDay(zone).toInstant().toEpochMilli()
