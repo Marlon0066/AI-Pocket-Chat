@@ -32,6 +32,16 @@ import java.time.ZoneId
  * BuildContext / AssistantDeliveryMode / ConversationTimeSnapshot 经 `PromptBuilder.` 限定。
  */
 
+/** 前缀内的动态模块集合（热聊缓存冻结图纸 §3.3）：开启智能缓存优化且非线下时，前移的静态规则卡与反元守卫插到其之前。 */
+private val DYNAMIC_PREFIX_MODULE_TYPES = setOf(
+    SystemModuleType.CALENDAR_AWARENESS,
+    SystemModuleType.SCHEDULE_AWARENESS,
+    SystemModuleType.MOMENTS_CONTEXT,
+    SystemModuleType.PET_STATUS,
+    SystemModuleType.GIFT_HISTORY,
+    SystemModuleType.CHARACTER_ECONOMIC_STATE,
+)
+
 /**
  * 后置区条目：模块产出的内容 + 模块引用（[module] null = 非模块的追加教学，如 MiniMax 语气标签）。
  * 分段统计在发射点按需现算（见 [PromptBuilder.buildMessages]），避免无日志时白算 token 估算。
@@ -187,6 +197,8 @@ fun buildSystemPromptWithSuffixes(
     val prefixParts = mutableListOf<String>()
     val moved = mutableListOf<String>()
     var worldInfoAnchored = false
+    var firstDynamicPrefixPartIndex = -1
+    var firstDynamicSegmentIndex = -1
     for (module in prefixModules) {
         val content = PromptBuilder.buildModuleContent(module, ctx)
         if (content.isNotEmpty()) {
@@ -198,6 +210,10 @@ fun buildSystemPromptWithSuffixes(
                     segmentSink?.add(PromptBuilder.worldInfoSegment("世界书（角色前）", prefixWiBefore, ContextSegment.POSITION_PREFIX))
                 }
                 if (movedWiBefore.isNotBlank()) moved.add(movedWiBefore)
+            }
+            if (firstDynamicPrefixPartIndex < 0 && module.systemModuleType in DYNAMIC_PREFIX_MODULE_TYPES) {
+                firstDynamicPrefixPartIndex = prefixParts.size
+                firstDynamicSegmentIndex = segmentSink?.size ?: -1
             }
             prefixParts.add(content)
             segmentSink?.add(PromptBuilder.moduleSegment(module, content, ContextSegment.POSITION_PREFIX))
@@ -234,6 +250,8 @@ fun buildSystemPromptWithSuffixes(
         if (prefixWiBefore.isNotBlank()) {
             prefixParts.add(0, prefixWiBefore)
             segmentSink?.add(0, PromptBuilder.worldInfoSegment("世界书（角色前）", prefixWiBefore, ContextSegment.POSITION_PREFIX))
+            if (firstDynamicPrefixPartIndex >= 0) firstDynamicPrefixPartIndex += 1
+            if (firstDynamicSegmentIndex >= 0) firstDynamicSegmentIndex += 1
         }
         if (prefixWiAfter.isNotBlank()) {
             prefixParts.add(prefixWiAfter)
@@ -250,12 +268,14 @@ fun buildSystemPromptWithSuffixes(
     }
 
     val suffixEntries = mutableListOf<SuffixModuleEntry>()
+    val hoistedParts = mutableListOf<String>()
+    val hoistedSegments = mutableListOf<ContextSegment>()
     for (module in suffixModules) {
         val content = PromptBuilder.buildModuleContent(module, ctx)
         if (content.isEmpty()) continue
         if (hoistRules && module.systemModuleType in PromptBuilder.CACHEABLE_RULE_MODULE_TYPES) {
-            prefixParts.add(content)
-            segmentSink?.add(PromptBuilder.moduleSegment(module, content, ContextSegment.POSITION_PREFIX))
+            hoistedParts.add(content)
+            if (segmentSink != null) hoistedSegments.add(PromptBuilder.moduleSegment(module, content, ContextSegment.POSITION_PREFIX))
         } else {
             suffixEntries.add(SuffixModuleEntry(content, module))
         }
@@ -263,8 +283,8 @@ fun buildSystemPromptWithSuffixes(
     if (ctx.miniMaxVoiceTagsCapability?.shouldInjectTagsHint == true) {
         val hint = PromptBuilder.buildMiniMaxVoiceTagsHint(ctx.strings)
         if (hoistRules) {
-            prefixParts.add(hint)
-            segmentSink?.add(PromptBuilder.worldInfoSegment("语气标签教学", hint, ContextSegment.POSITION_PREFIX))
+            hoistedParts.add(hint)
+            if (segmentSink != null) hoistedSegments.add(PromptBuilder.worldInfoSegment("语气标签教学", hint, ContextSegment.POSITION_PREFIX))
         } else {
             val insertAt = suffixEntries.indexOfLast {
                 it.systemModuleType != SystemModuleType.TIME_AWARENESS &&
@@ -275,8 +295,19 @@ fun buildSystemPromptWithSuffixes(
     }
     if (hoistRules) {
         val antiMeta = buildAntiMetaCognitiveGuard(character.name, userProfile?.nickname)
-        prefixParts.add(antiMeta)
-        segmentSink?.add(PromptBuilder.worldInfoSegment(ANTI_META_SEGMENT_NAME, antiMeta, ContextSegment.POSITION_PREFIX))
+        hoistedParts.add(antiMeta)
+        if (segmentSink != null) hoistedSegments.add(PromptBuilder.worldInfoSegment(ANTI_META_SEGMENT_NAME, antiMeta, ContextSegment.POSITION_PREFIX))
+    }
+    if (hoistedParts.isNotEmpty()) {
+        if (firstDynamicPrefixPartIndex >= 0) {
+            prefixParts.addAll(firstDynamicPrefixPartIndex, hoistedParts)
+            if (segmentSink != null && firstDynamicSegmentIndex >= 0) {
+                segmentSink.addAll(firstDynamicSegmentIndex, hoistedSegments)
+            }
+        } else {
+            prefixParts.addAll(hoistedParts)
+            segmentSink?.addAll(hoistedSegments)
+        }
     }
 
     return SystemPromptAssembly(prefixParts.joinToString("\n\n"), suffixEntries, moved.joinToString("\n\n"))

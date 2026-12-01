@@ -58,6 +58,7 @@ import com.situ.aichat.ui.liuli.page.LiuliPageCircleAction
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
 import com.situ.aichat.ui.liuli.page.rememberScrollCollapsed
 import com.situ.aichat.ui.ourdays.CardStatus
+import com.situ.aichat.ui.ourdays.OurDayStampBadge
 import com.situ.aichat.ui.ourdays.DayCardModel
 import com.situ.aichat.ui.ourdays.OurDayEditSheet
 import com.situ.aichat.ui.ourdays.OurDayFactsSection
@@ -198,13 +199,17 @@ private fun LiuliDayHead(state: OurDayPageUiState, name: String) {
     val yearMonth = OurDaysFormat.date(state.date, stringResource(R.string.our_days_fmt_year_month))
     val weekday = OurDaysFormat.date(state.date, stringResource(R.string.our_days_fmt_weekday))
     val nth = state.nthDay?.takeIf { !state.isAll }?.let { stringResource(R.string.our_days_nth_day, name, it) }
-    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)) {
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
+    ) {
         Text(
             "${state.date.dayOfMonth}",
             style = AppTypography.titleLarge.copy(fontSize = 44.sp, lineHeight = 44.sp, letterSpacing = (-1).sp, fontFeatureSettings = "tnum"),
             color = colors.text.primary,
         )
-        Column(Modifier.padding(bottom = 4.dp)) {
+        Column(Modifier.weight(1f).padding(bottom = 4.dp)) {
             Text("$yearMonth · $weekday", style = AppTypography.label, color = colors.text.primary)
             val decor = state.decor
             if (decor != null || nth != null) {
@@ -219,6 +224,11 @@ private fun LiuliDayHead(state: OurDayPageUiState, name: String) {
                 )
             }
         }
+        OurDayStampBadge(
+            emphasized = state.decor?.emphasized == true,
+            hasMeeting = state.card?.hasMeeting == true,
+            modifier = Modifier.align(Alignment.CenterVertically),
+        )
     }
 }
 

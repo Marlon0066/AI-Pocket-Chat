@@ -50,6 +50,9 @@ class MemoryDigestCoordinator @Inject constructor(
         config: ApiConfigValues,
         settings: AppSettings,
         userName: String,
+        preCondensedConversationText: String? = null,
+        skipReconcile: Boolean = false,
+        abortWriteIf: (() -> Boolean)? = null,
     ): String = perCharacterLocks.getOrPut(character.uuid) { Mutex() }.withLock {
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
@@ -69,15 +72,40 @@ class MemoryDigestCoordinator @Inject constructor(
             userName = userName,
             extraMaterial = material.text,
             markSummarized = { memoryService.markSummarized(messages) },
+            preCondensedConversationText = preCondensedConversationText,
+            abortWriteIf = abortWriteIf,
         )
 
         // 3. 摘要成功 → 标记素材已消化（逐条列级 UPDATE + 水位推进·进程死亡只会漏标→下班次重收·E10）。
         materialService.markDigested(character.uuid, material, now)
 
-        // 4. 约定对账（瞬态错误 2s 重试 1 次·仍失败静默放弃本批·摘要成果保留·E6）。open 为空也照跑（新约定提取仍需要）。
-        reconcileWithRetry(character, conversationUuid, messages, config, userName, material.text, now, zone)
+        // 4. 约定对账（瞬态错误 2s 重试 1 次·仍失败静默放弃本批·摘要成果保留·E6）。Map-Reduce 已逐块对账时跳过。
+        if (!skipReconcile) {
+            reconcileWithRetry(character, conversationUuid, messages, config, userName, material.text, now, zone)
+        }
 
         summary
+    }
+
+    /** 阶段 1 分块约定对账（热聊缓存冻结图纸 §3.5）：复用单源 `reconcileWithRetry`，失败静默不阻断消化。 */
+    suspend fun reconcileChunk(
+        character: CharacterEntity,
+        conversationUuid: String,
+        messages: List<MessageEntity>,
+        config: ApiConfigValues,
+        userName: String,
+    ) {
+        if (messages.isEmpty()) return
+        reconcileWithRetry(
+            character = character,
+            conversationUuid = conversationUuid,
+            messages = messages,
+            config = config,
+            userName = userName,
+            materialText = "",
+            now = System.currentTimeMillis(),
+            zone = ZoneId.systemDefault(),
+        )
     }
 
     /** 对账一趟：open 清单 + 素材 → 提示词 → LLM（恒一次·+失败重试一次）→ 宽容解析四道闸 → 落库。 */

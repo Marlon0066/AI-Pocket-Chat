@@ -69,6 +69,7 @@ class ManualMemoryOrganizeService @Inject constructor(
                 // 窗口外无待总结内容：无账可记 = 已理顺，清旗标即可（不烧 LLM 调用）。
                 val now = System.currentTimeMillis()
                 blocked.forEach { conversationRepo.recordMemorySummaryResult(it.uuid, success = true, now = now) }
+                conversationRepo.clearWindowAnchorAndDraft(current.uuid)
                 return true
             }
 
@@ -86,6 +87,7 @@ class ManualMemoryOrganizeService @Inject constructor(
                 if (blocked.none { it.uuid == current.uuid }) {
                     conversationRepo.recordMemorySummaryResult(current.uuid, success = true, now = doneAt)
                 }
+                conversationRepo.clearWindowAnchorAndDraft(current.uuid)
                 true
             } catch (e: CancellationException) {
                 throw e

@@ -12,6 +12,7 @@ import com.situ.aichat.data.local.entity.WorldNativeStateEntity
 import com.situ.aichat.data.local.entity.WorldRelationshipEntity
 import com.situ.aichat.data.local.entity.WorldRelationshipEventEntity
 import com.situ.aichat.data.repository.CharacterRepository
+import com.situ.aichat.util.BundledArt
 import com.situ.aichat.util.StringListJson
 import com.situ.aichat.world.WorldIds
 import java.util.UUID
@@ -62,11 +63,11 @@ class WorldRecruitService @Inject constructor(
         return db.withTransaction {
             val state = nativeDao.get(nativeId) ?: return@withTransaction null
             if (!isWilling(state, def)) return@withTransaction null // 事务内复核·不满足即回滚前返 null
-            // 战役 B（图纸 §2）：用户自建居民带表单头像入库；官方原住民 slug 非 resident_ → null（字母彩圈·§4.5 不变）。
+            // 用户自建居民带表单头像入库；官方原住民默认带入内嵌水彩肖像虚拟 URI（卷一图纸 §2.2）。
             val avatarPath = if (def.slug.startsWith(WorldResidentService.RESIDENT_SLUG_PREFIX)) {
                 userResidentDao.get(def.slug)?.avatarPath
             } else {
-                null
+                BundledArt.nativePortraitUri(def.slug)
             }
             characterRepository.insert(buildCharacter(def, newUuid, nowMs, avatarPath), initialRelationshipName = "新朋友")
             nativeDao.upsert(state.copy(recruitedCharacterUuid = newUuid))

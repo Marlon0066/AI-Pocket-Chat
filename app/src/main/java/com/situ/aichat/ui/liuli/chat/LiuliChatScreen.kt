@@ -7,6 +7,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.situ.aichat.ui.chat.ChatPetViewModel
 import com.situ.aichat.ui.chat.ChatViewModel
 import com.situ.aichat.ui.chat.ChatWallpaper
 import com.situ.aichat.ui.chat.ChatWorldStatusViewModel
@@ -54,6 +55,9 @@ fun LiuliChatScreen(
     val preflightVm: VoiceCallPreflightViewModel = hiltViewModel()
     val voiceSetupNeed by preflightVm.setupNeed.collectAsStateWithLifecycle()
     LaunchedEffect(character?.uuid) { character?.uuid?.let(preflightVm::refresh) }
+    val chatPetVm: ChatPetViewModel = hiltViewModel()
+    val chatPet by chatPetVm.pet.collectAsStateWithLifecycle()
+    LaunchedEffect(characterUuid) { chatPetVm.bindCharacter(characterUuid) }
     val startVoiceCall = rememberPreflightVoiceCallStarter(
         onCallStarted = onOpenVoiceCall,
         onOpenCharacterVoiceSettings = onOpenCharacterVoiceSettings,
@@ -61,13 +65,19 @@ fun LiuliChatScreen(
         preflightVm = preflightVm,
     )
 
-    // 过渡丝滑化·B3 照抄：暖缓存命中同步取出（与角色信息同帧），冷/未命中走异步补齐。
+    // 过渡丝滑化·B3 + 图纸 2026-11-29 L3：暖缓存命中同步取出并跳过异步二次重载；琉璃不需 frosted。
     val chatWallpaperPath = conversationWithWallpaper?.chatWallpaperPath
-    val peekedWallpaper = remember(chatWallpaperPath) { peekChatWallpaper(chatWallpaperPath) }
-    val loadedWallpaper by produceState<ChatWallpaper?>(initialValue = null, chatWallpaperPath) {
-        value = chatWallpaperPath?.let { loadChatWallpaper(it) }
+    val peekedWallpaper = remember(chatWallpaperPath) {
+        peekChatWallpaper(chatWallpaperPath, needFrosted = false)
     }
-    val chatWallpaper = loadedWallpaper ?: peekedWallpaper
+    val loadedWallpaper by produceState<ChatWallpaper?>(initialValue = peekedWallpaper, chatWallpaperPath) {
+        if (peekedWallpaper != null) {
+            value = peekedWallpaper
+            return@produceState
+        }
+        value = chatWallpaperPath?.let { loadChatWallpaper(it, needFrosted = false) }
+    }
+    val chatWallpaper = if (chatWallpaperPath == null) null else (peekedWallpaper ?: loadedWallpaper)
 
     val reduceMotion = rememberReduceMotion()
     val session = rememberLiuliChatSession(
@@ -86,6 +96,7 @@ fun LiuliChatScreen(
         characterUuidForVoice = character?.uuid,
         typingSlot = typingSlot,
         messages = messages,
+        offlineChrome = offlineChrome,
         reduceMotion = reduceMotion,
     )
     LiuliChatSystemBars(chatWallpaper = chatWallpaper, offlineChrome = offlineChrome)
@@ -115,5 +126,7 @@ fun LiuliChatScreen(
         onOpenPromises = onOpenPromises,
         onOpenStickerManagement = onOpenStickerManagement,
         onOpenWorldAt = onOpenWorldAt,
+        pet = chatPet,
+        onOpenPet = chatPetVm::openPetDetail,
     )
 }

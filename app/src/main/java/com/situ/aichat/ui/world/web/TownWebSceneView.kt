@@ -325,7 +325,7 @@ internal fun BoxScope.TownWebSceneView(
 
     // ── 以下为原生层（§2.3.1：sheet 呈现与玩法回调完全不变）──
 
-    if (selected == null) {
+    if (selected == null && castSelectedId == null) {
         WorldGlassChip(modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 18.dp)) {
             Text(
                 stringResource(if (curated) R.string.world_town_hint else R.string.world_town_hint_generated),
@@ -394,7 +394,16 @@ private class TownWebHost : TownWebController {
 
     /** 头像 base64 表（**IO 线程调**·卡 id → base64|null）。 */
     fun avatarsFor(p: CastPlacement): Map<String, String?> = p.cards.associate { c ->
-        c.kind.id() to (c.kind as? CastCardKind.Character)?.staged?.avatarPath?.let { TownWebData.avatarBase64(it) }
+        val path = when (val k = c.kind) {
+            is CastCardKind.Character -> k.staged.avatarPath
+            is CastCardKind.Native -> if (k.staged.discovered) {
+                com.situ.aichat.util.BundledArt.nativePortraitUri(k.staged.slug)
+            } else {
+                null
+            }
+            is CastCardKind.Pet -> null
+        }
+        c.kind.id() to path?.let { TownWebData.avatarBase64(it) }
     }
 
     override fun playExit(ms: Int) { view?.callJs("playExit($ms)") }

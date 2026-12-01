@@ -100,6 +100,8 @@ class AppViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val messageRepository: MessageRepository,
     private val worldLinkRunner: com.situ.aichat.world.link.WorldLinkRunner,
+    private val hotSessionCompactionCoordinator: com.situ.aichat.prompt.memory.HotSessionCompactionCoordinator,
+    private val worldNativePortraitBackfill: com.situ.aichat.maintenance.WorldNativePortraitBackfill,
 ) : ViewModel() {
 
     /**
@@ -243,6 +245,7 @@ class AppViewModel @Inject constructor(
      * App 回前台（ON_RESUME）：把已投递通知物化成会话消息（对齐 iOS .task + scenePhase .active 两处调用点）。
      */
     fun onAppForeground() {
+        hotSessionCompactionCoordinator.onAppForeground()
         // 性能采集·尺 2（图纸 2026-07-30 chunk 3）：给每个 pass 套一层 perfTrace.timedPass 秒表。
         // 采集关闭时 perfTrace = null，timedPass 内联后是**零成本直通**（不取时间、不分配）。
         // 只加包裹：pass 的内容 / 顺序 / 线程 / 既有 job 守卫 / KEEP 策略一律不动；`} }` 收尾是为了让
@@ -379,6 +382,7 @@ class AppViewModel @Inject constructor(
                 runCatching { wallpaperMaintenanceService.purgeOrphanWallpapers() }
                 // 相识天数图纸 §4.1（D-3/D-4）：「第一次聊天时间」冷启补账（只往早改·幂等·毫秒级·失败不影响其它维护）。
                 runCatching { firstMessageDateBackfill.run() }
+                runCatching { worldNativePortraitBackfill.runOnceIfNeeded() }
             } }
         }
         // P11 11.1g-2 故事：回前台故事 pass（卡死恢复 + 解锁闹钟重排 + 追更自动生成检查）。
@@ -406,6 +410,7 @@ class AppViewModel @Inject constructor(
     fun onAppBackground() {
         momentRecoveryLoopJob?.cancel()
         momentRecoveryLoopJob = null
+        hotSessionCompactionCoordinator.onAppBackground()
     }
 
     /** 前台每 4 分钟扫一遍丢失的 AI 互动（=iOS 4 分钟 Timer）。守卫式启动，避免重复创建循环。定时循环也先处理队列（朋友圈发布页·乙 L-1）。 */
@@ -564,6 +569,7 @@ class AppViewModel @Inject constructor(
             repeatInterval = Duration.ofMinutes(30),
             requireNetwork = false,
         )
+        hotSessionCompactionCoordinator.schedulePeriodicSweep()
     }
 
     fun acceptAgreement() {

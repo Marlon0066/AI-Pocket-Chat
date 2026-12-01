@@ -279,9 +279,9 @@ class AssistantTurnEngineTest {
         verify { replyDeliverer.openTypingSlot() }
         verify { replyDeliverer.closeTypingSlot() }
         // 逐回合维护（仅成功投递才跑）：记忆 / 成长 / 关系 / 通知 / 补帖。
-        coVerify { memoryAnalysisTrigger.checkAndTriggerMemorySummary("c1", any(), any(), any(), any()) }
-        // 卷四层 ①：引擎多传本轮 userText / replyText（图纸 §2.2 AssistantTurnEngine +1 行）；MockK 对省略的默认参按 eq("") 匹配会误红，故显式 any()。
-        coVerify { relationshipAnalysisTrigger.incrementGrowthRoundAndCheck("c1", any(), any(), any(), any(), any()) }
+        coVerify { memoryAnalysisTrigger.checkAndTriggerMemorySummary("c1", any(), any(), any(), any(), any()) }
+        // 卷四层 ① + 热聊缓存冻结：显式 any() 覆盖默认尾参。
+        coVerify { relationshipAnalysisTrigger.incrementGrowthRoundAndCheck("c1", any(), any(), any(), any(), any(), any()) }
         coVerify { relationshipAnalysisTrigger.incrementRelationshipRoundAndCheck("c1", any(), any(), any()) }
         coVerify { notificationScheduler.schedule(character) }
         coVerify { momentGenerationService.triggerCatchUpPostIfNeeded("c1", any(), any()) } // now/zone 带默认 → any()

@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.sp
 import com.situ.aichat.ui.components.AppMotion
 import com.situ.aichat.ui.components.CharacterAvatar
 import com.situ.aichat.ui.components.clickableScale
+import com.situ.aichat.ui.pet.PetPortraitAvatar
+import com.situ.aichat.world.stage.StagedPet
 import kotlin.random.Random
 
 /**
@@ -72,6 +74,7 @@ internal fun InteriorPcard(
     reduceMotion: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    pet: StagedPet? = null,
 ) {
     // 呼吸（3.6s·translateY -3dp + scale 1.015）。
     val breathe = if (reduceMotion) 0f else {
@@ -132,8 +135,20 @@ internal fun InteriorPcard(
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         if (isPet) {
-                            Box(Modifier.size(38.dp).clip(CircleShape).background(WorldSceneColors.petBadge), contentAlignment = Alignment.Center) {
-                                Text("🐾", fontSize = 18.sp)
+                            if (pet != null) {
+                                PetPortraitAvatar(
+                                    petUuid = pet.petUuid,
+                                    appearanceHash = pet.appearanceHash,
+                                    speciesRaw = pet.speciesRaw,
+                                    growthStageRaw = pet.growthStageRaw,
+                                    size = 38.dp,
+                                    backgroundColor = WorldSceneColors.petBadge,
+                                    borderColor = null,
+                                )
+                            } else {
+                                Box(Modifier.size(38.dp).clip(CircleShape).background(WorldSceneColors.petBadge), contentAlignment = Alignment.Center) {
+                                    Text("🐾", fontSize = 18.sp)
+                                }
                             }
                         } else {
                             CharacterAvatar(name = name, avatarPath = avatarPath, size = 38.dp)

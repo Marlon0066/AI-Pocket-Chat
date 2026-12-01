@@ -19,12 +19,19 @@ import com.situ.aichat.economy.MilestoneRewardService
 import com.situ.aichat.pet.AdoptionProgress
 import com.situ.aichat.pet.PetAdoptionRules
 import com.situ.aichat.pet.PetCareService
+import com.situ.aichat.pet.PetCoParentNote
+import com.situ.aichat.pet.PetFinish
 import com.situ.aichat.pet.PetGrowthService
 import com.situ.aichat.pet.PetGrowthStage
+import com.situ.aichat.pet.PetItemCatalog
+import com.situ.aichat.pet.PetItemKind
 import com.situ.aichat.pet.PetJson
 import com.situ.aichat.pet.PetMilestones
 import com.situ.aichat.pet.PetNeglectPhase
 import com.situ.aichat.pet.PetReactionTexts
+import com.situ.aichat.pet.PetTouchReactions
+import com.situ.aichat.pet.PetTouchZone
+import com.situ.aichat.pet.PetWalkDuration
 import com.situ.aichat.pet.PetWalkService
 import com.situ.aichat.pet.growthStage
 import com.situ.aichat.pet.metadata
@@ -68,7 +75,18 @@ data class PetDetailUiState(
     // 无宠物时的领养进度
     val adoptionProgress: AdoptionProgress? = null,
     val canAdopt: Boolean = false,
-)
+    /** 是否处于主动小憩（盖毯睡姿·页面态不入库）。 */
+    val isNapping: Boolean = false,
+    /** 360° 观赏视角是否锁定（false = 松手 3000ms 后自动平滑回正；true = 锁定转盘）。 */
+    val cameraLocked: Boolean = false,
+    /** 一次性 3D 演出动作令牌（每次自增驱动 WebView 执行对应 3D 动画）。 */
+    val pending3DActionToken: Int = 0,
+    /** 一次性 3D 演出动作名（feed / clean / play / treat / evolve / nap / wake）。 */
+    val pending3DActionName: String? = null,
+) {
+    val unreadCoParentNote: PetCoParentNote?
+        get() = pet?.metadata?.let { md -> md.coParentNotes.lastOrNull { it.timestamp > (md.lastReadCoParentAt ?: 0L) } }
+}
 
 /**
  * 宠物详情页 VM（1:1 iOS `PetDetailView` 的照顾逻辑）：feed/clean/play/treat/search/startWalk 调用已建
@@ -85,6 +103,7 @@ class PetDetailViewModel @Inject constructor(
     private val settingsRepo: SettingsRepository,
     private val milestoneRewardService: MilestoneRewardService,
     private val currencyService: CurrencyService,
+    private val appearanceCoordinator: PetAppearanceCoordinator,
     @param:ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
@@ -197,6 +216,11 @@ class PetDetailViewModel @Inject constructor(
                 CareKind.CLEAN -> PetParticleEffect.CLEAN
                 CareKind.PLAY -> PetParticleEffect.PLAY
             }
+            val action3d = when (kind) {
+                CareKind.FEED -> "feed"
+                CareKind.CLEAN -> "clean"
+                CareKind.PLAY -> "play"
+            }
             _state.update {
                 it.copy(
                     careAnimationState = anim,
@@ -205,6 +229,9 @@ class PetDetailViewModel @Inject constructor(
                     playCooldown = if (kind == CareKind.PLAY) true else it.playCooldown,
                     activeParticleEffect = effect,
                     effectStartMillis = System.currentTimeMillis(),
+                    isNapping = false,
+                    pending3DActionToken = it.pending3DActionToken + 1,
+                    pending3DActionName = action3d,
                 )
             }
             showReaction(p.personalityType, careReaction(kind))
@@ -222,6 +249,8 @@ class PetDetailViewModel @Inject constructor(
                             activeParticleEffect = PetParticleEffect.EVOLVE,
                             effectStartMillis = System.currentTimeMillis(),
                             celebrationHapticToken = it.celebrationHapticToken + 1,
+                            pending3DActionToken = it.pending3DActionToken + 1,
+                            pending3DActionName = "evolve",
                         )
                     }
                     // pet-logic-2：进化粒子约 0.5s 后弹「成长里程碑 +N 金币」，2.5s 停留（1:1 iOS milestoneToast）。
@@ -301,7 +330,15 @@ class PetDetailViewModel @Inject constructor(
                 treated
             } ?: return@launch
             val token = ++careToken
-            _state.update { it.copy(treatCooldown = true, careAnimationState = PetSpriteManager.AnimationState.CLEAN) }
+            _state.update {
+                it.copy(
+                    treatCooldown = true,
+                    careAnimationState = PetSpriteManager.AnimationState.CLEAN,
+                    isNapping = false,
+                    pending3DActionToken = it.pending3DActionToken + 1,
+                    pending3DActionName = "treat",
+                )
+            }
             // P1-14：治愈→celebration(success)；未愈→medium（=iOS :546 if cured {triggerCelebration()} else {hapticFeedToken+=1}）。
             if (p.neglectPhase == PetNeglectPhase.NONE) {
                 triggerCelebration()
@@ -364,12 +401,13 @@ class PetDetailViewModel @Inject constructor(
                 settle
             }
             if (s != null) {
-                // 散步拾金入账（带流水，1:1 iOS：category=petWalk，note「{名}散步拾到的金币」，relatedId=null）。
-                currencyService.addCoinsToUser(
-                    amount = s.coinsReward,
-                    category = CurrencyTransactionCategory.PET_WALK,
-                    note = "${pet.name}散步拾到的金币",
-                )
+                if (s.coinsReward > 0) {
+                    currencyService.addCoinsToUser(
+                        amount = s.coinsReward,
+                        category = CurrencyTransactionCategory.PET_WALK,
+                        note = "${pet.name}散步拾到的金币",
+                    )
+                }
                 _state.update { it.copy(walkSettlement = s) }
                 triggerCelebration()
             }
@@ -451,18 +489,48 @@ class PetDetailViewModel @Inject constructor(
         }
     }
 
-    /** 成就快照（P1-34：与成就图鉴卡 PetDetailScreen 同公式；daysSinceAdoption 无 +1 口径）。 */
     private fun achievedSet(p: CharacterPetEntity, nowMillis: Long): Set<String> {
         val m = p.metadata
+        val ownedEq = m.petInventory.owned.keys.count { PetItemCatalog.find(it)?.kind == PetItemKind.EQUIPPABLE }
         return PetMilestones.achievedIDs(
-            daysSinceAdoption = PetMilestones.daysSinceAdoption(p.adoptedDate, nowMillis),
-            totalInteractions = p.totalInteractions,
-            tricksCount = m.learnedTricks.size,
-            souvenirCount = m.souvenirs.size,
-            isSpecial = p.growthStage == PetGrowthStage.SPECIAL,
-            playCount = m.playCount,
-            growthPoints = p.growthPoints,
+            PetMilestones.daysSinceAdoption(p.adoptedDate, nowMillis), p.totalInteractions, m.learnedTricks.size,
+            m.souvenirs.size, p.growthStage == PetGrowthStage.SPECIAL, m.playCount, p.growthPoints,
+            m.coParentNotes.size, ownedEq, m.walkPostcards.size,
         )
+    }
+
+    // MARK: - 3D 外观、共育与散步委托（写库统一走 PetAppearanceCoordinator）
+    fun selectFinish(finish: PetFinish) { _state.value.pet?.uuid?.let { viewModelScope.launch { appearanceCoordinator.selectFinish(it, finish) } } }
+    fun selectCoat(coatId: String) { _state.value.pet?.uuid?.let { viewModelScope.launch { appearanceCoordinator.selectCoat(it, coatId) } } }
+    fun toggleAura() { _state.value.pet?.uuid?.let { viewModelScope.launch { appearanceCoordinator.toggleAura(it) } } }
+    fun markCoParentNotesRead() { _state.value.pet?.uuid?.let { viewModelScope.launch { appearanceCoordinator.markCoParentNotesRead(it) } } }
+    fun restoreLegacyOriginalSpecies() { _state.value.pet?.uuid?.let { viewModelScope.launch { appearanceCoordinator.restoreLegacyOriginalSpecies(it) } } }
+    fun startWalkWithOptions(duration: PetWalkDuration, companionName: String?, snackItemId: String?) {
+        _state.value.pet?.uuid?.let { viewModelScope.launch { appearanceCoordinator.startWalkWithOptions(it, duration, companionName, snackItemId) } }
+    }
+
+    fun toggleNap() {
+        val pet = _state.value.pet ?: return
+        val next = !_state.value.isNapping
+        _state.update { it.copy(isNapping = next, pending3DActionToken = it.pending3DActionToken + 1, pending3DActionName = if (next) "nap" else "wake") }
+        if (next) showCustomReaction(PetTouchReactions.randomReaction(pet.personalityType, PetTouchZone.NAP))
+    }
+
+    fun toggleCameraLock() = _state.update { it.copy(cameraLocked = !it.cameraLocked) }
+
+    fun onTouchZone(zone: PetTouchZone) {
+        _state.value.pet?.let {
+            showCustomReaction(PetTouchReactions.randomReaction(it.personalityType, zone))
+            viewModelScope.launch { appearanceCoordinator.recordTouchZone(it.uuid, zone) }
+        }
+    }
+
+    fun onRubReaction() {
+        _state.value.pet?.let { showCustomReaction(PetTouchReactions.randomReaction(it.personalityType, PetTouchZone.RUB_PURR)) }
+    }
+
+    fun onSnapshotsCaptured(petUuid: String, appearanceHash: String, portraitB64: String, fullB64: String) {
+        viewModelScope.launch { appearanceCoordinator.saveSnapshots(petUuid, appearanceHash, portraitB64, fullB64) }
     }
 
     private fun triggerCelebration() {
@@ -474,6 +542,9 @@ class PetDetailViewModel @Inject constructor(
                 activeParticleEffect = PetParticleEffect.EVOLVE,
                 effectStartMillis = System.currentTimeMillis(),
                 celebrationHapticToken = it.celebrationHapticToken + 1,
+                isNapping = false,
+                pending3DActionToken = it.pending3DActionToken + 1,
+                pending3DActionName = "evolve",
             )
         }
         viewModelScope.launch {

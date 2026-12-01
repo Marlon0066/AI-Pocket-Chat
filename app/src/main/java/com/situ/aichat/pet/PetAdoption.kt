@@ -5,12 +5,19 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * 领养解锁条件（1:1 iOS `PetCareService.canAdopt` + `AdoptionProgress`）。纯函数，便于单测。
- * 条件（全满足）：陪伴≥14 天 && trust≥40 && familiarity≥35 && closeness≥30 && 消息≥100。
+ * 领养解锁条件（卷二放宽门槛）：纯函数，便于单测。
+ * 基础领养条件：陪伴 ≥ 3 天 && 消息 ≥ 50 条。
+ * 奇幻灵宠（龙/独角兽/精灵）自选解锁：陪伴 ≥ 14 天 || 消息 ≥ 200 条 || 信任 ≥ 40。
  */
 object PetAdoptionRules {
 
-    /** 陪伴天数 = 24h 整段数 + 1（创建当天算第 1 天；同 [PetCareService.applyDecay] 的 24h floor 口径）。 */
+    const val REQUIRED_COMPANION_DAYS: Int = 3
+    const val REQUIRED_MESSAGES: Int = 50
+    const val FANTASY_DAYS: Int = 14
+    const val FANTASY_MESSAGES: Int = 200
+    const val FANTASY_TRUST: Int = 40
+
+    /** 陪伴天数 = 24h 整段数 + 1（创建当天算第 1 天）。 */
     fun companionDays(creationDate: Long, now: Long): Int =
         max(((now - creationDate) / 86_400_000L).toInt() + 1, 1)
 
@@ -22,14 +29,24 @@ object PetAdoptionRules {
     ): AdoptionEligibility {
         val days = companionDays(creationDate, now)
         val progress = AdoptionProgress(days, rq.trust, rq.familiarity, rq.closeness, messageCount)
-        val canAdopt = days >= 14 && rq.trust >= 40 && rq.familiarity >= 35 && rq.closeness >= 30 && messageCount >= 100
+        val canAdopt = days >= REQUIRED_COMPANION_DAYS && messageCount >= REQUIRED_MESSAGES
         return AdoptionEligibility(canAdopt, progress)
     }
+
+    /** 奇幻 3 物种（小龙/独角兽/精灵）深度羁绊解锁判定：三项满足任一即解锁。 */
+    fun canChooseFantasySpecies(
+        rq: RelationshipQuality,
+        creationDate: Long,
+        messageCount: Int,
+        now: Long = System.currentTimeMillis(),
+    ): Boolean = companionDays(creationDate, now) >= FANTASY_DAYS ||
+        messageCount >= FANTASY_MESSAGES ||
+        rq.trust >= FANTASY_TRUST
 }
 
 data class AdoptionEligibility(val canAdopt: Boolean, val progress: AdoptionProgress)
 
-/** 领养各项进度（当前 / 目标 14·40·35·30·100），百分比 0~1。 */
+/** 领养进度（保留 5 字段构造签名兼容调用方；总进度按陪伴 3 天与对话 50 条等权平均）。 */
 data class AdoptionProgress(
     val companionDays: Int,
     val trust: Int,
@@ -37,13 +54,13 @@ data class AdoptionProgress(
     val closeness: Int,
     val messageCount: Int,
 ) {
-    val companionDaysPercent: Float get() = min(1f, companionDays / 14f)
+    val companionDaysPercent: Float get() = min(1f, companionDays / 3f)
     val trustPercent: Float get() = min(1f, trust / 40f)
     val familiarityPercent: Float get() = min(1f, familiarity / 35f)
     val closenessPercent: Float get() = min(1f, closeness / 30f)
-    val messageCountPercent: Float get() = min(1f, messageCount / 100f)
+    val messageCountPercent: Float get() = min(1f, messageCount / 50f)
 
-    /** 总体完成度（5 项等权平均）。 */
+    /** 总体完成度（陪伴天数与对话条数 2 项等权平均）。 */
     val overallPercent: Float
-        get() = (companionDaysPercent + trustPercent + familiarityPercent + closenessPercent + messageCountPercent) / 5f
+        get() = (companionDaysPercent + messageCountPercent) / 2f
 }

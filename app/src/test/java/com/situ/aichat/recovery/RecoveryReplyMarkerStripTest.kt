@@ -60,6 +60,7 @@ class RecoveryReplyMarkerStripTest {
     private val apiConfigRepo = mockk<ApiConfigRepository>(relaxed = true)
     private val settingsRepo = mockk<SettingsRepository>(relaxed = true)
     private val offlineMemoryRepo = mockk<OfflineMeetingMemoryRepository>(relaxed = true)
+    private val hotSessionCoordinator = mockk<com.situ.aichat.prompt.memory.HotSessionCompactionCoordinator>(relaxed = true)
     private lateinit var db: AppDatabase
     private lateinit var generator: RecoveryReplyGenerator
     private val sentMessages = slot<List<ChatMessageDto>>()
@@ -112,6 +113,7 @@ class RecoveryReplyMarkerStripTest {
             contextLog = contextLog,
             db = db,
             worldBookPromptService = mockk(relaxed = true),
+            hotSessionCoordinator = hotSessionCoordinator,
         )
     }
 
@@ -179,5 +181,30 @@ class RecoveryReplyMarkerStripTest {
         assertEquals("c1", first.characterUuid)
         assertNull("补回复没有用户消息锚点", first.anchorMessageUuid)
         assertNotEquals("每次补回复各自一轮", first.turnId, seen[1]!!.turnId)
+    }
+
+    @Test
+    fun 热聊补回复_遇COMMITTING等待并重读最新记忆_超预算回退基准窗_结束必调notifyTurnFinished() = runBlocking {
+        coEvery { settingsRepo.getAppSettings() } returns AppSettings(cacheSaverEnabled = true, autoSummarizeInterval = 10, shortTermMemoryLength = 2)
+        coEvery { apiConfigRepo.resolveConfigValues(any()) } returns ApiConfigValues(
+            providerType = com.situ.aichat.data.model.ApiProviderType.DEEPSEEK,
+            baseUrl = "https://api.deepseek.com/v1",
+            apiKey = "k",
+            modelName = "deepseek-v4.1-flash",
+        )
+        io.mockk.every { hotSessionCoordinator.currentPhase("conv-1") } returns com.situ.aichat.prompt.memory.CompactionPhase.COMMITTING
+        coEvery { hotSessionCoordinator.awaitCommittingIfNeeded("conv-1", any()) } returns com.situ.aichat.prompt.memory.CompactionOutcome.COMPLETED
+        val beforeConvo = ConversationEntity(uuid = "conv-1", title = "标题", characterUuid = "c1", creationDate = 0L, pinnedWindowStartTs = 100L)
+        val afterConvo = beforeConvo.copy(pinnedWindowStartTs = null, lastSummarizedMessageDate = 500L)
+        coEvery { conversationRepo.get("conv-1") } returnsMany listOf(beforeConvo, afterConvo)
+        coEvery { characterRepo.get("c1") } returns CharacterEntity(
+            uuid = "c1", name = "小雨", creationDate = 0L, memorySummary = "[2026-12-01] 刚落盘的最新长期记忆标记XYZ",
+        )
+        assertTrue(generator.generateAndPersist("conv-1"))
+        coVerify(exactly = 1) { hotSessionCoordinator.awaitCommittingIfNeeded("conv-1", any()) }
+        io.mockk.verify(exactly = 1) { hotSessionCoordinator.notifyUserTurnStarting("conv-1") }
+        io.mockk.verify(exactly = 1) { hotSessionCoordinator.notifyTurnFinished("conv-1") }
+        val system = sentMessages.captured.filter { it.role == "system" }.joinToString("\n") { it.content.orEmpty() }
+        assertTrue("重读最新角色记忆必须进提示词", system.contains("刚落盘的最新长期记忆标记XYZ"))
     }
 }

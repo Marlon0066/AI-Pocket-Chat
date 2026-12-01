@@ -64,10 +64,13 @@ object MomentPostPromptBuilder {
         speciesDisplay: String?,
         stageDisplay: String?,
         isRanAway: Boolean,
+        extraSnippet: String? = null,
     ): String? {
         if (!petEnabled || isRanAway) return null
         if (petName.isNullOrEmpty() || speciesDisplay.isNullOrEmpty() || stageDisplay.isNullOrEmpty()) return null
-        return strings.petStatus.format(petName, speciesDisplay, stageDisplay) + "\n" + strings.petMention
+        val base = strings.petStatus.format(petName, speciesDisplay, stageDisplay) + "\n" + strings.petMention
+        val snippet = extraSnippet?.trim().orEmpty()
+        return if (snippet.isEmpty()) base else "$base\n$snippet"
     }
 
     fun build(

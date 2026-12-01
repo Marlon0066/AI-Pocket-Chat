@@ -42,12 +42,15 @@ class PetReminderSync @Inject constructor(
         }
     }
 
-    /** 影响饿/病预测的字段签名——仅这些变才重排（hunger / 互动时间 / 忽略相位 / 衰减基准）。 */
+    /** 影响提醒预测的字段签名——仅这些变才重排（hunger / 互动 / 忽略 / 衰减 / 散步 / 共育）。 */
     private fun reminderSignature(pet: CharacterPetEntity): List<String> = listOf(
         pet.characterUuid,
         pet.hunger.toString(),
         pet.lastInteractionDate.toString(),
         pet.neglectPhaseRaw,
         pet.metadata.lastDecayDate.toString(),
+        pet.metadata.walkStartTime.toString(),
+        pet.metadata.walkDurationMs.toString(),
+        pet.metadata.lastCoParentAt.toString(),
     )
 }

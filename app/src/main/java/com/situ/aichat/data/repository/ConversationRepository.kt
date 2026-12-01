@@ -313,6 +313,23 @@ class ConversationRepository @Inject constructor(
         val ids = c.offlineSummaryFallbackSessionIds.split(",").filter { it.isNotEmpty() && it !in toRemove }
         dao.updateOfflineSummaryFallbackIds(conversationUuid, ids.joinToString(","))
     }
+
+    // MARK: - 热聊缓存冻结与闲时无损收口（图纸 §3.1）：直通列级 UPDATE / 扫描查询。
+
+    suspend fun pinWindowStartIfNull(conversationUuid: String, startTs: Long): Int =
+        dao.pinWindowStartIfNull(conversationUuid, startTs)
+
+    suspend fun updatePinnedWindowStart(conversationUuid: String, startTs: Long?) =
+        dao.updatePinnedWindowStart(conversationUuid, startTs)
+
+    suspend fun updateCompactionDraft(conversationUuid: String, notes: String, untilMillis: Long, anchorTs: Long?) =
+        dao.updateCompactionDraft(conversationUuid, notes, untilMillis, anchorTs)
+
+    suspend fun clearWindowAnchorAndDraft(conversationUuid: String) =
+        dao.clearWindowAnchorAndDraft(conversationUuid)
+
+    suspend fun conversationsWithPendingCompaction(): List<ConversationEntity> =
+        dao.conversationsWithPendingCompaction()
 }
 
 /** [ConversationRepository.applyMaterialization] 的列表行写入决策（13.8·B1 复核 MED 单调化）。 */

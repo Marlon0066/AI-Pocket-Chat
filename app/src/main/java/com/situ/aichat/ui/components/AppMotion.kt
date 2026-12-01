@@ -1,5 +1,6 @@
 package com.situ.aichat.ui.components
 
+import android.content.Context
 import android.provider.Settings
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
@@ -9,6 +10,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import kotlin.math.PI
 
@@ -180,14 +182,23 @@ internal fun iosSpringStiffness(durationSeconds: Float): Float {
  * 批0（2026-06-10）自 ui/offline/OfflineBlockAnimations.kt 提升至此：消费方已遍布
  * 红包/故事/线下模式，并将随 P1 动效批扩展到聊天/朋友圈/礼物/钱包，不再属于线下模式专用。
  */
+/**
+ * 全局系统「移除动画」缓存值（图纸 2026-11-29 L1）：由 [com.situ.aichat.ui.AppRoot] 统一注入并在 `ON_START` 刷新，
+ * 消除进页首帧多处 [rememberReduceMotion] 的主线程跨进程 Binder IPC。
+ * 值为 `null`（如独立 Robolectric 单测无 `AppRoot`）时回退直读 [readSystemReduceMotion]。
+ */
+val LocalReduceMotion = staticCompositionLocalOf<Boolean?> { null }
+
+internal fun readSystemReduceMotion(context: Context): Boolean =
+    Settings.Global.getFloat(
+        context.contentResolver,
+        Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f,
+    ) == 0f
+
 @Composable
 fun rememberReduceMotion(): Boolean {
+    LocalReduceMotion.current?.let { return it }
     val context = LocalContext.current
-    return remember {
-        Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f,
-        ) == 0f
-    }
+    return remember(context) { readSystemReduceMotion(context) }
 }

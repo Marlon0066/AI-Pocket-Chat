@@ -6,109 +6,78 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.graphicsLayer
-import com.situ.aichat.ui.components.AppMotion
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.exclude
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.DisposableEffect
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.animateFloatAsState
-import com.situ.aichat.ui.designsystem.AppPanelIcons
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.situ.aichat.R
+import com.situ.aichat.ui.components.AppMotion
+import com.situ.aichat.ui.components.LocalAppHaptics
+import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.ui.designsystem.AppSnackbarHost
-import com.situ.aichat.ui.offline.OfflineImmersiveInputView
+import com.situ.aichat.ui.designsystem.AppTheme
+import com.situ.aichat.ui.navigation.ChatSystemBarsEffect
 import com.situ.aichat.ui.offline.OfflineBackgroundView
 import com.situ.aichat.ui.offline.OfflineModeView
 import com.situ.aichat.ui.offline.OfflineTheater
-import com.situ.aichat.ui.offline.parseOfflineThemeColor
-import com.situ.aichat.ui.components.LocalAppHaptics
-import com.situ.aichat.ui.components.rememberReduceMotion
-import com.situ.aichat.ui.designsystem.AppShapes
-import com.situ.aichat.ui.designsystem.AppTheme
-import com.situ.aichat.ui.designsystem.OnGlass
-import com.situ.aichat.ui.designsystem.GlassBackdrop
-import com.situ.aichat.ui.designsystem.GlassDivider
-import androidx.compose.foundation.Image
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import com.situ.aichat.R
-import com.situ.aichat.ui.navigation.ChatSystemBarsEffect
 import com.situ.aichat.ui.voicecall.VoiceCallPreflightViewModel
 import com.situ.aichat.ui.voicecall.VoiceSetupNeed
 import com.situ.aichat.ui.voicecall.rememberPreflightVoiceCallStarter
-import com.situ.aichat.ui.offline.OfflineReviewView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -182,17 +151,21 @@ fun ChatScreen(
     val preflightVm: VoiceCallPreflightViewModel = hiltViewModel()
     val voiceSetupNeed by preflightVm.setupNeed.collectAsStateWithLifecycle()
     LaunchedEffect(character?.uuid) { character?.uuid?.let(preflightVm::refresh) }
+    val chatPetVm: ChatPetViewModel = hiltViewModel()
+    val chatPet by chatPetVm.pet.collectAsStateWithLifecycle()
+    LaunchedEffect(characterUuid) { chatPetVm.bindCharacter(characterUuid) }
 
     // chunk3 聊天壁纸：per-角色壁纸（清晰+磨砂+亮度），为空时不构造、聊天逐像素保持现状（契约 §3.4）。
     // 过渡丝滑化：壁纸路径与 conversation 同出一次合并查询（conversationWithWallpaper），二者**同帧到**——
     // 进会话时壁纸(含状态栏与底部手势条)与聊天内容同步出现、不再"晚一拍/割裂"（逐帧实证）。
     val chatWallpaperPath = conversationWithWallpaper?.chatWallpaperPath
-    // 过渡丝滑化·B3：暖缓存命中则同步取出壁纸（与角色信息同帧出现，免"壁纸第三段弹入"）；冷/未命中走异步加载补齐。
-    val peekedWallpaper = remember(chatWallpaperPath) { peekChatWallpaper(chatWallpaperPath) }
-    val loadedWallpaper by produceState<ChatWallpaper?>(initialValue = null, chatWallpaperPath) {
-        value = chatWallpaperPath?.let { loadChatWallpaper(it) }
+    // 过渡丝滑化·B3 + 图纸 2026-11-29 L3：暖缓存命中同步取出并跳过异步二次重载。
+    val peekedWallpaper = remember(chatWallpaperPath) { peekChatWallpaper(chatWallpaperPath, needFrosted = true) }
+    val loadedWallpaper by produceState<ChatWallpaper?>(initialValue = peekedWallpaper, chatWallpaperPath) {
+        if (peekedWallpaper != null) { value = peekedWallpaper; return@produceState }
+        value = chatWallpaperPath?.let { loadChatWallpaper(it, needFrosted = true) }
     }
-    val chatWallpaper = loadedWallpaper ?: peekedWallpaper
+    val chatWallpaper = if (chatWallpaperPath == null) null else (peekedWallpaper ?: loadedWallpaper)
     // A4 剧场态 chrome（§4.8）：见面态 chrome 恒深玻璃——顶栏强制深向；非见面态传参逐字不动（仍按壁纸亮度自适应）。
     // 全屏恒暗舞台（2026-07-06 拍板修订）：见面态玻璃源**恒取**舞台源（不再优先亮壁纸磨砂）——舞台已铺满 chrome
     // 背后（下方窗口层），亮磨砂会与暗幕布割裂。底栏见面态玻璃源/深向由 ChatBottomBar 内部接线（§2.2）。
@@ -316,17 +289,13 @@ fun ChatScreen(
     // 审计 S1：全部 sheet/dialog 开合状态收进管家（ChatScreenSheets.kt）——本屏只写开关、弹层渲染整体外移；
     // E1#0 的 showRedPacketSheet 跨重建存活语义在 holder 的 Saver 里逐位保留。
     val sheets = rememberChatSheetsState()
-    // chat「+」功能面板（契约 FABLE5_CHAT_PLUS_PANEL_PROPOSAL.md）：键盘↔面板无缝切换、输入托盘锚定不动。
-    val softwareKeyboard = LocalSoftwareKeyboardController.current
+    // 图纸 2026-11-29：「+」悬浮小窗瞬态状态（不强收键盘、不与键盘抢底部高度）。
     val inputFocusManager = LocalFocusManager.current
     val inputFieldFocus = remember { FocusRequester() }
-    // 面板高度钳制边界（契约 §3 边界硬化）：min=160dp 滤悬浮/分屏键盘的 0/极小 inset、防塌一条（真实键盘恒高于此）；
-    // max=屏高 60% 防异常畸高（键盘绝不会这么高）。
-    val panelMinPx = with(LocalDensity.current) { 160.dp.roundToPx() }
-    val panelMaxPx = with(LocalDensity.current) { (LocalConfiguration.current.screenHeightDp * 0.6f).dp.roundToPx() }
-    val inputPanel = rememberChatInputPanelState(softwareKeyboard, inputFocusManager, inputFieldFocus, panelMinPx, panelMaxPx)
-    val panelFallbackPx = with(LocalDensity.current) { 300.dp.roundToPx() }
-    BackHandler(enabled = inputPanel.panelOpen) { inputPanel.dismiss(reduceMotion) }
+    val plusMenu = remember { ChatPlusMenuState() }
+    val quoteHint = rememberQuoteTextOnlyHint(replyTarget)
+    BackHandler(enabled = plusMenu.open) { plusMenu.dismiss() }
+    LaunchedEffect(offlineChrome) { if (offlineChrome) plusMenu.dismiss() }
     val micPermission = rememberMicPermissionState() // P13.4b 语音消息录音入口
     val listState = rememberLazyListState()
     val scrollCoordinator = rememberChatScrollCoordinator(listState)
@@ -352,6 +321,7 @@ fun ChatScreen(
     // M2 沉浸菜单（契约 FABLE5_CHAT_TELEGRAM_MOTION_PROPOSAL §3·拍板 D4/D5）：长按气泡 → 拍窗口快照
     // （冻结画面+一次性毛玻璃）→ 开覆盖层。快照失败优雅退纯压暗档。状态瞬态不入 saveable（转屏即关=Telegram）。
     val immersiveMenu = remember { ChatImmersiveMenuState() }
+    LaunchedEffect(immersiveMenu.isOpen) { if (immersiveMenu.isOpen) plusMenu.dismiss() }
     // 图片相关瞬态（查看器开关 + 发图入口显隐）——收在 ChatImageState 里，屏内不再逐个摊开。
     val imageState = rememberChatImageState(viewModel)
     // V9 删除弹簧预武装（契约 REVERSE_LIST §9）：删除点击时**先于下一帧**递增，列表据此临时启用位移弹簧
@@ -453,23 +423,12 @@ fun ChatScreen(
             didInitialScroll = true
         }
     }
-    // 键盘联动锚底（契约 FABLE5_CHAT_REVERSE_LIST_PROPOSAL §2 ④）：反转列表视口缩放天然钉底——键盘/面板
-    // 升降只裁视觉顶部旧消息，最新气泡物理钉在托盘上沿。旧顶锚时代「IME inset 增长逐帧 scrollToItem 贴底」
-    // 效应已删除（其守卫与新消息贴底在竞态帧同时撒手=遮挡病根，见契约 §1）。
-    // 审计 P4：ime insets 只捕获句柄、绝不在组合期读值——读点全部下沉到 snapshotFlow（下方面板学高效应）与
-    // 面板区高度的布局 lambda（bottomBar 处）。键盘升降动画期间（15-25 帧）ChatScreen 不再整屏逐帧重组；
-    // 面板状态机与「实时学键盘高」机制原样（契约 FABLE5_CHAT_PLUS_PANEL §3/§5 硬指标不动）。
-    val imeInsets = WindowInsets.ime
-    // chat「+」面板用「消费感知」的键盘高度：原始 WindowInsets.ime 含手势条那一段，而本屏外层已消费导航栏 inset
-    // （内容垫在导航栏内），直接用原始值会让底部区域多垫一条导航栏高、托盘与键盘间空一道缝。减去导航栏 inset
-    // = 旧 imePadding 的消费感知等效值，托盘即贴紧键盘（边到边布局贴键盘的标准做法）。
-    val navBarInsets = WindowInsets.navigationBars
+    // 图纸 2026-11-29 §3.2：零重排 GPU 输入法动画句柄（组合期绝不读 ime，零 ExcludeInsets 分配）。
     val density = LocalDensity.current
-    // chat「+」面板：每帧 IME 高度变化驱动「学习真实键盘高度 + 切回键盘时无缝释放面板锁定」（契约 §3/§5）。
-    LaunchedEffect(Unit) {
-        snapshotFlow { imeInsets.exclude(navBarInsets).getBottom(density) }
-            .collect { inputPanel.onImeHeightChanged(it) }
-    }
+    val imeMotion = rememberChatImeMotionState(listState)
+    val imeAboveNavPx: () -> Int = remember(imeMotion, density) { { imeMotion.imeAboveNavPx(density) } }
+    var bottomBarHeightPx by remember { mutableIntStateOf(with(density) { 64.dp.roundToPx() }) }
+    val topChromeClearancePx = WindowInsets.statusBars.getTop(density) + with(density) { 56.dp.roundToPx() }
     // 12.3 上翻加载更早消息：用户滚动过、滑到接近顶部、离底、且还有更早消息 → 窗口 +50（1:1 iOS shouldLoadMore：
     // hasMore && hasUserInteractedWithScroll && !isNearBottom；延迟 200ms 防快速滑动连触）。Compose 按 key 锚定，prepend 不跳。
     val hasMoreOlder by viewModel.hasMoreOlderMessages.collectAsStateWithLifecycle()
@@ -572,21 +531,24 @@ fun ChatScreen(
                 },
             )
         },
-        snackbarHost = { AppSnackbarHost(snackbarHost) },
+        snackbarHost = {
+            Box(Modifier.offset { IntOffset(0, -imeAboveNavPx()) }) {
+                AppSnackbarHost(snackbarHost)
+            }
+        },
         bottomBar = {
-            // 审计刀C（2026-07-02 到期执行·文件破 ⛔800 触发）：输入托盘+面板宿主+弹层管家整块只搬不改
-            // 抽 ChatBottomBar.kt；input 状态仍归本屏（saveable 语义不变），经 onInputChange 回写。
             ChatBottomBar(
                 viewModel = viewModel,
                 sheets = sheets,
-                inputPanel = inputPanel,
+                plusMenu = plusMenu,
+                quoteHint = quoteHint,
                 micPermission = micPermission,
                 inputFieldFocus = inputFieldFocus,
-                panelFallbackPx = panelFallbackPx,
+                imeAboveNavPx = imeAboveNavPx,
+                onBarHeightChanged = { bottomBarHeightPx = it },
                 input = input,
                 onInputChange = { input = it },
                 sendFlight = sendFlight,
-                // M3a 闸链（D6/D7/D8）：总闸(M3a 恒关)/减弱动画/列表在底(回底 FAB 口径取反)/无引用面板/无进行中握手。
                 sendFlightGates = {
                     sendFlightGatesOpen(
                         enabled = SEND_FLIGHT_ENABLED,
@@ -613,7 +575,6 @@ fun ChatScreen(
                 voiceRecordingDurationMs = voiceRecordingDurationMs,
                 voiceRecordingCancelling = voiceRecordingCancelling,
                 offlineRecoveryVisible = offlineRecoveryVisible,
-                chatModelHasVision = imageState.chatModelHasVision,
                 onOpenStickerManagement = onOpenStickerManagement,
                 reduceMotion = reduceMotion,
             )
@@ -656,6 +617,7 @@ fun ChatScreen(
                 label = "offlineExitTransition",
             ) { inOffline ->
                 if (inOffline) {
+                    val settledImeDp = with(density) { imeMotion.settledImePxState.value.toDp() }
                     OfflineModeView(
                         offlineMessages = offlineMessages,
                         isWaitingForContent = typingSlot != null || isSending,
@@ -675,15 +637,17 @@ fun ChatScreen(
                         onEndMeeting = { viewModel.exitOfflineMode() },
                         onContinueMeeting = { viewModel.continueOfflineMeeting(it) },
                         modifier = Modifier.fillMaxSize(),
+                        chromeInsets = PaddingValues(bottom = settledImeDp),
                     )
                 } else if (messagesLoaded && messages.isEmpty() && typingSlot == null) {
+                    val settledImeDp = with(density) { imeMotion.settledImePxState.value.toDp() }
                     // B1：仅在"消息已加载且确实为空"时显空会话引导；加载中(!messagesLoaded)走下方空列表分支=稳定背景，不闪引导。
                     EmptyConversationHint(
                         characterName = characterName,
                         avatarPath = avatarPath,
                         persona = character?.personalityDescription.orEmpty(),
                         onStarter = { viewModel.send(it) },
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(bottom = settledImeDp),
                     )
                 } else {
                     // 审计 S2：常规消息列表分支整体搬 ChatMessageList.kt（含网络横幅/约定倒数条/回底 FAB·自带同尺寸
@@ -720,6 +684,8 @@ fun ChatScreen(
                         promiseHintVisible = promiseHint != null,
                         wallpaper = chatWallpaper,
                         voiceSetupNeeded = voiceSetupNeed != null, // VU3：当前仍缺可用音色 → 失败通话卡长琥珀尾巴
+                        imeMotion = imeMotion,
+                        pet = chatPet, onOpenPet = chatPetVm::openPetDetail,
                     )
                 }
             }
@@ -744,6 +710,23 @@ fun ChatScreen(
             } // W13：闭合 content Box(weight 1f)（原 Box 子树只降一层·图纸 §4.6）
         }
     }
+
+        // 图纸 2026-11-29 §4.1：暖陶「+」悬浮小窗层，置于 Scaffold 之后、ChatSendFlightOverlay 之前。
+        ChatPlusPopoverLayer(
+            viewModel = viewModel,
+            sheets = sheets,
+            plusMenu = plusMenu,
+            replyTarget = replyTarget,
+            quoteHint = quoteHint,
+            isOfflineMode = offlineChrome,
+            chatModelHasVision = imageState.chatModelHasVision,
+            wpFrosted = chromeFrosted,
+            wpBottomDark = if (offlineChrome) true else (chatWallpaper?.bottomDark == true),
+            reduceMotion = reduceMotion,
+            bottomBarHeightPx = { bottomBarHeightPx },
+            imeAboveNavPx = imeAboveNavPx,
+            topChromeClearancePx = topChromeClearancePx,
+        )
 
         // M3b ④发送飞入覆盖层（契约 §4）：画在列表与输入托盘之上（=Telegram MessageEnterTransitionContainer
         // 层级）；沉浸菜单/见面回顾声明在后=仍居其上。

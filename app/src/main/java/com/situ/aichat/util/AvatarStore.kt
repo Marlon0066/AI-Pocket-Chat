@@ -27,6 +27,20 @@ object AvatarStore {
     private const val MAX_EDGE = 512          // px; iOS resizes avatars to 400, we cap a bit higher
     private const val JPEG_QUALITY = 85
 
+    @Volatile
+    private var appContext: Context? = null
+
+    /** 注册应用级 Context，用于解码 `asset://` 虚拟 URI（如官方原住民内嵌水彩肖像）。 */
+    fun init(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    /** 测试专用：重置 Context 与内存缓存，便于独立验证未初始化与冷读路径。 */
+    internal fun resetForTest() {
+        appContext = null
+        cache.evictAll()
+    }
+
     private fun dir(context: Context): File =
         File(context.filesDir, DIR).apply { if (!exists()) mkdirs() }
 
@@ -93,16 +107,34 @@ object AvatarStore {
     fun loadBlocking(path: String?): Bitmap? {
         if (path.isNullOrEmpty()) return null
         cache.get(path)?.let { return it }
+        if (path.startsWith(BundledArt.ASSET_URI_PREFIX)) {
+            val ctx = appContext ?: return null
+            val assetPath = path.removePrefix(BundledArt.ASSET_URI_PREFIX)
+            val bmp = runCatching {
+                val bytes = ctx.assets.open(assetPath).use { it.readBytes() }
+                val decoded = ImageScaler.decodeSampled(bytes, MAX_EDGE) ?: return@runCatching null
+                val scaled = ImageScaler.scaleToMaxEdge(decoded, MAX_EDGE)
+                if (scaled !== decoded) decoded.recycle()
+                scaled
+            }.getOrNull() ?: return null
+            cache.put(path, bmp)
+            return bmp
+        }
         val bmp = runCatching { BitmapFactory.decodeFile(path) }.getOrNull() ?: return null
         cache.put(path, bmp)
         return bmp
     }
 
+    /** 同步读取暖缓存头像（命中即返、绝不触发 IO/解码），供列表进聊天首帧直接渲染。 */
+    fun peek(path: String?): Bitmap? = if (path.isNullOrEmpty()) null else cache.get(path)
+
     /** Delete an avatar file (best-effort). Used when removing an avatar or deleting a character. */
     fun delete(path: String?) {
         if (path.isNullOrEmpty()) return
         cache.remove(path)
-        runCatching { File(path).takeIf { it.exists() }?.delete() }
+        if (!path.startsWith(BundledArt.ASSET_URI_PREFIX)) {
+            runCatching { File(path).takeIf { it.exists() }?.delete() }
+        }
     }
 
     /** Shrink the avatar cache under system memory pressure (P15.2 #21; evict 不 recycle). */

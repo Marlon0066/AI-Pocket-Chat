@@ -18,6 +18,7 @@ import com.situ.aichat.notification.Notifier
 import com.situ.aichat.offline.OfflineMeetingAction
 import com.situ.aichat.offline.OfflineMeetingActionType
 import com.situ.aichat.offline.OfflineMeetingService
+import com.situ.aichat.pet.PetSpeechBubbleDeliverer
 import com.situ.aichat.prompt.AssistantOutputGate
 import com.situ.aichat.prompt.CalendarItemParser
 import com.situ.aichat.prompt.MessageKindInference
@@ -132,6 +133,7 @@ internal class ChatReplyDeliverer(
         toolCalendarActions: List<CalendarAction> = emptyList(),
         toolOfflineActions: List<OfflineMeetingAction> = emptyList(),
         hasOfflineMeetingToolCall: Boolean = false,
+        hasPet: Boolean = false,
     ): DeliveredTurn {
         // 汇合双路（结构化优先否则文本兜底）+ 常驻清理标签（防泄漏成气泡）。
         val allowSuggestions = settings.characterCanInitiateOfflineMeeting
@@ -178,7 +180,12 @@ internal class ChatReplyDeliverer(
         val isOffline = convo?.isInOfflineMode == true
         val offlineSessionId = if (isOffline) convo.currentOfflineSessionId else null
 
-        val (petCleaned, _) = ReplyParser.extractPetSpeech(effectiveRaw) // 宠物发言提取（M11 接入后使用）
+        val (petCleaned, petSpeech) = ReplyParser.extractPetSpeech(effectiveRaw)
+        suspend fun deliverPetSpeechIfNeeded(stored: List<MessageEntity>) {
+            if (hasPet && petSpeech != null && !immediate && !isOffline && settings.petSystemEnabled && stored.isNotEmpty()) {
+                PetSpeechBubbleDeliverer.deliverIfEligible(petSpeech, conversationUuid, messageRepo, conversationRepo, stored.last().timestamp)
+            }
+        }
         // commit 7 前门：MiniMax speech-2.8 语音路径保留语气标签喂 TTS；其余路径继续无条件剥（对齐 iOS）。
         // 线下模式保留叙事标签（[叙述][对话]…）供沉浸渲染解析（preserveOfflineTags=isOffline，1:1 iOS）。
         val preserveVoiceTags = voicePlan?.capability?.shouldPreserveVoiceTagsWhenCleaning == true
@@ -215,6 +222,7 @@ internal class ChatReplyDeliverer(
                 val stored = deliverVoiceReply(stickerNormalized, character, voicePlan, emotionTag, moodEmoji = null, immediate, dotsAppearMillis)
                 if (stored.isNotEmpty()) {
                     finalizeDelivery(stored)
+                    deliverPetSpeechIfNeeded(stored)
                     notifyIfNotViewing(character, settings, stored, immediate, isOfflineConversation = isOffline)
                     return DeliveredTurn(stored, deliveredStructuredAction, meetingMarkerCandidates, promiseMarkerActions)
                 }
@@ -227,6 +235,7 @@ internal class ChatReplyDeliverer(
         val stored = deliverTextReply(stickerNormalized, settings, emotionTag, immediate, dotsAppearMillis, offlineSessionId)
         if (stored.isEmpty()) return DeliveredTurn(emptyList(), deliveredStructuredAction, meetingMarkerCandidates, promiseMarkerActions)
         finalizeDelivery(stored)
+        deliverPetSpeechIfNeeded(stored)
         notifyIfNotViewing(character, settings, stored, immediate, isOfflineConversation = isOffline)
         return DeliveredTurn(stored, deliveredStructuredAction, meetingMarkerCandidates, promiseMarkerActions)
     }

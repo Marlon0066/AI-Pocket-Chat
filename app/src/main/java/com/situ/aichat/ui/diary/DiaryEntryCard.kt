@@ -28,11 +28,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.situ.aichat.R
+import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.local.entity.DiaryEntryEntity
 import com.situ.aichat.data.model.DiaryVisibility
 import com.situ.aichat.data.model.imagePaths
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.appCardSurface
+import com.situ.aichat.ui.pet.PetPortraitAvatar
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -64,11 +66,14 @@ fun DiaryEntryCard(
     letterSurface: Modifier? = null,
     /** 点击面（排在材质裁切之后 → ripple 不漏圆角）。暖陶把点击放在外层 [modifier] 里，不传本形参。 */
     interaction: Modifier = Modifier,
+    /** 全部宠物列表（用于宠物日记匹配 3D 宠物头像与名字角标；默认空列表兼容既有调用方）。 */
+    pets: List<CharacterPetEntity> = emptyList(),
 ) {
     val colors = AppTheme.colors
     val images = entry.imagePaths
     val cardCd = diaryEntryA11yDescription(entry, commentCount, reactionCount, authorName, isOrphan)
     val isLetter = authorName != null
+    val petAuthor = if (entry.isPetDiary && !isLetter) resolveDiaryPetAuthor(entry, pets) else null
     val resolvedSurface = if (isLetter && letterSurface != null) letterSurface else surface
     val stationeryWash = if (isLetter && letterSurface == null) {
         colors.accent.container.copy(alpha = if (colors.isDark) 0.08f else 0.14f)
@@ -110,6 +115,7 @@ fun DiaryEntryCard(
                     timestamp = entry.timestamp,
                     moodEmoji = entry.moodEmoji,
                     isPetDiary = entry.isPetDiary,
+                    petAuthor = petAuthor,
                 )
             }
 
@@ -142,6 +148,7 @@ private fun EditorialCardHeader(
     timestamp: Long,
     moodEmoji: String?,
     isPetDiary: Boolean,
+    petAuthor: CharacterPetEntity? = null,
 ) {
     val colors = AppTheme.colors
     Row(
@@ -174,11 +181,22 @@ private fun EditorialCardHeader(
                         color = colors.text.secondary,
                     )
                     if (isPetDiary) {
-                        Text(
-                            stringResource(R.string.diary_pet_diary),
-                            style = AppTheme.typography.caption,
-                            color = colors.accent.text,
-                        )
+                        if (petAuthor != null) {
+                            PetPortraitAvatar(pet = petAuthor, size = 24.dp)
+                            Text(
+                                stringResource(R.string.pet_diary_author_tag, petAuthor.name),
+                                style = AppTheme.typography.caption,
+                                color = colors.accent.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else {
+                            Text(
+                                stringResource(R.string.diary_pet_diary),
+                                style = AppTheme.typography.caption,
+                                color = colors.accent.text,
+                            )
+                        }
                     }
                 }
                 Text(
@@ -192,6 +210,17 @@ private fun EditorialCardHeader(
             DiaryMiniMoodStamp(emoji = emoji, timestamp = timestamp)
         }
     }
+}
+
+/** 根据物种与正文关键词匹配宠物日记执笔宠物（无数据库外键依赖，兼容历史宠物日记）。 */
+internal fun resolveDiaryPetAuthor(
+    entry: DiaryEntryEntity,
+    pets: List<CharacterPetEntity>,
+): CharacterPetEntity? {
+    if (!entry.isPetDiary || pets.isEmpty()) return null
+    val bySpecies = entry.petSpeciesRaw?.let { sp -> pets.filter { it.speciesRaw == sp } }.orEmpty()
+    val pool = bySpecies.ifEmpty { pets }
+    return pool.firstOrNull { it.name.isNotBlank() && entry.content.contains(it.name) } ?: pool.first()
 }
 
 /** TA 的来信卡头：圆角字母徽章 + 楷体作者名（孤儿附淡标）+ 右侧日期时刻。 */

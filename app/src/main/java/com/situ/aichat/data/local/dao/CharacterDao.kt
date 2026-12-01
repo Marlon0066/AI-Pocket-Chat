@@ -67,6 +67,10 @@ interface CharacterDao {
     @Query("UPDATE characters SET ourDaysBackfilledAt = :millis WHERE uuid = :uuid")
     suspend fun updateOurDaysBackfilledAt(uuid: String, millis: Long)
 
+    /** 存量官方原住民肖像一次性补齐：仅当 avatarPath 为空时写回虚拟 URI，绝不覆盖用户自定义头像。 */
+    @Query("UPDATE characters SET avatarPath = :avatarPath WHERE uuid = :uuid AND (avatarPath IS NULL OR avatarPath = '')")
+    suspend fun fillAvatarPathIfBlank(uuid: String, avatarPath: String): Int
+
     // MARK: - 列级定向写（P12.6 D1）：各分析/计数器只写自己那几列，配合 CharacterWriteLock 消除并发覆盖。
 
     /** 成长分析一次性回写（性格/关系/兴趣/成长元数据/成长日志 5 列）。 */

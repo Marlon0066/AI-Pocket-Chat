@@ -157,9 +157,9 @@ class AssistantTurnEngineLogTraceTest {
         verify { contextLog.recordSuccess(any(), any(), any(), any(), any(), any(), any(), any(), any(), captureNullable(main), any()) }
         val trace = main.captured!!
         assertEquals("锚点 = 本轮尾部用户消息里时间最早的一条", "u1", trace.anchorMessageUuid)
-        coVerify { memoryAnalysisTrigger.checkAndTriggerMemorySummary("c1", any(), any(), any(), captureNullable(s1)) }
-        coVerify { memoryAnalysisTrigger.incrementStructuredMemoryRoundAndCheck("c1", any(), any(), any(), captureNullable(s2)) }
-        coVerify { relationshipAnalysisTrigger.incrementGrowthRoundAndCheck("c1", any(), any(), any(), any(), captureNullable(s3)) }
+        coVerify { memoryAnalysisTrigger.checkAndTriggerMemorySummary("c1", any(), any(), any(), captureNullable(s1), any()) }
+        coVerify { memoryAnalysisTrigger.incrementStructuredMemoryRoundAndCheck("c1", any(), any(), any(), captureNullable(s2), any()) }
+        coVerify { relationshipAnalysisTrigger.incrementGrowthRoundAndCheck("c1", any(), any(), any(), any(), captureNullable(s3), any()) }
         coVerify { relationshipAnalysisTrigger.incrementRelationshipRoundAndCheck("c1", any(), any(), captureNullable(s4)) }
         coVerify { meetingDetectionTrigger.checkAndTrigger(any(), any(), any(), captureNullable(s5)) }
         coVerify { openLoopDetectionTrigger.checkAndTrigger(any(), any(), any(), captureNullable(s6)) }

@@ -105,6 +105,7 @@ class RecoveryReplyOfflineTagsTest {
             contextLog = contextLog,
             db = db,
             worldBookPromptService = mockk(relaxed = true),
+            hotSessionCoordinator = mockk(relaxed = true),
         )
     }
 

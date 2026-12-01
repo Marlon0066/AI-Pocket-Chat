@@ -32,31 +32,43 @@ class PetGrowthServiceTest {
         assertFalse(PetGrowthService.checkAndEvolve(pet("baby", 99), NOW).didEvolve)
     }
 
-    @Test fun `cat adult to special transforms to spirit`() {
-        val r = PetGrowthService.checkAndEvolve(pet("adult", 1000, "cat"), NOW)
-        assertTrue(r.didEvolve)
-        assertTrue(r.didTransform)
-        assertEquals(PetGrowthStage.SPECIAL, r.newStage)
-        assertEquals("spirit", r.pet.speciesRaw)
-        assertTrue(r.pet.isHiddenSpecies)
-        assertEquals("从猫咪进化", r.pet.metadata.unlockSource)
+    @Test fun `adult to special preserves original species and enables starlight aura`() {
+        for (species in listOf("cat", "dog", "rabbit", "hamster")) {
+            val r = PetGrowthService.checkAndEvolve(pet("adult", 1000, species), NOW)
+            assertTrue(r.didEvolve)
+            assertFalse(r.didTransform)
+            assertEquals(PetGrowthStage.SPECIAL, r.newStage)
+            assertEquals(species, r.pet.speciesRaw)
+            assertFalse(r.pet.isHiddenSpecies)
+            assertTrue(r.pet.metadata.auraEnabled)
+            assertTrue(r.pet.growthLog.last().summary.contains("星光光环"))
+        }
     }
 
-    @Test fun `species transform mapping`() {
-        assertEquals("dragon", PetGrowthService.checkAndEvolve(pet("adult", 1000, "dog"), NOW).pet.speciesRaw)
-        assertEquals("unicorn", PetGrowthService.checkAndEvolve(pet("adult", 1000, "rabbit"), NOW).pet.speciesRaw)
-        assertEquals("spirit", PetGrowthService.checkAndEvolve(pet("adult", 1000, "hamster"), NOW).pet.speciesRaw)
+    @Test fun `legacyOriginalSpecies recognizes all 4 legacy transformed sources and returns null otherwise`() {
+        fun legacyPet(source: String) = CharacterPetEntity(
+            uuid = "p", name = "球球", speciesRaw = "spirit", isHiddenSpecies = true,
+            growthStageRaw = "special", growthPoints = 1200, characterUuid = "c",
+            petMetadataJson = PetJson.encodeMetadata(PetMetadata(unlockSource = source)),
+        )
+        assertEquals(PetSpecies.CAT, PetGrowthService.legacyOriginalSpecies(legacyPet("从猫咪进化")))
+        assertEquals(PetSpecies.DOG, PetGrowthService.legacyOriginalSpecies(legacyPet("从狗狗进化")))
+        assertEquals(PetSpecies.RABBIT, PetGrowthService.legacyOriginalSpecies(legacyPet("从兔兔进化")))
+        assertEquals(PetSpecies.HAMSTER, PetGrowthService.legacyOriginalSpecies(legacyPet("从仓鼠进化")))
+        assertEquals(null, PetGrowthService.legacyOriginalSpecies(legacyPet("")))
+        assertEquals(null, PetGrowthService.legacyOriginalSpecies(legacyPet("已恢复原物种")))
     }
 
     @Test fun `special stage never evolves`() {
         assertFalse(PetGrowthService.checkAndEvolve(pet("special", 99999), NOW).didEvolve)
     }
 
-    @Test fun `hidden species adult to special does not transform`() {
+    @Test fun `hidden species adult to special preserves species and enables aura`() {
         val r = PetGrowthService.checkAndEvolve(pet("adult", 1000, "dragon", hidden = true), NOW)
         assertTrue(r.didEvolve)
         assertFalse(r.didTransform)
         assertEquals(PetGrowthStage.SPECIAL, r.newStage)
-        assertEquals("dragon", r.pet.speciesRaw) // 已隐藏款，保持不变
+        assertEquals("dragon", r.pet.speciesRaw)
+        assertTrue(r.pet.metadata.auraEnabled)
     }
 }

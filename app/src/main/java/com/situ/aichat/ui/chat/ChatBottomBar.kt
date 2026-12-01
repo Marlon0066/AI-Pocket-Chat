@@ -1,8 +1,5 @@
 package com.situ.aichat.ui.chat
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -16,23 +13,19 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.exclude
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,13 +36,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
 import com.situ.aichat.data.calendar.CalendarAction
@@ -58,7 +52,6 @@ import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.designsystem.AppActionIcons
 import com.situ.aichat.ui.designsystem.AppIconButton
-import com.situ.aichat.ui.designsystem.AppPanelIcons
 import com.situ.aichat.ui.designsystem.AppShapes
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTopBarIcons
@@ -79,27 +72,20 @@ private val InputCapsuleBottomNudge = (-2).dp
 private val PlusBareIconSize = 26.dp
 
 /**
- * 一次选图上限（与朋友圈 / 日记九宫格同口径）。选完**逐张成一条消息**，
- * 由既有的发送合并等待窗自然并成一轮回复。
- */
-private const val MAX_CHAT_IMAGES_PER_PICK = 9
-
-/**
- * 聊天输入托盘 + 「+」功能面板宿主 + 弹层管家调用（审计刀C·自 [ChatScreen] bottomBar 抽出）：
- * 日历确认卡（队首）→ 沉浸输入分支 / 常规托盘（引用预览 + 语音草稿条 ↔ [「+」钮 · 输入胶囊 · 主行动钮]
- * × 录音中段）→ 面板区（高度 = max(实时键盘, 面板锁定)·布局 lambda 读 ime = 审计 P4 机制原样）→
- * [ChatScreenSheets]。右键=两态（C3·输入排契约 §3.3：有字发送/空麦克风·140ms 交叉缩放变身·「停止」
- * 形态已随合并等待窗行为退役）。键盘↔面板无缝切换契约（FABLE5_CHAT_PLUS_PANEL §3/§5）与玻璃五要素配方
- * （FABLE5_CHAT_WALLPAPER §4）机制零动；`input` 经 [onInputChange] 回写（状态归 ChatScreen·saveable 语义不变）。
+ * 暖陶聊天输入托盘 + 弹层管家调用（图纸 2026-11-29 §2.2）：
+ * 旧底部网格面板宿主与 `ChatInputPanelState` 已退役，改由 [ChatPlusPopoverLayer] 悬浮在输入栏正上方；
+ * 本托盘经 Placement 相位 `.offset` 随键盘平滑上浮，并经 [onBarHeightChanged] 回报含导航栏的实测总高。
  */
 @Composable
 internal fun ChatBottomBar(
     viewModel: ChatViewModel,
     sheets: ChatSheetsState,
-    inputPanel: ChatInputPanelState,
+    plusMenu: ChatPlusMenuState,
+    quoteHint: QuoteTextOnlyHintState,
     micPermission: MicPermissionState,
     inputFieldFocus: FocusRequester,
-    panelFallbackPx: Int,
+    imeAboveNavPx: () -> Int,
+    onBarHeightChanged: (Int) -> Unit,
     input: String,
     onInputChange: (String) -> Unit,
     sendFlight: ChatSendFlightState,
@@ -121,21 +107,16 @@ internal fun ChatBottomBar(
     voiceRecordingDurationMs: Long,
     voiceRecordingCancelling: Boolean,
     offlineRecoveryVisible: Boolean,
-    /** 「聊天对话」模型是否看得懂图——决定「+」面板出不出「照片」格。 */
-    chatModelHasVision: Boolean,
     onOpenStickerManagement: () -> Unit,
     reduceMotion: Boolean,
 ) {
     val haptics = LocalAppHaptics.current
-    val density = LocalDensity.current
-    val imeInsets = WindowInsets.ime
-    val navBarInsets = WindowInsets.navigationBars
-    // 引用一期 E（图纸 §3.5/§4）：带引用时点语音 / 照片 / 表情 → 亮一条「只能发文字」提示。纯瞬态局部状态，
-    // 三个触发点都在本组合内；引用一没了（点 ✕ 或被发送消费）提示立即跟着消失。
-    val quoteHint = rememberQuoteTextOnlyHint(replyTarget)
-    // 壁纸全屏沉浸重构②：导航栏间距旧由骨架垫付提供，现 NavHost 去 consume → 本栏自管 navigationBarsPadding。
-    // 键盘起时面板区高 imePanelPx=ime.exclude(navigationBars)=ime−navBar，叠本栏 navBar 间距 = ime，托盘仍贴键盘（数学恒等）。
-    Column(Modifier.navigationBarsPadding()) {
+    Column(
+        Modifier
+            .offset { IntOffset(0, -imeAboveNavPx()) }
+            .onSizeChanged { onBarHeightChanged(it.height) }
+            .navigationBarsPadding(),
+    ) {
         // chunk3 底部玻璃（契约 §4）：有壁纸→托盘透明、控件悬浮玻璃，按底部那块壁纸亮度自适应；无壁纸→原样。
         // A4 剧场态 chrome（§4.8·2026-07-06 全屏恒暗舞台修订）：见面态 chrome 恒深玻璃——玻璃源**恒取**舞台源
         // （不再优先亮壁纸磨砂：舞台已铺满托盘背后，亮磨砂与暗幕布割裂）、底部强制深向；非见面态逐字不动。
@@ -171,7 +152,10 @@ internal fun ChatBottomBar(
                         )
                     }
                     OfflineImmersiveInputView(
-                        onSend = { viewModel.send(it) },
+                        onSend = {
+                            plusMenu.dismiss()
+                            viewModel.send(it)
+                        },
                         // §4.1/§4.6：传舞台调和色（与 OfflineModeView 同口径·屏内用彩一律 harmonize）。
                         themeColor = OfflineTheater.harmonize(parseOfflineThemeColor(offlineThemeColorHex)),
                     )
@@ -214,6 +198,7 @@ internal fun ChatBottomBar(
                                 onPlay = { viewModel.toggleVoiceDraftPlayback() },
                                 onCancel = { viewModel.cancelVoiceDraft() },
                                 onSend = {
+                                    plusMenu.dismiss()
                                     haptics.light() // 发送=light（契约 §2）
                                     viewModel.sendVoiceDraft()
                                 },
@@ -240,23 +225,19 @@ internal fun ChatBottomBar(
                                     verticalAlignment = Alignment.Bottom, // C4 底对齐（同外层 Row·注释见上）
                                     modifier = Modifier.alpha(if (voiceRecording) 0f else 1f),
                                 ) {
-                                    // chat-ui-13：次要操作收进「+」下拉菜单（1:1 iOS 加号菜单：送礼/红包/见面[线下隐]/语音通话/表情）。
-                                    // chat「+」：开/关功能面板（契约 §5）。面板开时「+」转 45°成「×」+ 底色/图标转陶土（reduceMotion 直切）。
+                                    // chat「+」：开/关悬浮玻璃小窗（图纸 2026-11-29 方案 A）。小窗开时「+」转 45°成「×」，不强收键盘。
                                     val plusRotation by animateFloatAsState(
-                                        targetValue = if (inputPanel.panelOpen) 45f else 0f,
+                                        targetValue = if (plusMenu.open) 45f else 0f,
                                         animationSpec = if (reduceMotion) snap() else tween(220),
                                         label = "plusRotation",
                                     )
                                     AppIconButton(
                                         icon = AppTopBarIcons.Add,
-                                        contentDescription = if (inputPanel.panelOpen) stringResource(R.string.a11y_close_panel) else stringResource(R.string.a11y_open_panel),
-                                        onClick = {
-                                            if (inputPanel.panelOpen) inputPanel.requestKeyboard()
-                                            else inputPanel.openPanel(imeInsets.exclude(navBarInsets).getBottom(density), panelFallbackPx) // 事件时读（P4）
-                                        },
+                                        contentDescription = if (plusMenu.open) stringResource(R.string.a11y_close_panel) else stringResource(R.string.a11y_open_panel),
+                                        onClick = { plusMenu.toggle() },
                                         tint = when {
                                             wpFrosted != null -> onGlassBottom
-                                            inputPanel.panelOpen -> AppTheme.colors.accent.text
+                                            plusMenu.open -> AppTheme.colors.accent.text
                                             else -> AppTheme.colors.text.secondary
                                         },
                                         iconSize = PlusBareIconSize,
@@ -270,7 +251,13 @@ internal fun ChatBottomBar(
                                             .weight(1f)
                                             .offset(y = InputCapsuleBottomNudge) // C4 底对齐 2dp 校正（注释见外层 Row）
                                             .focusRequester(inputFieldFocus)
-                                            .onFocusChanged { if (it.isFocused) inputPanel.onFieldFocused() }
+                                            .pointerInput(plusMenu.open) {
+                                                if (!plusMenu.open) return@pointerInput
+                                                awaitEachGesture {
+                                                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                                    plusMenu.dismiss()
+                                                }
+                                            }
                                             // M3b ④飞行起点：输入胶囊实时窗口边界（普通字段写入·零订阅开销）。
                                             .onGloballyPositioned { sendFlight.inputBounds = it.boundsInWindow() },
                                         wallpaperFrosted = wpFrosted,
@@ -324,6 +311,7 @@ internal fun ChatBottomBar(
                                         icon = AppActionIcons.Send,
                                         contentDescription = stringResource(R.string.a11y_send),
                                         onClick = {
+                                            plusMenu.dismiss()
                                             // 复核修（LOW）：仅发送被接受才清输入框——空文本拒绝时保留现状。
                                             // M3a ④押后清空握手（D7·契约 §4.3）：发送被受理后——闸链全开=清空押到
                                             // 目标气泡就位/200ms 超时（无缝感灵魂）；任一闸关=tryBegin 立即 commit（=现状）。
@@ -340,8 +328,12 @@ internal fun ChatBottomBar(
                                         onRequestPermission = micPermission.request,
                                         // 引用一期 E·拦截①：带引用时按住说话不录，只弹提示（D-1「意图那一刻」）。
                                         blocked = replyTarget != null,
-                                        onBlocked = { quoteHint.trigger() },
+                                        onBlocked = {
+                                            plusMenu.dismiss()
+                                            quoteHint.trigger()
+                                        },
                                         onStartRecording = {
+                                            plusMenu.dismiss()
                                             haptics.medium() // 录音开始=medium（契约 §2·≈ iOS medium impact）
                                             viewModel.startVoiceRecording()
                                         },
@@ -359,87 +351,6 @@ internal fun ChatBottomBar(
                 } // end 托盘内 Column
             } // end 输入托盘 Surface
         } // end 普通输入栏分支（非沉浸输入）
-        // chat「+」面板宿主（契约 §6）：底部区域高度 = max(实时键盘高度, 面板锁定高度)——替代旧 imePadding，
-        // 键盘与面板轮流坐此区、输入托盘锚定不掉底；键盘态绘空(系统键盘占屏)、面板态绘功能面板。
-        // 发图入口（拍板③「选完即发」）：系统 Photo Picker 多选（与朋友圈/日记同源·无存储权限·无 GMS 依赖），
-        // 选完直接逐张成消息发出，不设预览确认页。
-        val photoPicker = rememberLauncherForActivityResult(
-            ActivityResultContracts.PickMultipleVisualMedia(MAX_CHAT_IMAGES_PER_PICK),
-        ) { uris -> if (uris.isNotEmpty()) viewModel.sendImages(uris) }
-
-        val chatPanelItems = buildList {
-            // 两排网格（方案 A·左对齐·见 ChatFunctionPanel）：第一排 送礼/红包/表情，第二排 见面/约见面。
-            // 通话已移到顶栏右上角（仅见面外显示）。见面期间隐藏 送礼/红包/见面/约见面（礼物·红包属金路、见面里发会漏进普通
-            // 聊天且打断沉浸·2026-06-21 用户拍板；「发起见面」本就不该在见面中再发）→ 此时面板只剩「表情」（已随会话打线下标记）。
-            if (!isOfflineMode) {
-                add(ChatPanelItem(AppPanelIcons.Gift, "送礼") { inputPanel.dismiss(reduceMotion); sheets.showGiftSheet = true })
-                add(ChatPanelItem(AppPanelIcons.RedPacket, "红包") { inputPanel.dismiss(reduceMotion); sheets.showRedPacketSheet = true })
-            }
-            // 引用一期 E·拦截③：带引用时点「表情」不开表情面板，直接弹提示——与「照片」同层级拦，
-            // 让用户先挑完表情再拒绝＝白挑一次（图纸 §4.3 对 D-1 的细化，已登记）。
-            add(
-                ChatPanelItem(AppPanelIcons.Sticker, "表情") {
-                    inputPanel.dismiss(reduceMotion)
-                    if (replyTarget != null) {
-                        quoteHint.trigger()
-                        return@ChatPanelItem
-                    }
-                    sheets.showPicker = true
-                },
-            )
-            // 「照片」按**聊天对话模型的视觉能力**显隐（用户 2026-08-29 拍板修订原「入口常开」）：
-            // 纯文本模型收到图只会回一句读不懂图的话，与其事后降级不如根本不给按钮。
-            // 不随见面态隐藏——见面里给对方看张照片是合理的沉浸内容（与送礼/红包属金路、
-            // 「见面」会打断沉浸的理由都不同）。
-            if (chatModelHasVision) {
-                add(
-                    ChatPanelItem(AppPanelIcons.Photo, "照片") {
-                        inputPanel.dismiss(reduceMotion)
-                        // 引用一期 E·拦截②：带引用时不拉起系统选图器，只弹提示。
-                        if (replyTarget != null) {
-                            quoteHint.trigger()
-                            return@ChatPanelItem
-                        }
-                        photoPicker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
-                    },
-                )
-            }
-            if (!isOfflineMode) {
-                add(ChatPanelItem(AppPanelIcons.Meet, "见面") { inputPanel.dismiss(reduceMotion); sheets.showManualMeetingSheet = true })
-                add(ChatPanelItem(AppPanelIcons.FutureMeet, "约见面") { inputPanel.dismiss(reduceMotion); sheets.showFutureMeetingSheet = true })
-            }
-        }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                // 审计 P4：面板区高度在布局 lambda 里读 ime——键盘动画帧只重排此区、不重组（机制不变）。
-                .layout { measurable, constraints ->
-                    val h = inputPanel.regionPx(imeInsets.exclude(navBarInsets).getBottom(this))
-                    val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
-                    layout(placeable.width, h) { placeable.place(0, 0) }
-                },
-        ) {
-            if (inputPanel.panelOpen) {
-                if (wpFrosted != null) {
-                    // C2c 壁纸态：面板同输入托盘的毛玻璃（§4 五要素·顶缘迎光描边与输入区分隔），浮起 tile 立其上。
-                    GlassBackdrop(
-                        blurred = wpFrosted,
-                        dark = wpBottomDark,
-                        divider = GlassDivider.Top,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        ChatFunctionPanel(items = chatPanelItems, modifier = Modifier.align(Alignment.TopCenter), labelColor = onGlassBottom)
-                    }
-                } else {
-                    // 无壁纸：实底。
-                    Box(Modifier.fillMaxSize().background(AppTheme.colors.surface.base)) {
-                        ChatFunctionPanel(items = chatPanelItems, modifier = Modifier.align(Alignment.TopCenter))
-                    }
-                }
-            }
-        }
         // 审计 S1：10 个 sheet/dialog 整体搬 ChatScreenSheets.kt（Dialog/ModalBottomSheet 渲染于独立
         // window、与树位置无关）；调用点留原位 = 组合顺序/时序逐位不变。
         ChatScreenSheets(

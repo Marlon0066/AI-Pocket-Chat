@@ -295,6 +295,7 @@ internal class AssistantTurnController(
      * 直接起窗回合，保证「已受理的消息必有回合」。存活路径 enqueue 后窗恒活（等待窗 ≥0.5s），不受影响。
      */
     private fun enqueueTurnWindow() {
+        assistantTurnEngine.notifyUserMessageQueued()
         dispatcher.enqueue()
         if (!dispatcher.windowPending) launchWindowTurn()
     }
@@ -584,7 +585,6 @@ internal class AssistantTurnController(
             }
         }
     }
-
 
     private companion object {
         /** 审计 S8：用户可见文案单源（原逐处硬编码 ×5/×5；迁 strings.xml 挂账②同批另议）。 */

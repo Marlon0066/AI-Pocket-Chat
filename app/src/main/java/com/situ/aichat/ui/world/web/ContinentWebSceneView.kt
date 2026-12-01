@@ -331,6 +331,7 @@ internal fun BoxScope.ContinentWebSceneView(
         onClose = { selected = null; host.closeSheet() },
         modifier = Modifier.align(Alignment.BottomCenter),
         actions = sheetActions,
+        wonderArtAssetPath = selected?.takeIf { it.isWonder }?.let { com.situ.aichat.util.BundledArt.wonderPostcardAssetPath(it.id) },
     )
 }
 

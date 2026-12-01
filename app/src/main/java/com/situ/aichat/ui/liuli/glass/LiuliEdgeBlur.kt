@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.IntSize
 import com.situ.aichat.ui.liuli.designsystem.LiuliShapes
 import com.situ.aichat.ui.liuli.designsystem.LocalGlassTier
 import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.glass.GlassOptics
@@ -92,7 +93,12 @@ private fun Modifier.hazeEdgeBlur(haze: HazeState, fadeFromPx: Float, fadeToPx: 
         }
     }
     val input = remember(haze) { HazeInput.Sources(haze) }
-    return hazeGlass(input = input, style = style)
+    return hazeGlass(
+        input = input,
+        style = style,
+        performanceMode = HazePerformanceMode.Performance,
+        expandLayerBounds = false,
+    )
 }
 
 /** 自研毛玻璃的匀糊切片（同 [liuliFrostedGlass] 的取景与切片偏移，去掉染色 / 高光 / 细边 / 饱和度）。 */

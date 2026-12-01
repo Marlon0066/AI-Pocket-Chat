@@ -1,5 +1,7 @@
 package com.situ.aichat.ui.chat
 
+import android.util.LruCache
+import androidx.annotation.VisibleForTesting
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.remote.llm.ApiConfigValues
 import com.situ.aichat.prompt.PromptBuilder
@@ -7,6 +9,7 @@ import com.situ.aichat.util.AudioStore
 import com.situ.aichat.util.ContentImageStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * 一回合的多模态附件预取（自 [AssistantTurnEngine] 抽出·只搬不改——引擎已在拆分账本挂红号，
@@ -37,6 +40,22 @@ internal object TurnMediaAttachments {
      */
     const val MAX_ATTACHED_AUDIO = 3
 
+    private const val MEDIA_ENCODE_CACHE_SLOTS = 6
+    private val imageCache = LruCache<String, String>(MEDIA_ENCODE_CACHE_SLOTS)
+    private val audioCache = LruCache<String, String>(MEDIA_ENCODE_CACHE_SLOTS)
+
+    @VisibleForTesting
+    internal fun clearCacheForTest() {
+        imageCache.evictAll()
+        audioCache.evictAll()
+    }
+
+    private fun cacheKey(path: String?): String? {
+        if (path.isNullOrEmpty()) return null
+        val mtime = runCatching { File(path).takeIf { it.exists() }?.lastModified() ?: 0L }.getOrDefault(0L)
+        return if (mtime > 0L) "$path@$mtime" else null
+    }
+
     /**
      * **最近 [MAX_ATTACHED_AUDIO] 条**「用户语音消息」的音频（messageUUID → 裸 base64 WAV）。
      * 仅 user 语音；助手 TTS 语音不喂回模型（1:1 iOS preEncodedMedia 只 pre-encode role==.user）。
@@ -56,7 +75,17 @@ internal object TurnMediaAttachments {
             val picked = LinkedHashMap<String, String>()
             for (msg in selectAudioCandidates(history, inOfflineMode, currentOfflineSessionId)) {
                 if (picked.size >= MAX_ATTACHED_AUDIO) break
-                AudioStore.load(msg.audioRelativePath)?.let { picked[msg.messageUUID] = PromptBuilder.encodeWavBase64(it) }
+                val key = cacheKey(msg.audioRelativePath)
+                val cached = key?.let { audioCache.get(it) }
+                if (cached != null) {
+                    picked[msg.messageUUID] = cached
+                } else {
+                    AudioStore.load(msg.audioRelativePath)?.let { bytes ->
+                        val encoded = PromptBuilder.encodeWavBase64(bytes)
+                        if (key != null) audioCache.put(key, encoded)
+                        picked[msg.messageUUID] = encoded
+                    }
+                }
             }
             picked
         }
@@ -98,7 +127,16 @@ internal object TurnMediaAttachments {
             val picked = LinkedHashMap<String, String>()
             for (msg in selectImageCandidates(history, inOfflineMode, currentOfflineSessionId)) {
                 if (picked.size >= MAX_ATTACHED_IMAGES) break
-                ContentImageStore.loadAsDataUri(msg.imageRelativePath)?.let { picked[msg.messageUUID] = it }
+                val key = cacheKey(msg.imageRelativePath)
+                val cached = key?.let { imageCache.get(it) }
+                if (cached != null) {
+                    picked[msg.messageUUID] = cached
+                } else {
+                    ContentImageStore.loadAsDataUri(msg.imageRelativePath)?.let { uri ->
+                        if (key != null) imageCache.put(key, uri)
+                        picked[msg.messageUUID] = uri
+                    }
+                }
             }
             picked
         }

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
+import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.local.entity.DiaryEntryWithComments
 import com.situ.aichat.ui.components.AppMotion
 import com.situ.aichat.ui.components.rememberReduceMotion
@@ -81,6 +82,7 @@ fun DiaryListScreen(
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val apiMissing by viewModel.apiMissing.collectAsStateWithLifecycle()
     val charactersByUuid by viewModel.charactersByUuid.collectAsStateWithLifecycle()
+    val pets by viewModel.pets.collectAsStateWithLifecycle()
     val exchangeUi by viewModel.exchangeUi.collectAsStateWithLifecycle()
     val justUnlockedUuid by viewModel.justUnlockedUuid.collectAsStateWithLifecycle()
     val insights by viewModel.insights.collectAsStateWithLifecycle()
@@ -177,6 +179,7 @@ fun DiaryListScreen(
                             listState = timelineState,
                             entries = filtered,
                             charactersByUuid = charactersByUuid,
+                            pets = pets,
                             exchangeUi = exchangeUi,
                             justUnlockedUuid = justUnlockedUuid,
                             onThisDay = onThisDay,
@@ -192,7 +195,7 @@ fun DiaryListScreen(
                             onGenerateReview = viewModel::generateMonthlyReview,
                         ) { deleteTarget = it }
                     viewMode == DiaryViewMode.LIST -> DiaryCompactList(compactState, filtered, onOpenEntry) { deleteTarget = it }
-                    else -> DiaryCalendarSection(filtered, charactersByUuid, onOpenEntry, viewModel::publishDraft) { deleteTarget = it }
+                    else -> DiaryCalendarSection(filtered, charactersByUuid, onOpenEntry, viewModel::publishDraft, pets = pets) { deleteTarget = it }
                 }
             }
         }
@@ -283,6 +286,7 @@ private fun DiaryTimeline(
     listState: LazyListState,
     entries: List<DiaryEntryWithComments>,
     charactersByUuid: Map<String, com.situ.aichat.data.local.entity.CharacterEntity>,
+    pets: List<CharacterPetEntity>,
     exchangeUi: DiaryExchangeUiState,
     justUnlockedUuid: String?,
     onThisDay: List<DiaryEntryWithComments>,
@@ -345,6 +349,7 @@ private fun DiaryTimeline(
                     onPublish = { onPublish(ewc.entry.uuid) },
                     authorName = authorDisplay?.name,
                     isOrphan = authorDisplay?.isOrphan == true,
+                    pets = pets,
                     modifier = Modifier
                         .then(if (reduceMotion) Modifier else Modifier.animateItem(placementSpec = AppMotion.gentleSpring()))
                         // 拆信揭晓（celebrate·只对刚拆开的那封一次）。

@@ -186,6 +186,8 @@ class ChatViewModel @Inject constructor(
      * UI 交互系（语音/日历/线下/约定/礼物 UI 流）仍随 viewModelScope 生灭。
      */
     @com.situ.aichat.di.ChatTurnScope private val chatTurnScope: kotlinx.coroutines.CoroutineScope,
+    private val hotSessionTurnLoader: HotSessionTurnLoader,
+    private val hotSessionCoordinator: com.situ.aichat.prompt.memory.HotSessionCompactionCoordinator,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -221,21 +223,18 @@ class ChatViewModel @Inject constructor(
     private val loadedMessageCount = MutableStateFlow(MESSAGE_WINDOW_INITIAL)
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val messages: StateFlow<List<MessageEntity>> =
+    private val messagesSnapshot: StateFlow<List<MessageEntity>?> =
         loadedMessageCount
-            // P6.2：隐藏忙碌延迟回复暂扣中的消息，释放后自然出现；窗口=最新 N 条（升序显示）。
             .flatMapLatest { limit -> messageRepo.observeVisibleWindowed(conversationUuid, limit) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val messages: StateFlow<List<MessageEntity>> =
+        messagesSnapshot.map { it.orEmpty() }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /**
-     * 首屏消息是否已从 DB 首次返回——区分「加载中」与「真·空会话」，避免打开会话瞬间闪一下"空会话引导"
-     * （过渡丝滑化·B1）。独立订阅同一窗口查询（Room 复用同查询、开销可忽略），首次 emit 即恒 true。
-     */
-    @OptIn(ExperimentalCoroutinesApi::class)
+    /** 首屏消息是否已从 DB 首次返回——与 [messages] 共享单流查询，首次 emit 即恒 true。 */
     val messagesLoaded: StateFlow<Boolean> =
-        loadedMessageCount
-            .flatMapLatest { limit -> messageRepo.observeVisibleWindowed(conversationUuid, limit) }
-            .map { true }
+        messagesSnapshot.map { it != null }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /**
@@ -378,6 +377,7 @@ class ChatViewModel @Inject constructor(
     /** ChatScreen 生命周期喂入（组合存在 + ON_START/ON_STOP 才算可见）。 */
     fun setViewVisible(visible: Boolean) {
         _isViewVisible.value = visible
+        hotSessionCoordinator.setActiveChatScreen(conversationUuid, visible)
     }
 
     /** 响应式金币余额（9.2d d-3 聊天内送礼 sheet 判可负担配色）。 */
@@ -751,6 +751,8 @@ class ChatViewModel @Inject constructor(
         errorFlow = _error,
         infoToastFlow = _infoToast,
         isDelivering = _isDelivering,
+        hotSessionTurnLoader = hotSessionTurnLoader,
+        hotSessionCoordinator = hotSessionCoordinator,
     )
 
     /** 聊天内礼物 / 红包钱路协作者（刀9 抽出）。送礼后的 AI 回复经 [AssistantTurnController.enqueueExternalTurn] 入合并等待窗（C1）。 */

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.prompt.growth.AffectMoodTone
@@ -54,6 +55,8 @@ internal fun LiuliMoodRing(
     Box(
         modifier = modifier
             .size(size)
+            // 图纸 2026-11-29 §4.5 #4：独立 RenderNode 隔离 120Hz 呼吸环绘制，不连带失效顶栏玻璃容器。
+            .graphicsLayer { clip = false }
             .drawBehind {
                 val stroke = RING_WIDTH.toPx()
                 val staticRadius = (this.size.minDimension - stroke) / 2f

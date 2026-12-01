@@ -8,6 +8,7 @@ import androidx.compose.ui.res.stringResource
 import com.situ.aichat.R
 import com.situ.aichat.pet.EggNestState
 import com.situ.aichat.ui.world.continent.ContinentSite
+import com.situ.aichat.util.BundledArt
 
 /**
  * 室内站点卡内容装配（W9d 图纸 §4.6C/§4.10）：把 [InteriorSelection] 转成 [WorldSiteSheet] 的展示 [ContinentSite]
@@ -21,7 +22,7 @@ internal fun BoxScope.InteriorSiteSheet(
     metNativeId: String?,
     reduceMotion: Boolean,
     onClose: () -> Unit,
-    onOpenQuickChat: (String, String, String) -> Unit, // W12 C6：坐下说两句（uuid/name/statusLine）→ 快聊弹窗（聊天页入口移至弹窗头部）
+    onOpenQuickChat: (String, String, String, String?) -> Unit, // W12 C6：坐下说两句（uuid/name/statusLine/avatarPath）→ 快聊弹窗（聊天页入口移至弹窗头部）
     onOpenMeet: (String, String, String) -> Unit, // W12 C7：去打个招呼（nativeId/name/placeName）→ 初遇弹窗（仅 isWilling）
     onDismissResident: (String, String) -> Unit, // 战役 B（O6·§4.3）：自建未招募居民「送 TA 离开」（nativeId/name）→ 暖纸确认
     onOpenPet: (String) -> Unit,
@@ -45,7 +46,7 @@ internal fun BoxScope.InteriorSiteSheet(
         }
         is InteriorSelection.Person -> {
             val g = selection.staged
-            Triple(site(g.uuid, g.name, g.statusLine), listOf(sitLabel to { onOpenQuickChat(g.uuid, g.name, g.statusLine) }), false)
+            Triple(site(g.uuid, g.name, g.statusLine), listOf(sitLabel to { onOpenQuickChat(g.uuid, g.name, g.statusLine, g.avatarPath) }), false)
         }
         is InteriorSelection.Native -> {
             val n = selection.staged
@@ -65,7 +66,8 @@ internal fun BoxScope.InteriorSiteSheet(
             Triple(site(n.nativeId, n.name, body), actions, firstActionGhost)
         }
         is InteriorSelection.Pet -> {
-            val body = stringResource(R.string.world_pet_body, selection.pet.name)
+            val baseBody = stringResource(R.string.world_pet_body, selection.pet.name)
+            val body = if (selection.pet.moodHeadline.isNotBlank()) "$baseBody\n${selection.pet.moodHeadline}" else baseBody
             Triple(site(selection.pet.petUuid, selection.pet.name, body), listOf(petVisit to { onOpenPet(selection.pet.ownerUuid) }), false)
         }
         is InteriorSelection.Nest -> when (val ns = nestState) {
@@ -79,6 +81,12 @@ internal fun BoxScope.InteriorSiteSheet(
         null -> null
     }
 
+    val leadingAvatar: Pair<String, String?>? = when (selection) {
+        is InteriorSelection.Person -> selection.staged.name to selection.staged.avatarPath
+        is InteriorSelection.Native -> selection.staged.name to BundledArt.nativePortraitUri(selection.staged.slug)
+        is InteriorSelection.Spot, is InteriorSelection.Pet, is InteriorSelection.Nest, null -> null
+    }
+
     WorldSiteSheet(
         site = model?.first,
         reduceMotion = reduceMotion,
@@ -86,6 +94,7 @@ internal fun BoxScope.InteriorSiteSheet(
         modifier = Modifier.align(Alignment.BottomCenter),
         actions = model?.second ?: emptyList(),
         firstActionGhost = model?.third ?: false,
+        leadingAvatar = leadingAvatar,
     )
 }
 

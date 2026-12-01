@@ -10,6 +10,7 @@ import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.data.model.AppearanceMode
 import com.situ.aichat.data.model.GlassTier
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -138,6 +139,14 @@ class SettingsPreferences @Inject constructor(
         dataStore.edit { it[KEY_CONTEXT_LOG_HOME_TAB] = raw }
     }
 
+    /** 是否已跑完存量官方原住民水彩肖像一次性补齐（卷一图纸 §3.4）。 */
+    suspend fun isNativePortraitsBackfilled(): Boolean =
+        dataStore.data.first()[KEY_NATIVE_PORTRAITS_BACKFILLED_V1] ?: false
+
+    suspend fun markNativePortraitsBackfilled() {
+        dataStore.edit { it[KEY_NATIVE_PORTRAITS_BACKFILLED_V1] = true }
+    }
+
     companion object {
         /** Mirrors iOS `UserAgreementView.currentVersion`. Bump to re-prompt all users. */
         const val CURRENT_AGREEMENT_VERSION = "1.1"
@@ -154,5 +163,6 @@ class SettingsPreferences @Inject constructor(
         private val KEY_BOTTOM_NAV_OPACITY = floatPreferencesKey("bottom_nav_opacity")
         private val KEY_BOTTOM_NAV_OPACITY_MIGRATED_V1 = booleanPreferencesKey("bottom_nav_opacity_migrated_v1")
         private val KEY_CONTEXT_LOG_HOME_TAB = stringPreferencesKey("context_log_home_tab")
+        private val KEY_NATIVE_PORTRAITS_BACKFILLED_V1 = booleanPreferencesKey("native_portraits_backfilled_v1")
     }
 }

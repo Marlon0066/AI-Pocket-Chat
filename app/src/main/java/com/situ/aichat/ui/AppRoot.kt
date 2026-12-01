@@ -5,12 +5,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.ui.components.LocalAppHaptics
+import com.situ.aichat.ui.components.LocalReduceMotion
+import com.situ.aichat.ui.components.readSystemReduceMotion
 import com.situ.aichat.ui.components.rememberAppHaptics
 import com.situ.aichat.ui.designsystem.AppLoadingRing
 import com.situ.aichat.ui.designsystem.AppLoadingRingSize
@@ -36,7 +46,23 @@ fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
         glassTier = appearance.glassTier,
     ) {
         // P15.2a：全局分级触觉底座注入，下游各模块经 LocalAppHaptics.current 取用。
-        CompositionLocalProvider(LocalAppHaptics provides rememberAppHaptics()) {
+        // 图纸 2026-11-29 L1：顶层统一缓存系统「移除动画」开关并于 ON_START 刷新，避免进页首帧主线程重复 Binder IPC。
+        val context = LocalContext.current
+        val lifecycleOwner = LocalLifecycleOwner.current
+        var reduceMotion by remember(context) { mutableStateOf(readSystemReduceMotion(context)) }
+        DisposableEffect(lifecycleOwner, context) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_START) {
+                    reduceMotion = readSystemReduceMotion(context)
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
+        CompositionLocalProvider(
+            LocalAppHaptics provides rememberAppHaptics(),
+            LocalReduceMotion provides reduceMotion,
+        ) {
             // 门控顺序 1:1 iOS：用户协议 → 首启欢迎引导 → 主界面。
             when (showAgreement) {
                 null -> LoadingGate()

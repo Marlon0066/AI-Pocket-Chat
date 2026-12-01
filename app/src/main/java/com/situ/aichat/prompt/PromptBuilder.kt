@@ -320,6 +320,7 @@ object PromptBuilder {
          * 前置→历史→后置就地排序。不影响返回的消息本身。
          */
         segmentSink: MutableList<ContextSegment>? = null,
+        pinnedWindowStartTs: Long? = null,
     ): List<ChatMessageDto> {
         val chatMessages = mutableListOf<ChatMessageDto>()
 
@@ -351,6 +352,7 @@ object PromptBuilder {
             unsummarizedRoundsOutsideBaseWindow = unsummarizedRoundsOutsideBaseWindow,
             now = now,
             totalChatRounds = totalChatRounds,
+            pinnedWindowStartTs = pinnedWindowStartTs,
         )
         val timeSnapshot = ConversationTimeSnapshot.from(filteredMessages)
         val timeSense = if (effectiveScene == PromptScene.ONLINE_CHAT && !delayedGeneration) com.situ.aichat.prompt.timesense.ChatTimeSense.from(sortedMessages, now, ZoneId.systemDefault()) else null // 四期·图纸一 §3.5
@@ -738,6 +740,7 @@ object PromptBuilder {
         /** 「我们的日子」卷二：透传给 [buildMessages]（见其同名参数·语音路走本包装·W-10 只加此一参）。 */
         ourDays: List<com.situ.aichat.data.local.entity.OurDayEntity> = emptyList(),
         totalChatRounds: Int? = null,
+        pinnedWindowStartTs: Long? = null,
     ): PromptBuildResult {
         val segments = mutableListOf<ContextSegment>()
         val messages = buildMessages(
@@ -781,6 +784,7 @@ object PromptBuilder {
             ourDays = ourDays,
             totalChatRounds = totalChatRounds,
             segmentSink = segments,
+            pinnedWindowStartTs = pinnedWindowStartTs,
         )
         return PromptBuildResult(messages, segments)
     }

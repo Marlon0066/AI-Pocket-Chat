@@ -229,6 +229,6 @@ private fun HatchProgress(fraction: Float) {
     }
 }
 
-/** 领养 5 指标降为一行小字（去 ⭕/✅ 功能标记·总进度领衔后这里只作明细补充）。 */
+/** 领养 2 指标小字（卷二放宽门槛：陪伴 3 天 · 对话 50 条）。 */
 private fun adoptionMetricsLine(p: AdoptionProgress): String =
-    "陪伴 ${p.companionDays}/14 · 信任 ${p.trust}/40 · 亲密 ${p.familiarity}/35 · 亲近 ${p.closeness}/30 · 消息 ${p.messageCount}/100"
+    "陪伴 ${p.companionDays}/3 天 · 对话 ${p.messageCount}/50 条"

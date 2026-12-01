@@ -73,9 +73,9 @@ class EggNestViewModelTest {
         error("等待超时：$message")
     }
 
-    // 中档关系（未达标·overallPercent 落 WARMING 带 [0.35,0.75)）：陪伴 7 天 + trust20/fam18/close15 + msg50。
+    // 中档关系（未达标·overallPercent 落 WARMING 带 [0.35,0.75)）：陪伴 2 天(1天前) + msg25 → (2/3+25/50)/2=0.583。
     private fun midCharacter(uuid: String, name: String) = CharacterEntity(
-        uuid = uuid, name = name, creationDate = System.currentTimeMillis() - 6 * DAY,
+        uuid = uuid, name = name, creationDate = System.currentTimeMillis() - 1 * DAY,
         relationshipQualityJSON = GrowthJson.encode(RelationshipQuality(familiarity = 18, trust = 20, closeness = 15)),
     )
 
@@ -90,7 +90,7 @@ class EggNestViewModelTest {
         val vm = newVm()
         characters.value = listOf(midCharacter("uA", "小K"), plainCharacter("uB", "林"))
         pets.value = listOf(petFor("uB", "团子"))
-        coEvery { messageDao.countAllForCharacter("uA") } returns 50
+        coEvery { messageDao.countAllForCharacter("uA") } returns 25
 
         withSubscriptions(vm) {
             await("candidates ready") { vm.candidates.value.size == 2 }

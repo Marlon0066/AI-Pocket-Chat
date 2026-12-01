@@ -16,7 +16,12 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.withRotation
+import androidx.core.graphics.withTranslation
 import com.situ.aichat.R
+import com.situ.aichat.util.BundledArt
+import com.situ.aichat.util.BundledArtStore
+import com.situ.aichat.util.StampArt
 
 /**
  * 分享长图内容（ST8·契约 §5 / 隐私口径 §14：只含书名/题材/足迹/摘句/署名，**不含正文全文**）。
@@ -75,7 +80,7 @@ object StoryShareCardRenderer {
         drawBackground(canvas, palette)
         drawGlyph(canvas, content, palette)
         drawVerticalTitle(canvas, content.title)
-        drawPanel(canvas, content, kai)
+        drawPanel(context, canvas, content, kai)
         return bitmap
     }
 
@@ -128,18 +133,32 @@ object StoryShareCardRenderer {
         }
     }
 
-    /** 下半米白信息面板：题材线 + 渐隐横线 + 足迹行 + 楷体摘句 + 署名行（logo + 文案）。 */
-    private fun drawPanel(canvas: android.graphics.Canvas, content: StoryShareCardContent, kai: Typeface) {
+    /** 下半米白信息面板：题材线 + 渐隐横线 + 足迹行 + 楷体摘句 + 署名行（logo + 文案）+ 右上星月火漆印。 */
+    private fun drawPanel(context: Context, canvas: android.graphics.Canvas, content: StoryShareCardContent, kai: Typeface) {
         val side = px(26f)
         val panelWidth = WIDTH - 2 * side
+
+        // 先加载右上星月火漆印，以便横线与足迹行按印章左缘自动让位，长足迹/英文亦绝不压章。
+        val stampBitmap = BundledArtStore.loadBlocking(
+            context,
+            BundledArt.stampAssetPath(StampArt.WAX_STAR),
+            256,
+        )
+        val stampSize = px(42f)
+        val stampRight = WIDTH - px(20f)
+        val stampLeft = stampRight - stampSize
+        val headerRight = if (stampBitmap != null) stampLeft - px(10f) else WIDTH - side
+        val footMaxWidth = (headerRight - side).toInt().coerceAtLeast(1)
 
         val genrePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ACC_DEEP; textSize = px(11f); letterSpacing = 0.2f; isFakeBoldText = true
         }
-        val footPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TX2; textSize = px(12.5f); letterSpacing = 0.03f }
+        val footPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TX2; textSize = px(12.5f); letterSpacing = 0.03f }
         val quotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = QUOTE_INK; textSize = px(15f); typeface = kai }
         val signPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TX3; textSize = px(11f); letterSpacing = 0.06f }
 
+        val footLayout = StaticLayout.Builder.obtain(content.footprintLine, 0, content.footprintLine.length, footPaint, footMaxWidth)
+            .setLineSpacing(0f, 1.35f).build()
         val quoteLayout = if (content.quote.isNotBlank()) {
             StaticLayout.Builder.obtain(content.quote, 0, content.quote.length, quotePaint, panelWidth.toInt())
                 .setLineSpacing(0f, 1.95f).build()
@@ -150,7 +169,7 @@ object StoryShareCardRenderer {
         val topPad = px(22f)
         val bottomPad = px(20f)
         val genreH = lineHeight(genrePaint)
-        val footH = lineHeight(footPaint)
+        val footH = footLayout.height.toFloat()
         val quoteH = quoteLayout?.height?.toFloat() ?: 0f
         val logoSize = px(16f)
         val signH = maxOf(logoSize, lineHeight(signPaint))
@@ -174,12 +193,12 @@ object StoryShareCardRenderer {
         canvas.drawPath(panelPath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PANEL_BG })
 
         var y = panelTop + topPad
-        // 题材线 + 渐隐横线
+        // 题材线 + 渐隐横线（在火漆印左侧 10dp 优雅收束，不穿章）
         val genreBaseline = y - genrePaint.fontMetrics.ascent
         canvas.drawText(content.genreLine, side, genreBaseline, genrePaint)
         val genreTextW = genrePaint.measureText(content.genreLine)
         val ruleStart = side + genreTextW + px(8f)
-        val ruleEnd = WIDTH - side
+        val ruleEnd = headerRight
         if (ruleEnd > ruleStart) {
             val ruleY = y + genreH / 2f
             val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -189,8 +208,10 @@ object StoryShareCardRenderer {
             canvas.drawLine(ruleStart, ruleY, ruleEnd, ruleY, rulePaint)
         }
         y += genreH + gapFoot
-        // 足迹行
-        canvas.drawText(content.footprintLine, side, y - footPaint.fontMetrics.ascent, footPaint)
+        // 足迹行（让位火漆印左缘，长文案自动换行不压章）
+        canvas.withTranslation(side, y) {
+            footLayout.draw(canvas)
+        }
         y += footH + gapQuote
         // 摘句
         if (quoteLayout != null) {
@@ -210,6 +231,19 @@ object StoryShareCardRenderer {
         canvas.drawRoundRect(RectF(side, y, side + logoSize, y + logoSize), logoRadius, logoRadius, logoPaint)
         val signBaseline = y + logoSize / 2f - (signPaint.fontMetrics.ascent + signPaint.fontMetrics.descent) / 2f
         canvas.drawText(content.signatureLine, side + logoSize + px(8f), signBaseline, signPaint)
+
+        // 右上星月火漆印（卷二 §4.4：锚定米白面板右上空白区，永不压字；无资产环境静默跳过）
+        if (stampBitmap != null) {
+            val top = panelTop + px(14f)
+            val cx = stampLeft + stampSize / 2f
+            val cy = top + stampSize / 2f
+            val stampPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                alpha = 235
+            }
+            canvas.withRotation(-8f, cx, cy) {
+                drawBitmap(stampBitmap, null, RectF(stampLeft, top, stampRight, top + stampSize), stampPaint)
+            }
+        }
     }
 
     private fun lineHeight(paint: Paint): Float = paint.fontMetrics.descent - paint.fontMetrics.ascent

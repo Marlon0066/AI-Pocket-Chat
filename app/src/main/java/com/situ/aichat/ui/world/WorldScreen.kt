@@ -281,7 +281,7 @@ fun WorldScreen(
                     onGlError = transitions::onSceneGlError, onFirstFrame = transitions::onInteriorFirstFrame,
                     onReturnToTown = { transitions.startReturnToTown(reduceMotion) },
                     onViewReady = { transitions.interiorView = it },
-                    onOpenQuickChat = { uuid, name, status -> qcVm.openKnown(uuid, name, status) }, // W12 C6：坐下说两句 → 快聊
+                    onOpenQuickChat = { uuid, name, status, avatarPath -> qcVm.openKnown(uuid, name, status, avatarPath) }, // W12 C6：坐下说两句 → 快聊
                     onOpenMeet = { nid, name, place -> qcVm.openMeet(nid, name, place) }, // W12 C7：去打个招呼 → 初遇
                     onDismissResident = { nid, name -> viewModel.requestDismissResident(nid, name) }, // 战役 B（O6）：送 TA 离开 → 确认弹窗
                     onOpenPet = onOpenPet,

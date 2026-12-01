@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.local.entity.CustomStickerEntity
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.model.FutureMeetingChangeData
@@ -80,6 +81,8 @@ internal fun LiuliMessageContent(
     openMenu: () -> Unit,
     onDoubleReact: (() -> Unit)?,
     fold: LiuliFoldState,
+    pet: CharacterPetEntity? = null,
+    onOpenPet: (() -> Unit)? = null,
 ) {
     when {
         message.isVoiceMessage -> VoiceMessageBubble(
@@ -187,6 +190,14 @@ internal fun LiuliMessageContent(
                 StickerImage(stickerId = id, customStickers = customStickers, size = MixedStickerSize)
             }
         }
+        message.isPetMessage && !isUser -> LiuliPetChatBubble(
+            text = message.content,
+            pet = pet,
+            maxWidth = bubbleMaxWidth,
+            onOpenPet = onOpenPet,
+            onLongClick = openMenu,
+            a11yDescription = bubbleSentence,
+        )
         else -> LiuliBubble(message, message.content, isUser, bubbleMaxWidth, characterName, openMenu, onDoubleReact, bubbleSentence, fold)
     }
 }

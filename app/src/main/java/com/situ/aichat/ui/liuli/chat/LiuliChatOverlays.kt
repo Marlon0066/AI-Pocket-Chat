@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.data.local.entity.CharacterEntity
-import com.situ.aichat.data.local.entity.CustomStickerEntity
 import com.situ.aichat.data.local.entity.MeetingAppointmentEntity
 import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.ui.chat.ChatImageViewerHost
@@ -54,13 +53,10 @@ internal fun BoxScope.LiuliChatBorrowedOverlays(
     avatarPath: String?,
     appSettings: AppSettings,
     chatWallpaperPath: String?,
-    customStickers: List<CustomStickerEntity>,
-    coinBalance: Int,
-    offlineRecoveryVisible: Boolean,
     onOpenStickerManagement: () -> Unit,
     /** 输入区 overlay 实测高（不含导航栏）——snackbar 浮在它上方，不盖托盘（复核 R1 🔴-1）。 */
     inputOverlayHeight: Dp,
-    /** 面板区 / 键盘的当前高度（布局 lambda 里取值·组合期绝不读 ime）。 */
+    /** 当前键盘净高度（`ChatImeMotionState.imeAboveNavPx`，布局 lambda 里取值·组合期绝不读 ime）。 */
     inputRegionPx: () -> Int,
     reduceMotion: Boolean,
     /** 下组玻璃件的深浅与加厚（卷三 §0.2-8）：飞入起点字色与提示条都跟它。 */
@@ -68,6 +64,9 @@ internal fun BoxScope.LiuliChatBorrowedOverlays(
 ) {
     val offlineReviewInfo by viewModel.offlineReviewInfo.collectAsStateWithLifecycle()
     val offlineReviewMessages by viewModel.offlineReviewMessages.collectAsStateWithLifecycle()
+    val coinBalance by viewModel.coinBalance.collectAsStateWithLifecycle()
+    val offlineRecoveryVisible by viewModel.offlineRecoveryPromptVisible.collectAsStateWithLifecycle()
+    val customStickers by viewModel.customStickers.collectAsStateWithLifecycle()
 
     ChatSendFlightOverlay(
         state = session.sendFlight,

@@ -8,6 +8,8 @@ import com.situ.aichat.data.local.dao.WorldNativeDao
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.ScheduleEventEntity
 import com.situ.aichat.notification.NotificationScheduleRules
+import com.situ.aichat.pet.PetAppearanceCatalog
+import com.situ.aichat.pet.petNeedHeadline
 import com.situ.aichat.world.WorldClock
 import com.situ.aichat.world.WorldIds
 import com.situ.aichat.world.atlas.WorldAtlas
@@ -53,8 +55,16 @@ data class StagedNative(
     val stage: WorldAffinityStage,
 )
 
-/** 用户家城里的宠物入口（W9d 图纸 §3.2·序 = adoptedDate 升序·呈现上限 3）。 */
-data class StagedPet(val petUuid: String, val ownerUuid: String, val name: String)
+/** 用户家城里的宠物入口（序 = adoptedDate 升序·上限 3；尾 4 参带默认值兼容旧构造）。 */
+data class StagedPet(
+    val petUuid: String,
+    val ownerUuid: String,
+    val name: String,
+    val speciesRaw: String = "cat",
+    val growthStageRaw: String = "baby",
+    val appearanceHash: String = "",
+    val moodHeadline: String = "",
+)
 
 /** 一座城的演员表快照（W9d 图纸 §3.2）。 */
 data class WorldTownCast(
@@ -165,8 +175,18 @@ class WorldStageService @Inject constructor(
 
         // 3. 用户家城宠物（序 = adoptedDate 升序·上限 3）。
         val pets = if (cityId == state.userHomeCityId) {
-            petDao.getAll().sortedBy { it.adoptedDate }.take(MAX_PETS)
-                .map { StagedPet(it.uuid, it.characterUuid, it.name) }
+            petDao.getAll().sortedBy { it.adoptedDate }.take(MAX_PETS).map { p ->
+                val resolved = PetAppearanceCatalog.resolve(p)
+                StagedPet(
+                    petUuid = p.uuid,
+                    ownerUuid = p.characterUuid,
+                    name = p.name,
+                    speciesRaw = p.speciesRaw,
+                    growthStageRaw = p.growthStageRaw,
+                    appearanceHash = PetAppearanceCatalog.appearanceHash(resolved),
+                    moodHeadline = petNeedHeadline(p).headline,
+                )
+            }
         } else {
             emptyList()
         }

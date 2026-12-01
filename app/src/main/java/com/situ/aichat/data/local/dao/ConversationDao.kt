@@ -231,6 +231,29 @@ interface ConversationDao {
     )
     suspend fun conversationsAwaitingReply(): List<ConversationEntity>
 
+    // MARK: - 热聊缓存冻结与闲时无损收口（图纸 §3.1）：全列级定向 UPDATE，禁止整行 @Upsert。
+
+    @Query("UPDATE conversations SET pinnedWindowStartTs = :startTs WHERE uuid = :uuid AND pinnedWindowStartTs IS NULL")
+    suspend fun pinWindowStartIfNull(uuid: String, startTs: Long): Int
+
+    @Query("UPDATE conversations SET pinnedWindowStartTs = :startTs WHERE uuid = :uuid")
+    suspend fun updatePinnedWindowStart(uuid: String, startTs: Long?)
+
+    @Query(
+        "UPDATE conversations SET compactionDraftNotes = :notes, compactionDraftUntilMillis = :untilMillis, " +
+            "compactionDraftAnchorTs = :anchorTs WHERE uuid = :uuid",
+    )
+    suspend fun updateCompactionDraft(uuid: String, notes: String, untilMillis: Long, anchorTs: Long?)
+
+    @Query(
+        "UPDATE conversations SET pinnedWindowStartTs = NULL, compactionDraftNotes = '', " +
+            "compactionDraftUntilMillis = 0, compactionDraftAnchorTs = NULL WHERE uuid = :uuid",
+    )
+    suspend fun clearWindowAnchorAndDraft(uuid: String)
+
+    @Query("SELECT * FROM conversations WHERE isInOfflineMode = 0 AND (pinnedWindowStartTs IS NOT NULL OR compactionDraftNotes != '')")
+    suspend fun conversationsWithPendingCompaction(): List<ConversationEntity>
+
     @Delete
     suspend fun delete(conversation: ConversationEntity)
 }

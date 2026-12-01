@@ -40,10 +40,11 @@ class StructuredMemoryService @Inject constructor(
         characterName: String,
         config: ApiConfigValues,
         userName: String,
+        extraContextNotes: String = "",
     ): StructuredMemory {
         if (messages.isEmpty()) throw StructuredMemoryError.NoMessages
 
-        val (systemPrompt, userPrompt) = buildExtractionPrompt(messages, existing, characterName, userName)
+        val (systemPrompt, userPrompt) = buildExtractionPrompt(messages, existing, characterName, userName, extraContextNotes)
         val chatMessages = listOf(
             ChatMessageDto(role = "system", content = systemPrompt),
             ChatMessageDto(role = "user", content = userPrompt),
@@ -67,6 +68,7 @@ class StructuredMemoryService @Inject constructor(
         existing: StructuredMemory,
         characterName: String,
         userName: String,
+        extraContextNotes: String = "",
     ): Pair<String, String> {
         val charName = characterName
         val uName = userName.ifEmpty { "用户" }
@@ -79,7 +81,14 @@ class StructuredMemoryService @Inject constructor(
 
         // 第三人称指名（2026-07-14·D-3）：对话记录说话人直接渲染真实名字（uName 已带「用户」兜底·:72）。
         val conversationText = MemoryService.formatMessages(messages, userLabel = uName, charLabel = charName)
-        val userPrompt = "以下是最近的对话记录，请提取关键的关系记忆碎片：\n\n$conversationText"
+        val userPrompt = if (extraContextNotes.isNotBlank()) {
+            "以下是本场更早对话的要点笔记（供补充提取称呼、内部梗、喜好与重要事件）：\n\n" +
+                extraContextNotes +
+                "\n\n以下是最近的对话记录，请提取关键的关系记忆碎片：\n\n" +
+                conversationText
+        } else {
+            "以下是最近的对话记录，请提取关键的关系记忆碎片：\n\n$conversationText"
+        }
 
         return systemPrompt to userPrompt
     }

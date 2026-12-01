@@ -446,13 +446,56 @@ class PromptBuilderCacheSaverTest {
             saved,
         )
         assertTrue(on.segments.take(historyAt).all { it.position == "prefix" })
-        assertEquals(ANTI_META_SEGMENT_NAME, on.segments[historyAt - 1].name)
+        val antiMetaAt = names.indexOf(ANTI_META_SEGMENT_NAME)
+        val momentsAt = names.indexOf("朋友圈上下文")
+        assertTrue("反元守卫应在前置区且在朋友圈动态模块之前：$names", antiMetaAt in 0 until momentsAt && momentsAt < historyAt)
         assertTrue(on.segments.drop(historyAt + 2).isNotEmpty())
         assertTrue(on.segments.drop(historyAt + 2).all { it.position == "suffix" })
 
         val off = build(settings(saver = false))
         assertFalse(off.segments.any { CacheSaverLayout.isSavedBlockSegmentName(it.name) })
         assertEquals(1, off.segments.count { it.position == "history" })
+    }
+
+    @Test
+    fun `E5_热聊前移规则卡与反元守卫排在日程与朋友圈动态前缀模块之前`() {
+        val schedule = CharacterDailyScheduleEntity(
+            uuid = "sch1",
+            characterUuid = "c1",
+            date = at(0, 0),
+            generatedAt = at(8, 0),
+        )
+        val events = listOf(
+            ScheduleEventEntity("ev1", "sch1", at(9, 0), at(11, 0), "上午", "美术馆", "看水彩展"),
+        )
+        val miniMaxCap = MiniMaxVoiceTagsCapability(
+            providerType = TtsProviderType.MINIMAX,
+            modelName = "speech-2.8-hd",
+            characterHasRemoteVoice = true,
+            userToggleEnabled = true,
+            isVoiceMode = true,
+            isOfflineMode = false,
+        )
+        val result = build(
+            appSettings = settings(saver = true),
+            todaySchedule = schedule,
+            todayScheduleEvents = events,
+            miniMaxVoiceTagsCapability = miniMaxCap,
+        )
+        val prefixNames = result.segments.filter { it.position == ContextSegment.POSITION_PREFIX }.map { it.name }
+        val antiMetaIdx = prefixNames.indexOf(ANTI_META_SEGMENT_NAME)
+        val miniMaxIdx = prefixNames.indexOf("语气标签教学")
+        val scheduleIdx = prefixNames.indexOf("角色日程")
+        val momentsIdx = prefixNames.indexOf("朋友圈上下文")
+        assertTrue("应包含语气标签教学、反元守卫、角色日程与朋友圈：$prefixNames", miniMaxIdx >= 0 && antiMetaIdx > miniMaxIdx)
+        assertTrue("动态模块应排在反元守卫之后：$prefixNames", scheduleIdx > antiMetaIdx && momentsIdx > antiMetaIdx)
+
+        // 同步核对 system 文本真实物理序（prefixParts 与 segmentSink 同序）
+        val sys = result.messages.first().content.orEmpty()
+        val antiMetaPos = sys.indexOf("绝对禁令")
+        val schedulePos = sys.indexOf("看水彩展")
+        val momentsPos = sys.indexOf("晚霞照片")
+        assertTrue("system 正文内反元守卫必须位于日程与朋友圈之前", antiMetaPos in 0 until schedulePos && antiMetaPos < momentsPos)
     }
 
     // MARK: - E16 语音通话 / 线下见面

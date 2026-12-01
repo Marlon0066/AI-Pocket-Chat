@@ -76,4 +76,16 @@ class LiuliChatGeometryTest {
         assertEquals(12.dp, LiuliChatGeometry.listHorizontal)
         assertEquals(14.dp, LiuliChatGeometry.scrollFabEnd)
     }
+
+    @Test fun popoverGeometry_matchesLockedValues() {
+        // 图纸 2026-11-29 §4.2 / §9 ②：双脸「+」悬浮小窗锁定 4dp 网格落值。
+        assertEquals(208.dp, LiuliChatGeometry.popoverWidth)
+        assertEquals(48.dp, LiuliChatGeometry.popoverRowHeight)
+        assertEquals(8.dp, LiuliChatGeometry.popoverAnchorGap)
+        assertEquals(8.dp, LiuliChatGeometry.popoverVerticalPadding)
+        assertEquals(36.dp, LiuliChatGeometry.popoverIconBadgeSize)
+        assertEquals(20.dp, LiuliChatGeometry.popoverIconSize)
+        assertEquals(12.dp, LiuliChatGeometry.popoverRowGap)
+        assertEquals(24.dp, LiuliChatGeometry.panelCorner)
+    }
 }

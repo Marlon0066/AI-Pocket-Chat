@@ -277,8 +277,8 @@ internal fun BoxScope.TownSceneView(
     // 萤火（仅精修城·reduce/static 隐）。
     if (curated && !reduceMotion && !staticMode) TownFireflies()
 
-    // 提示 chip（底部中央·精修/程序文案·开卡时隐）。
-    if (selected == null) {
+    // 提示 chip（底部中央·精修/程序文案·开地点卡或居民卡时均隐，否则从暖纸面下透出）。
+    if (selected == null && castSelectedId == null) {
         WorldGlassChip(
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 18.dp),
         ) {

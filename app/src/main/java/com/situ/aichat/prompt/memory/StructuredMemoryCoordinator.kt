@@ -36,6 +36,7 @@ class StructuredMemoryCoordinator @Inject constructor(
         characterUuid: String,
         config: ApiConfigValues,
         userName: String,
+        extraContextNotes: String = "",
     ): Boolean = characterWriteLock.withCharacterLock(characterUuid) {
         val character = characterDao.getByUuid(characterUuid) ?: return@withCharacterLock false
 
@@ -53,6 +54,7 @@ class StructuredMemoryCoordinator @Inject constructor(
             characterName = character.name,
             config = config,
             userName = userName,
+            extraContextNotes = extraContextNotes,
         )
 
         // 验证：0 字段填充 → 丢弃（仅写 lastExtractionDate，保留轮数、不计 count）

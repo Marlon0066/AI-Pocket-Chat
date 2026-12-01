@@ -232,6 +232,21 @@ class WorldQuickChatViewModelTest {
     }
 
     @Test
+    fun `confirmMeet官方原住民_转Known态延续官方水彩肖像URI`() {
+        coEvery { firstMeetService.startMeet(any(), any(), any(), any()) } returns "你好呀"
+        coEvery { firstMeetService.confirmMeet(any(), any(), any()) } returns MeetConfirm("char-su", CONV)
+        vm.openMeet("native:su_wan", "苏晚", "云野咖啡馆")
+        await("开场呈现") { vm.ui.value.firstMeet?.opening == false }
+        vm.confirmMeet()
+        await("转 Known 态") { vm.ui.value.target is QuickChatTarget.Known }
+        val known = vm.ui.value.target as QuickChatTarget.Known
+        assertEquals(
+            com.situ.aichat.util.BundledArt.nativePortraitUri("su_wan"),
+            known.avatarPath,
+        )
+    }
+
+    @Test
     fun `E5_respond返null_meetcard显示_招募不被阻塞`() {
         // R1 🔵-1：respond 返 null（LLM 失败/达上限）→ meetcardVisible=true（VM 半边·招募绝不被阻塞）。
         coEvery { firstMeetService.startMeet(any(), any(), any(), any()) } returns "开场白"

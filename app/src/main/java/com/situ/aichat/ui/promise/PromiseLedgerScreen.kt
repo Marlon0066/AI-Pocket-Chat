@@ -49,6 +49,7 @@ import com.situ.aichat.data.local.entity.PromiseEntity
 import com.situ.aichat.data.local.entity.PromiseStatus
 import com.situ.aichat.promise.PromiseInjectionRenderer
 import com.situ.aichat.ui.components.AppMotion
+import com.situ.aichat.ui.components.BundledEmptyArt
 import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.ui.designsystem.AppActionIcons
 import com.situ.aichat.ui.designsystem.AppListDivider
@@ -58,6 +59,7 @@ import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTopBar
 import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.designsystem.grainSurface
+import com.situ.aichat.util.EmptyArtKey
 import java.time.ZoneId
 
 /**
@@ -287,12 +289,17 @@ internal fun PromiseResolvedRowBody(p: PromiseEntity, mdPattern: String, onClick
 internal fun PromiseLedgerEmptyState() {
     val colors = AppTheme.colors
     Column(
-        Modifier.fillMaxWidth().padding(top = 96.dp, start = 40.dp, end = 40.dp),
+        Modifier.fillMaxWidth().padding(top = 64.dp, start = 40.dp, end = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(68.dp).clip(CircleShape).background(colors.accent.container), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Handshake, null, Modifier.size(34.dp), tint = colors.accent.text)
-        }
+        BundledEmptyArt(
+            key = EmptyArtKey.PROMISE,
+            fallback = {
+                Box(Modifier.size(68.dp).clip(CircleShape).background(colors.accent.container), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Handshake, null, Modifier.size(34.dp), tint = colors.accent.text)
+                }
+            },
+        )
         Spacer(Modifier.height(14.dp))
         Text(stringResource(R.string.promise_empty_title), style = AppTypography.label, fontWeight = FontWeight.SemiBold, color = colors.text.primary)
         Spacer(Modifier.height(6.dp))

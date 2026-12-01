@@ -79,4 +79,65 @@ class WallpaperBlurTest {
             assertEquals("蓝通道须恒 0", 0, c and 0xFF)
         }
     }
+
+    @Test
+    fun slidingWindowMatchesNaiveBoxBlurBitForBit() {
+        // T1-3（图纸 §7）：固定种子伪随机非均匀图（含 1×1、窄高、宽矮、常规尺寸）与独立朴素 O(W×H×R) 参考核逐位比对。
+        val rng = java.util.Random(20261129L)
+        val shapes = listOf(1 to 1, 3 to 17, 17 to 3, 25 to 20)
+        val radii = listOf(1, 5, 16)
+        val passesList = listOf(1, 3)
+
+        for ((w, h) in shapes) {
+            val base = IntArray(w * h) {
+                argb(rng.nextInt(256), rng.nextInt(256), rng.nextInt(256), rng.nextInt(256))
+            }
+            for (radius in radii) {
+                for (passes in passesList) {
+                    val actual = base.copyOf()
+                    val expected = base.copyOf()
+                    WallpaperBlur.boxBlur(actual, w, h, radius, passes)
+                    naiveBoxBlur(expected, w, h, radius, passes)
+                    assertArrayEquals(
+                        "w=$w h=$h r=$radius passes=$passes 滑窗结果须与朴素核逐像素全等",
+                        expected,
+                        actual,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun naiveBoxBlur(pixels: IntArray, width: Int, height: Int, radius: Int, passes: Int) {
+        val tmp = IntArray(pixels.size)
+        val window = radius * 2 + 1
+        repeat(passes) {
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    var a = 0; var r = 0; var g = 0; var b = 0
+                    for (k in -radius..radius) {
+                        val c = pixels[y * width + (x + k).coerceIn(0, width - 1)]
+                        a += (c ushr 24) and 0xFF
+                        r += (c ushr 16) and 0xFF
+                        g += (c ushr 8) and 0xFF
+                        b += c and 0xFF
+                    }
+                    tmp[y * width + x] = ((a / window) shl 24) or ((r / window) shl 16) or ((g / window) shl 8) or (b / window)
+                }
+            }
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    var a = 0; var r = 0; var g = 0; var b = 0
+                    for (k in -radius..radius) {
+                        val c = tmp[(y + k).coerceIn(0, height - 1) * width + x]
+                        a += (c ushr 24) and 0xFF
+                        r += (c ushr 16) and 0xFF
+                        g += (c ushr 8) and 0xFF
+                        b += c and 0xFF
+                    }
+                    pixels[y * width + x] = ((a / window) shl 24) or ((r / window) shl 16) or ((g / window) shl 8) or (b / window)
+                }
+            }
+        }
+    }
 }

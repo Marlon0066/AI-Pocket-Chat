@@ -45,4 +45,25 @@ class PetWidgetDataWalkTest {
         // App 被杀、无人结算，散步早已结束 2 小时 → 小组件不再显示「散步中」。
         assertFalse(pet(walkStartTime = now - 2 * 60 * 60_000L).toPetWidgetData(now).isWalking)
     }
+
+    @Test fun shortWalk15Min_respectsWalkDurationMs() {
+        val shortDur = PetWalkDuration.SHORT.durationMs
+        val shortWalking = CharacterPetEntity(
+            uuid = "p", name = "球球", speciesRaw = "cat", personalityTypeRaw = "lively",
+            adoptedDate = now, happiness = 80, growthPoints = 0, totalInteractions = 0,
+            lastInteractionDate = now, neglectPhaseRaw = "none",
+            petMetadataJson = PetJson.encodeMetadata(
+                PetMetadata.EMPTY.copy(walkStartTime = now - 14 * 60_000L, walkDurationMs = shortDur),
+            ),
+            characterUuid = "c",
+        )
+        assertTrue(shortWalking.toPetWidgetData(now).isWalking)
+
+        val shortDone = shortWalking.copy(
+            petMetadataJson = PetJson.encodeMetadata(
+                PetMetadata.EMPTY.copy(walkStartTime = now - 15 * 60_000L, walkDurationMs = shortDur),
+            ),
+        )
+        assertFalse(shortDone.toPetWidgetData(now).isWalking)
+    }
 }

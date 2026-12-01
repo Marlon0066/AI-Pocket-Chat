@@ -51,6 +51,7 @@ import com.situ.aichat.ui.liuli.designsystem.LiuliDialog
 import com.situ.aichat.ui.liuli.designsystem.LiuliSearchSlot
 import com.situ.aichat.ui.liuli.page.LiuliLargeTitle
 import com.situ.aichat.ui.liuli.page.rememberLargeTitleCollapsed
+import com.situ.aichat.util.EmptyArtKey
 
 /** 分享条落值（§4.4）：14 圆角 · 10/14 内距。 */
 private val BANNER_SHAPE = RoundedCornerShape(14.dp)
@@ -169,6 +170,7 @@ internal fun LiuliContactsContent(
                         subtitle = stringResource(R.string.contacts_empty_subtitle),
                         ctaText = stringResource(R.string.contacts_create),
                         onCta = onCreateCharacter,
+                        artKey = EmptyArtKey.CONTACTS,
                     )
                 } else {
                     LiuliNoResults(

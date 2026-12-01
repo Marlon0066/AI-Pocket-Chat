@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
 /**
  * 礼物目录图片加载器（9.2d d-1，等价 iOS `GiftImageView` 的 `preparingThumbnail` + `GiftThumbnailCache`）。
  *
- * 46 张 1024×1024 JPEG 打进 `assets/giftimages/<giftItemId>.jpg`。若直接全尺寸解码，LazyVerticalGrid 首屏一齐解码
+ * 46 张 640×640 WebP 打进 `assets/giftimages/<giftItemId>.webp`。若直接全尺寸解码，LazyVerticalGrid 首屏一齐解码
  * 会 OOM/卡顿——故沿用项目既有的 [ImageScaler] 两段式 `inSampleSize` 降采样（仿 ContentImageStore，**不引 Coil**），
  * 在 IO 线程把图下采样到目标显示像素，主线程不拆全尺寸 bitmap。
  *
@@ -39,7 +39,7 @@ object GiftImageStore {
         cache.get(key)?.let { return it }
         return withContext(Dispatchers.IO) {
             val bytes = runCatching {
-                context.assets.open("$ASSET_DIR/$giftItemId.jpg").use { it.readBytes() }
+                context.assets.open("$ASSET_DIR/$giftItemId.webp").use { it.readBytes() }
             }.getOrNull() ?: return@withContext null
             val decoded = ImageScaler.decodeSampled(bytes, targetPx) ?: return@withContext null
             val scaled = ImageScaler.scaleToMaxEdge(decoded, targetPx)

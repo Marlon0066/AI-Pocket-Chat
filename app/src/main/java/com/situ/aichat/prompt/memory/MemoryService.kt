@@ -61,8 +61,9 @@ class MemoryService @Inject constructor(
         userName: String = "",
         progressiveCompressionEnabled: Boolean = true,
         extraMaterial: String = "",
+        preCondensedConversationText: String? = null,
     ): String {
-        if (newMessages.isEmpty()) return existingMemory
+        if (newMessages.isEmpty() && preCondensedConversationText.isNullOrBlank()) return existingMemory
 
         // 第三人称指名兜底（2026-07-14·D-4）：无昵称 userName 空 → 回退「用户」（对齐 StructuredMemoryService:72 先例）、
         // characterName 防御性空 → 回退「角色」。单点计算后同时喂给 formatMessages 标签与 applyExtractionMacros 的
@@ -70,7 +71,11 @@ class MemoryService @Inject constructor(
         val safeUser = userName.ifBlank { "用户" }
         val safeChar = characterName.ifBlank { "角色" }
         // 消化素材（记忆改造一期·图纸 §3.6）：非聊天素材经 {{聊天记录}} 宏与聊天记录一并进模板，用户自定义模板无需感知新宏。
-        var conversationText = formatMessages(newMessages, userLabel = safeUser, charLabel = safeChar)
+        var conversationText = if (!preCondensedConversationText.isNullOrBlank()) {
+            preCondensedConversationText
+        } else {
+            formatMessages(newMessages, userLabel = safeUser, charLabel = safeChar)
+        }
         if (extraMaterial.isNotBlank()) conversationText += "\n\n" + extraMaterial
         val now = formatTimestamp(System.currentTimeMillis())
         val template = customPrompt.ifEmpty { DEFAULT_EXTRACTION_PROMPT }

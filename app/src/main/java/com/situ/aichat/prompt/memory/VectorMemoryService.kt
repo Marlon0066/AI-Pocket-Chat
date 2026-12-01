@@ -275,6 +275,7 @@ class VectorMemoryService @Inject constructor(
         characterName: String,
         shortTermLength: Int,
         thresholdPercent: Int,
+        windowCutoffOverrideMillis: Long? = null,
     ): List<String> {
         val queryEmbedding = generateEmbedding(query) ?: run {
             Log.w(TAG, "检索跳过: 嵌入器不可用或查询过短")
@@ -293,12 +294,18 @@ class VectorMemoryService @Inject constructor(
 
             val conversationUuids = conversationDao.getByCharacter(characterUuid).map { it.uuid }
                 .ifEmpty { listOf(currentConversationUuid) }
-            // 切点与消息路同源（图纸 2026-09-06 七件 §3.A·J2）：只数线上用户消息，见面消息不推动切点。
-            val windowTimestamps = messageDao.recentOnlineUserTimestamps(currentConversationUuid, shortTermLength) // DESC
-            val windowCutoff = shortTermWindowCutoffMillis(windowTimestamps, shortTermLength)
-            // 第三路候选（我们的日子·卷二 W-8·R1 🟡-1）：cutoff 与消息路同源。消息路的 null = 会话短于窗口、整个会话都在原文里；
-            // 对日子路它等价于「从该会话最早一条用户消息那天起全部排除」→ 退回最旧用户消息时刻，守住「窗口内日子永不出」（§9.4）。
-            val ourDays = ourDayIndex.retrieval(queryEmbedding, characterUuid, effectiveThreshold, windowCutoff ?: windowTimestamps.lastOrNull())
+            // 切点与消息路同源（图纸 2026-09-06 七件 §3.A·J2 / 热聊缓存冻结 §3.4）：热聊锚定期间直接用锚点，否则按线上用户消息推算。
+            val windowCutoff: Long?
+            val ourDaysCutoff: Long?
+            if (windowCutoffOverrideMillis != null) {
+                windowCutoff = windowCutoffOverrideMillis
+                ourDaysCutoff = windowCutoffOverrideMillis
+            } else {
+                val windowTimestamps = messageDao.recentOnlineUserTimestamps(currentConversationUuid, shortTermLength) // DESC
+                windowCutoff = shortTermWindowCutoffMillis(windowTimestamps, shortTermLength)
+                ourDaysCutoff = windowCutoff ?: windowTimestamps.lastOrNull()
+            }
+            val ourDays = ourDayIndex.retrieval(queryEmbedding, characterUuid, effectiveThreshold, ourDaysCutoff)
 
             val candidates = ArrayList<Candidate>()
             for (convUuid in conversationUuids) {

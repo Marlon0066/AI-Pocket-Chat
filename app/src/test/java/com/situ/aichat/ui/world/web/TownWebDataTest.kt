@@ -255,6 +255,7 @@ class TownWebDataTest {
         val myst = arr[3].jsonObject
         assertEquals("mystery", myst.getValue("kind").jsonPrimitive.content)
         assertEquals("未发现原住民真名不外发", "", myst.getValue("name").jsonPrimitive.content)
+        assertEquals("未发现原住民头像不外发", JsonNull, myst.getValue("avatar"))
         assertFalse("报文里也不许出现真名", s.contains("不该外发的名字"))
 
         assertEquals("pet", arr[4].jsonObject.getValue("kind").jsonPrimitive.content)

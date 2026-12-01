@@ -47,9 +47,29 @@ class StoryShareCardRendererTest {
     }
 
     @Test
+    fun 渲染_超长摘句不崩且尺寸不变() {
+        val longQuote = "那年夏末的雨一直下到深秋，我们沿着青石板路走过十七盏旧路灯，把未说完的话都折进信封里。".repeat(3)
+        val bmp = StoryShareCardRenderer.render(context, content(quote = longQuote))
+        assertEquals(StoryShareCardRenderer.WIDTH, bmp.width)
+        assertEquals(StoryShareCardRenderer.HEIGHT, bmp.height)
+        assertFalse("bitmap 不应被回收", bmp.isRecycled)
+    }
+
+    @Test
     fun 渲染_未知题材回落兜底封面不崩() {
         val bmp = StoryShareCardRenderer.render(context, content().copy(coverColorScheme = "unknown_scheme"))
         assertEquals(StoryShareCardRenderer.WIDTH, bmp.width)
+    }
+
+    @Test
+    fun 渲染_超长足迹行不崩且尺寸不变() {
+        val bmp = StoryShareCardRenderer.render(
+            context,
+            content().copy(footprintLine = "128 话 · 96 次选择 · 一段写了 365 天的故事（双语长足迹测试）"),
+        )
+        assertEquals(StoryShareCardRenderer.WIDTH, bmp.width)
+        assertEquals(StoryShareCardRenderer.HEIGHT, bmp.height)
+        assertFalse("bitmap 不应被回收", bmp.isRecycled)
     }
 
     @Test

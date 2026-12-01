@@ -5,6 +5,7 @@ import com.situ.aichat.data.local.AppDatabase
 import com.situ.aichat.data.local.entity.WorldNativeStateEntity
 import com.situ.aichat.data.local.entity.WorldStateEntity
 import com.situ.aichat.data.local.entity.WorldUserResidentEntity
+import com.situ.aichat.util.BundledArt
 import com.situ.aichat.util.StringListJson
 import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.repository.CharacterRepository
@@ -114,7 +115,8 @@ class WorldRecruitServiceTest {
         assertEquals(def.personality, c.personalityDescription); assertEquals(def.appearance, c.appearanceDescription)
         assertEquals(def.backstory, c.backstory); assertEquals(def.speakingStyle, c.speakingStyle)
         assertEquals(def.catchphrases, c.catchphrases); assertEquals(def.interests, c.initialInterests)
-        assertEquals("", c.exampleDialogues); assertEquals("", c.systemPrompt); assertNull(c.avatarPath)
+        assertEquals("", c.exampleDialogues); assertEquals("", c.systemPrompt)
+        assertEquals(BundledArt.nativePortraitUri("su_wan"), c.avatarPath)
         assertTrue(c.joinedWorld); assertEquals(def.cityId, c.worldHomeCityId)
         assertEquals(day0, c.worldJoinedAt); assertEquals(day0, c.creationDate)
         // 指针写回。

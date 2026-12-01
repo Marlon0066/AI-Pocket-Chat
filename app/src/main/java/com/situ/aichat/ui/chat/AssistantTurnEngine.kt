@@ -133,7 +133,12 @@ internal class AssistantTurnEngine(
     private val errorFlow: MutableStateFlow<String?>,
     private val infoToastFlow: MutableStateFlow<String?>,
     private val isDelivering: MutableStateFlow<Boolean>,
+    private val hotSessionTurnLoader: HotSessionTurnLoader? = null,
+    private val hotSessionCoordinator: com.situ.aichat.prompt.memory.HotSessionCompactionCoordinator? = null,
 ) {
+    /** 用户消息落库进 1.8s 合并窗时通知协调器：提前取消离屏定时并让 MAP_CHUNKING 让路，但不打断 COMMITTING。 */
+    internal fun notifyUserMessageQueued() { hotSessionCoordinator?.notifyUserMessageQueued(conversationUuid) }
+
     /** 批4 4-8：异常 → 用户可读中文短句（LlmError 自带本地化；Http 文案剥 " - " 后的原始错误体）。 */
     private fun userFacingError(e: Exception): String = when (e) {
         is com.situ.aichat.data.remote.llm.LlmError.Http ->
@@ -166,7 +171,7 @@ internal class AssistantTurnEngine(
         userMessageForEmbed: MessageEntity?,
     ) {
         val userName = userProfile?.nickname ?: ""
-        val convo = conversationRepo.get(conversationUuid) ?: return
+        val initialConvo = conversationRepo.get(conversationUuid) ?: return
         // P0-2：离线快速失败（对齐 iOS prepareStreamContext 的 NetworkMonitor guard）。所有发送入口都汇于此，
         // 一处守卫覆盖 send/sticker/voice/gift/redpacket/regenerate/线下恢复。用户消息已落库，错误 toast 提示重试。
         if (!networkMonitor.isConnected.value) {
@@ -174,8 +179,13 @@ internal class AssistantTurnEngine(
             return
         }
         val promptStrings = PromptStrings(appContext)
-        val history = messageRepo.recentChronological(conversationUuid, HISTORY_FETCH_LIMIT)
-        val totalChatRounds = if (settings.cacheSaverEnabled && !convo.isInOfflineMode && history.size >= HISTORY_FETCH_LIMIT) messageRepo.totalOnlineChatRounds(conversationUuid) else null
+        val loadedTurn = hotSessionTurnLoader?.loadForTurn(initialConvo, settings, config, HISTORY_FETCH_LIMIT)
+        val convo = loadedTurn?.refreshedConversation ?: initialConvo
+        val turnCharacter = if (loadedTurn?.stateRefreshed == true) characterRepo.get(character.uuid) ?: character else character
+        val history = loadedTurn?.history ?: messageRepo.recentChronological(conversationUuid, HISTORY_FETCH_LIMIT)
+        val pinnedWindowStartTs = loadedTurn?.pinnedWindowStartTs
+        val hotSessionActive = loadedTurn?.hotSessionActive ?: false
+        val totalChatRounds = if (pinnedWindowStartTs == null && settings.cacheSaverEnabled && !convo.isInOfflineMode && history.size >= HISTORY_FETCH_LIMIT) messageRepo.totalOnlineChatRounds(conversationUuid) else null
         // 引用一期：窗口内带引用的消息，其「被引用那条」的时间戳 + 原始正文预取一次（窗口内命中零查库、
         // 一条引用都没有时零查库）——引用行的时间锚与表情语义都靠它（图纸 §3.1）。
         val quotedRefs = messageRepo.quotedRefs(history)
@@ -209,6 +219,7 @@ internal class AssistantTurnEngine(
                 characterName = character.name,
                 shortTermLength = settings.shortTermMemoryLength,
                 thresholdPercent = settings.vectorSearchThreshold,
+                windowCutoffOverrideMillis = pinnedWindowStartTs,
             )
         } else {
             emptyList()
@@ -223,14 +234,14 @@ internal class AssistantTurnEngine(
             userName = userName.ifEmpty { promptStrings.s(R.string.pb_user_fallback) },
             vectorThresholdPercent = settings.vectorSearchThreshold,
             settings = settings.toWorldInfoSettings(),
-            character = character,
+            character = turnCharacter,
             userBio = userProfile?.bio.orEmpty(),
             isOfflineMode = convo.isInOfflineMode,
             currentOfflineSessionId = convo.currentOfflineSessionId,
         )
         // W5 世界联动（契约 §9【核心】）：注入「关系提炼 + 世界记忆」块——门控四连（未入世/开关关/世界未初始化/
         // 无边无记忆 → null）·纯读 + 一次 ONNX 嵌入·query=最新真实用户消息（与向量检索同源）。
-        val worldContext = worldChatContextProvider.forTurn(character, query, settings)
+        val worldContext = worldChatContextProvider.forTurn(turnCharacter, query, settings)
         // 承诺回连注入（活人感一期 P2·§3.2）：预取该角色 open 惦记的事，注入选择/格式化在 PromptBuilder 内用 timeSnapshot 完成。
         val openLoops = openLoopRepository.openLoopsForChat(character.uuid)
         // 长线回访（活人感二期 M2·图纸 §3.2）：已 resolved 的「惦记的事」在 7–30 天后由角色回头问一次进展（一次为限）。
@@ -255,7 +266,7 @@ internal class AssistantTurnEngine(
             currentConversation = convo,
             baseShortTermLength = settings.shortTermMemoryLength,
         )
-        val structuredMemory = StructuredMemory.decode(character.structuredMemoryJSON)
+        val structuredMemory = StructuredMemory.decode(turnCharacter.structuredMemoryJSON)
         val offlineMeetingMemoryText = offlineMeetingMemoryRepository.renderedForInjection(character.uuid)
         // 记忆改造二期·部件④ 见面时间线注记（§3.1）：预取该角色全部见面档案行（注记端 selectEligible 自筛跨度 + 上限 5）；
         // 仅普通在线聊天时产注记（PromptBuilder 内 now 门控·见面 / 通话 / 忙碌场景零注记）。
@@ -289,7 +300,7 @@ internal class AssistantTurnEngine(
         // M06 朋友圈上下文（P7.2.6）：近 7 天角色与用户的朋友圈互动摘要，注入 MOMENTS_CONTEXT 模块，
         // 让 AI 聊天时能自然带出朋友圈。无互动 → null（模块跳过）。userNickname 兜底「用户」=对齐 iOS `?? "User"`。
         val momentChatContext = momentChatContextService.buildMomentContext(
-            character = character,
+            character = turnCharacter,
             userNickname = userName.ifEmpty { promptStrings.s(R.string.pb_user_fallback) },
             scheduleSystemEnabled = settings.scheduleSystemEnabled,
             nowMillis = nowInstant.toEpochMilli(),
@@ -311,7 +322,7 @@ internal class AssistantTurnEngine(
         // P10.1c 语音回复预判（对齐 iOS plannedAssistantDeliveryPlan + buildMiniMaxVoiceTagsCapability）：
         // 先决定本轮是文字还是语音，结果同时驱动 ① 提示词 deliveryMode/语气标签前门 ② 投递分支。
         // 审计 S5：计划计算搬 VoiceDelivery.kt（VoicePlan 的家），引擎注入自有依赖，行为不变。
-        val voicePlan = resolveVoicePlan(character, convo, history, settings, conversationUuid, ttsConfigRepo, conversationRepo, appContext)
+        val voicePlan = resolveVoicePlan(turnCharacter, convo, history, settings, conversationUuid, ttsConfigRepo, conversationRepo, appContext)
         // S3b 结构化工具调用双轨：是否走工具路 = 模型能力综合判定（H5·#7 解绑「日历集成」连坐——线下/约见面工具
         // 与日历无关，不再被日历开关一起踢回暗号；日历工具改由 buildChatToolDefinitions 按集成开关单独决定）。
         // useToolCalling 同时决定 ① 走不走工具路 ② PromptBuilder 选「工具调用」还是「文本标记」提示词。有意与 iOS（耦合）分叉。
@@ -328,7 +339,7 @@ internal class AssistantTurnEngine(
             // 批 D 上下文日志：仅主装配传非 null 收一次分段（fallback 重装配不再收，1:1 iOS 一次性 buildResult.segments）。
             segmentSink: MutableList<ContextSegment>? = null,
         ): List<ChatMessageDto> = PromptBuilder.buildMessages(
-            character = character,
+            character = turnCharacter,
             conversation = convo,
             // 批2 2-7：按当前线下态传对场景——修复前恒默认 ONLINE_CHAT，模块的「线下见面」场景勾选是摆设
             // （勾「仅线下」永不注入、勾「排除线下」线下照样注入）。默认模块 enabledScenes=null=全场景，行为不变；
@@ -361,7 +372,7 @@ internal class AssistantTurnEngine(
             assistantDeliveryMode = if (voicePlan.plan.isVoice) AssistantDeliveryMode.VOICE else AssistantDeliveryMode.TEXT,
             miniMaxVoiceTagsCapability = voicePlan.capability,
             toolCallingEnabled = toolCallingEnabled,
-            unsummarizedRoundsOutsideBaseWindow = unsummarizedRounds, totalChatRounds = totalChatRounds,
+            unsummarizedRoundsOutsideBaseWindow = unsummarizedRounds, totalChatRounds = totalChatRounds, pinnedWindowStartTs = pinnedWindowStartTs,
             // P13.4b：withMedia=false（媒体降级重试）时强制按纯文本（转写）装配。
             audioInputEnabled = config.audioInputEnabled && withMedia,
             audioAttachments = if (withMedia) audioAttachments else emptyMap(),
@@ -454,6 +465,7 @@ internal class AssistantTurnEngine(
                     toolCalendarActions = result.calendarActions,
                     toolOfflineActions = result.offlineActions,
                     hasOfflineMeetingToolCall = result.hasOfflineMeetingToolCall,
+                    hasPet = pet != null,
                 )
                 // 「非空回合」= 落库了文字消息，或本次投递了结构化动作（日历/线下卡片，**含文本标记来源**）。
                 // 用 turn.deliveredStructuredAction（覆盖 tool-call + 文本标记两来源，而非仅 tool-call 来源）兜住「线下邀约/结束卡
@@ -506,15 +518,15 @@ internal class AssistantTurnEngine(
                 // M05 记忆层：回复完成后触发滚动 LLM 摘要 + 结构化记忆抽取（背景、各自带触发判定）。
                 // 记忆功能可单独分配 API 配置（APIFunctionRouter，未分配则回退当前激活配置 = config）。
                 val memoryConfig = apiConfigRepo.resolveConfigValues(ApiFunction.MEMORY_SUMMARY) ?: config
-                memoryAnalysisTrigger.checkAndTriggerMemorySummary(character.uuid, memoryConfig, settings, userName, trace = logTrace)
-                memoryAnalysisTrigger.incrementStructuredMemoryRoundAndCheck(character.uuid, memoryConfig, settings, userName, trace = logTrace)
+                memoryAnalysisTrigger.checkAndTriggerMemorySummary(character.uuid, memoryConfig, settings, userName, trace = logTrace, deferPrefixWrite = hotSessionActive)
+                memoryAnalysisTrigger.incrementStructuredMemoryRoundAndCheck(character.uuid, memoryConfig, settings, userName, trace = logTrace, deferPrefixWrite = hotSessionActive)
                 // 场内滚动压缩·前情提要（记忆改造二期·部件⑤·§3.2-B）：见面回合尾后台把本场早期被丢弃部分压缩成前情提要
                 // （内部守卫仅见面中生效·单飞 + 冷却）。fire-and-forget 不阻塞回合后段（随既有触发段调度惯例）。
                 scope.launch(logTrace) { inSceneRecapCoordinator.checkMeetingRecap(conversationUuid) }
                 // M14 成长分析（功能可单独分配 API；未分配回退当前激活 = config）
                 val growthConfig = apiConfigRepo.resolveConfigValues(ApiFunction.GROWTH_ANALYSIS) ?: config
                 relationshipAnalysisTrigger.incrementGrowthRoundAndCheck(character.uuid, growthConfig, settings, userName, // 卷四层 ①：本轮文本
-                    userText = userMessageForEmbed?.content.orEmpty(), trace = logTrace)
+                    userText = userMessageForEmbed?.content.orEmpty(), trace = logTrace, deferPrefixWrite = hotSessionActive)
                 // M14 关系评估：每轮递增 relationshipMessageCount + 保底触发判定（链式触发在成长分析完成后）
                 relationshipAnalysisTrigger.incrementRelationshipRoundAndCheck(character.uuid, settings, userName, trace = logTrace)
                 // 约定账本工具路（图纸 2026-09-06 §3.3-D）：工具 + 暗号两来源合并，落库与提示交 handler
@@ -549,6 +561,7 @@ internal class AssistantTurnEngine(
             // 或原始错误体 JSON 直出 Snackbar；LlmError 自带本地化文案（Http 剥掉附带的原始 body 段）。
             errorFlow.value = userFacingError(e)
         } finally {
+            hotSessionCoordinator?.notifyTurnFinished(conversationUuid)
             isDelivering.value = false
             replyDeliverer.closeTypingSlot() // B1：回合终态统一清打字占位槽（覆盖完成/异常/取消/空响应；末段已 dedup 此处仅清预留）
             // 13.7b A7：流式回合结束（完成/异常/取消）即撤前台保活；引用计数让并发回合/故事生成共享同一锚点。

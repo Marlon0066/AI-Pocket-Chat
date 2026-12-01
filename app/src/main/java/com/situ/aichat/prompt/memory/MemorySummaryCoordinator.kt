@@ -72,6 +72,8 @@ class MemorySummaryCoordinator @Inject constructor(
         existingMemoryOverride: String? = null,
         writeBack: (suspend (character: CharacterEntity, oldMemory: String, newMemory: String) -> Unit)? = null,
         markSummarized: suspend () -> Unit,
+        preCondensedConversationText: String? = null,
+        abortWriteIf: (() -> Boolean)? = null,
     ): String = perCharacterLocks.getOrPut(character.uuid) { Mutex() }.withLock {
         // 批3 3-4：锁内重读最新常规记忆——调用方传入的 character 是锁外快照，不重读则锁只保护写、读仍陈旧
         // （前一路刚合并完的结果会被本路的旧快照当底稿覆盖）。见面记忆走 override，由其自身管线保证串行。
@@ -88,6 +90,7 @@ class MemorySummaryCoordinator @Inject constructor(
             userName = userName,
             progressiveCompressionEnabled = progressiveCompressionEnabled,
             extraMaterial = extraMaterial,
+            preCondensedConversationText = preCondensedConversationText,
         )
 
         // 验证 LLM 返回内容，防止空串或垃圾覆盖已有记忆
@@ -149,6 +152,7 @@ class MemorySummaryCoordinator @Inject constructor(
                         userName = userName,
                         progressiveCompressionEnabled = progressiveCompressionEnabled,
                         extraMaterial = extraMaterial,
+                        preCondensedConversationText = preCondensedConversationText,
                     ).trim()
                     // 校验对照 slim 底稿（非空 + ≥5%）；比现有最优更短才采纳。
                     if (remerged.isNotEmpty() &&
@@ -165,6 +169,7 @@ class MemorySummaryCoordinator @Inject constructor(
                 MemoryService.cjkLength(trimmed) > (maxLength * RELIEF_CAP).toInt()
             ) {
                 // D. 终败：瘦身稿落底（不含新消息 → 不推进游标，下轮以更瘦底稿重试），保旧语义仅在 slim 不可用时成立。
+                if (abortWriteIf?.invoke() == true) throw CompactionYieldedException()
                 slim?.let { slimBase ->
                     if (writeBack != null) {
                         writeBack(character, existingMemory, slimBase)
@@ -177,6 +182,7 @@ class MemorySummaryCoordinator @Inject constructor(
             // ≤ hardCap 正常放行；(hardCap, RELIEF_CAP] 为泄压阀放行一次（拍板 2026-07-11），继续走下方写回。
         }
 
+        if (abortWriteIf?.invoke() == true) throw CompactionYieldedException()
         if (writeBack != null) {
             writeBack(character, existingMemory, trimmed)
         } else {

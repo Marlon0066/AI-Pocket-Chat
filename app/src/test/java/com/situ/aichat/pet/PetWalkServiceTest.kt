@@ -216,4 +216,107 @@ class PetWalkServiceTest {
         assertNull(r.souvenir) // 已收集 → 不重复
         assertEquals(1, r.pet.metadata.souvenirs.size) // 仍只有 1 个
     }
+
+    // ---- 卷二：15/30分、伴侣同行、带零食、第4次悠闲散步、12世界地标明信片 ----
+
+    @Test fun `landmarks catalog has exactly 12 unique world landmarks`() {
+        assertEquals(12, PetWalkLandmarks.ALL.size)
+        assertEquals(12, PetWalkLandmarks.ALL.map { it.id }.toSet().size)
+    }
+
+    @Test fun `short 15min walk completes at 15min with snack and companion bonus`() {
+        val inv = PetInventoryData(owned = mapOf("pet_food_biscuit" to 2))
+        val started = PetWalkService.startWalk(
+            pet = pet(happiness = 40, metadata = PetMetadata(petInventory = inv)),
+            now = NOW,
+            zone = zone,
+            duration = PetWalkDuration.SHORT,
+            companionName = "林晚",
+            snackItemId = "pet_food_biscuit",
+        )!!
+        assertEquals(1, started.metadata.petInventory.quantity("pet_food_biscuit"))
+        assertEquals(PetWalkDuration.SHORT.durationMs, started.metadata.walkDurationMs)
+        assertEquals("林晚", started.metadata.walkCompanionName)
+        assertEquals("pet_food_biscuit", started.metadata.walkSnackItemId)
+
+        // 14 分钟仍在散步中，15 分钟即完成
+        assertTrue(PetWalkService.walkState(started, NOW + 14 * MIN) is PetWalkService.WalkState.Walking)
+        assertTrue(PetWalkService.walkState(started, NOW + 15 * MIN) is PetWalkService.WalkState.Completed)
+
+        val settled = PetWalkService.checkAndSettle(started, settings, NOW + 15 * MIN, FixedIndexRandom(0))!!
+        assertFalse(settled.isLeisureWalk)
+        // 首事件 mood=10 -> max(6, (10*0.7)=7)=7 + snack(8) + companion(4) = 19
+        assertEquals(19, settled.moodBonus)
+        // 首事件 growth=3 -> max(4, (3*0.6)=1)=4 + 8/2=4 -> 8
+        assertEquals(8, settled.growthBonus)
+        assertTrue(settled.coinsReward in 2..8)
+        assertNotNull(settled.postcard)
+        assertEquals(15, settled.postcard!!.durationMinutes)
+        assertEquals("林晚", settled.postcard.companionName)
+        assertEquals("小饼干", settled.postcard.snackName)
+        assertEquals(1, settled.pet.metadata.walkPostcards.size)
+        assertNull(settled.pet.metadata.walkCompanionName)
+        assertNull(settled.pet.metadata.walkSnackItemId)
+    }
+
+    @Test fun `startWalk ignores unowned or non-consumable snackItemId without altering inventory`() {
+        val inv = PetInventoryData(owned = mapOf("pet_costume_crown" to 1))
+        val started1 = PetWalkService.startWalk(
+            pet = pet(metadata = PetMetadata(petInventory = inv)),
+            now = NOW,
+            zone = zone,
+            snackItemId = "pet_costume_crown",
+        )!!
+        assertNull(started1.metadata.walkSnackItemId)
+        assertEquals(1, started1.metadata.petInventory.quantity("pet_costume_crown"))
+
+        val started2 = PetWalkService.startWalk(
+            pet = pet(metadata = PetMetadata(petInventory = inv)),
+            now = NOW,
+            zone = zone,
+            snackItemId = "pet_food_biscuit",
+        )!!
+        assertNull(started2.metadata.walkSnackItemId)
+    }
+
+    @Test fun `fourth walk of day settles as leisure walk with zero coins and truncates postcards to 20`() {
+        val existingPostcards = (1..20).map { i ->
+            PetWalkPostcard(id = "pc$i", timestamp = NOW - (25 - i) * MIN, landmarkId = "yunye_cafe", landmarkName = "拾光咖啡馆")
+        }
+        val p = pet(
+            happiness = 50,
+            metadata = PetMetadata(
+                walkStartTime = NOW - DURATION,
+                dailyWalkCount = 4,
+                lastWalkCountDate = NOW,
+                walkPostcards = existingPostcards,
+            ),
+        )
+        val settled = PetWalkService.checkAndSettle(p, settings, NOW, FixedIndexRandom(0))!!
+        assertTrue(settled.isLeisureWalk)
+        assertEquals(0, settled.coinsReward)
+        assertEquals(5, settled.moodBonus)
+        assertEquals(2, settled.growthBonus)
+        assertNull(settled.souvenir)
+        assertEquals(PetWalkService.MAX_WALK_POSTCARDS, settled.pet.metadata.walkPostcards.size)
+        assertEquals("pc2", settled.pet.metadata.walkPostcards.first().id)
+    }
+
+    @Test fun `leisure walk still honors consumed snack and companion mood bonuses with zero coins`() {
+        val p = pet(
+            happiness = 50,
+            metadata = PetMetadata(
+                walkStartTime = NOW - DURATION,
+                dailyWalkCount = 4,
+                lastWalkCountDate = NOW,
+                walkCompanionName = "林晚",
+                walkSnackItemId = "pet_food_biscuit",
+            ),
+        )
+        val settled = PetWalkService.checkAndSettle(p, settings, NOW, FixedIndexRandom(0))!!
+        assertTrue(settled.isLeisureWalk)
+        assertEquals(0, settled.coinsReward)
+        assertEquals(5 + 8 + 4, settled.moodBonus)
+        assertEquals(2, settled.growthBonus)
+    }
 }

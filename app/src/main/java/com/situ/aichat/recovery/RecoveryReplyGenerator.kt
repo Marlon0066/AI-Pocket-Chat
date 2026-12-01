@@ -86,6 +86,7 @@ class RecoveryReplyGenerator @Inject constructor(
     private val contextLog: ContextLogService,
     private val db: AppDatabase,
     private val worldBookPromptService: WorldBookPromptService,
+    private val hotSessionCoordinator: com.situ.aichat.prompt.memory.HotSessionCompactionCoordinator,
 ) {
 
     /**
@@ -93,12 +94,8 @@ class RecoveryReplyGenerator @Inject constructor(
      * LLM 空响应 → 不落任何消息、返回 false（防写空助手消息把 lastMessageRole 翻成 assistant、永久隐藏待恢复对话）。
      */
     suspend fun generateAndPersist(conversationUuid: String): Boolean {
-        val convo = conversationRepo.get(conversationUuid) ?: run {
+        val initialConvo = conversationRepo.get(conversationUuid) ?: run {
             Log.w(TAG, "补回复跳过·会话/角色缺失 会话缺失 conv=$conversationUuid")
-            return false
-        }
-        val character = characterRepo.get(convo.characterUuid) ?: run {
-            Log.w(TAG, "补回复跳过·会话/角色缺失 角色缺失 conv=$conversationUuid char=${convo.characterUuid}")
             return false
         }
         val config = apiConfigRepo.resolveConfigValues(ApiFunction.CHAT) ?: run {
@@ -106,13 +103,45 @@ class RecoveryReplyGenerator @Inject constructor(
             return false
         }
         val settings = settingsRepo.getAppSettings()
+        val hotEnabled = com.situ.aichat.prompt.saver.HotSessionPolicy.isEnabled(settings, initialConvo.isInOfflineMode)
+        if (hotEnabled) {
+            if (hotSessionCoordinator.currentPhase(conversationUuid) == com.situ.aichat.prompt.memory.CompactionPhase.COMMITTING) {
+                hotSessionCoordinator.awaitCommittingIfNeeded(conversationUuid, com.situ.aichat.prompt.saver.HotSessionPolicy.FINALIZING_YIELD_WAIT_MS)
+            }
+            hotSessionCoordinator.notifyUserTurnStarting(conversationUuid)
+        }
+        return try {
+            generateAndPersistAfterHotGuard(conversationUuid, initialConvo, config, settings, hotEnabled)
+        } finally {
+            if (hotEnabled) hotSessionCoordinator.notifyTurnFinished(conversationUuid)
+        }
+    }
+
+    private suspend fun generateAndPersistAfterHotGuard(
+        conversationUuid: String,
+        initialConvo: com.situ.aichat.data.local.entity.ConversationEntity,
+        config: com.situ.aichat.data.remote.llm.ApiConfigValues,
+        settings: com.situ.aichat.data.model.AppSettings,
+        hotEnabled: Boolean,
+    ): Boolean {
+        val convo = conversationRepo.get(conversationUuid) ?: initialConvo
+        val character = characterRepo.get(convo.characterUuid) ?: run {
+            Log.w(TAG, "补回复跳过·会话/角色缺失 角色缺失 conv=$conversationUuid char=${convo.characterUuid}")
+            return false
+        }
         val userProfile = userProfileDao.get()
 
         val nowInstant = Instant.now()
         val zone = ZoneId.systemDefault()
         val todayStart = nowInstant.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
-        val history = messageRepo.recentChronological(conversationUuid, HISTORY_FETCH_LIMIT)
-        val totalChatRounds = if (settings.cacheSaverEnabled && !convo.isInOfflineMode && history.size >= HISTORY_FETCH_LIMIT) {
+        val rawPinnedTs = convo.pinnedWindowStartTs.takeIf { hotEnabled }
+        val history = if (rawPinnedTs != null) {
+            messageRepo.recentSinceChronological(conversationUuid, rawPinnedTs, com.situ.aichat.prompt.saver.HotSessionPolicy.MAX_HOT_SESSION_MESSAGES)
+        } else {
+            messageRepo.recentChronological(conversationUuid, HISTORY_FETCH_LIMIT)
+        }
+        val pinnedWindowStartTs = if (rawPinnedTs != null && com.situ.aichat.prompt.saver.HotSessionPolicy.isOverBudget(history, config)) null else rawPinnedTs
+        val totalChatRounds = if (pinnedWindowStartTs == null && settings.cacheSaverEnabled && !convo.isInOfflineMode && history.size >= HISTORY_FETCH_LIMIT) {
             messageRepo.totalOnlineChatRounds(conversationUuid)
         } else {
             null
@@ -137,6 +166,7 @@ class RecoveryReplyGenerator @Inject constructor(
                 characterName = character.name,
                 shortTermLength = settings.shortTermMemoryLength,
                 thresholdPercent = settings.vectorSearchThreshold,
+                windowCutoffOverrideMillis = pinnedWindowStartTs,
             )
         } else {
             emptyList()
@@ -209,6 +239,7 @@ class RecoveryReplyGenerator @Inject constructor(
             offlineMeetingMemoryText = offlineMeetingMemoryText,
             unsummarizedRoundsOutsideBaseWindow = unsummarizedRounds,
             totalChatRounds = totalChatRounds,
+            pinnedWindowStartTs = pinnedWindowStartTs,
             scene = PromptScene.ONLINE_CHAT,
             worldInfo = worldInfo,
             now = nowInstant,

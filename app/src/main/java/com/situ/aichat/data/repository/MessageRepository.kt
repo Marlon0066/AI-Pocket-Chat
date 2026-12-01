@@ -68,6 +68,22 @@ class MessageRepository @Inject constructor(
     suspend fun recentChronological(conversationUuid: String, limit: Int): List<MessageEntity> =
         dao.getRecent(conversationUuid, limit).asReversed()
 
+    /** 热聊冻结窗口内消息（不含 embedding blob），按时间升序返回。 */
+    suspend fun recentSinceChronological(conversationUuid: String, sinceTimestamp: Long, limit: Int): List<MessageEntity> =
+        dao.getRecentSince(conversationUuid, sinceTimestamp, limit).asReversed()
+
+    /** 闲时收口窗口外可总结消息分页拉取（升序）。 */
+    suspend fun summarizableRange(
+        conversationUuid: String,
+        afterCursor: Long?,
+        beforeCutoffExclusive: Long?,
+        limit: Int,
+    ): List<MessageEntity> = dao.summarizableMessagesRange(conversationUuid, afterCursor, beforeCutoffExclusive, limit)
+
+    /** 保留窗口开头在线消息（升序），供两阶段 Map-Reduce 末块附带只读衔接背景。 */
+    suspend fun windowHeadOnlineMessages(conversationUuid: String, cutoffInclusive: Long, limit: Int): List<MessageEntity> =
+        dao.recentOnlineMessagesAfterCutoff(conversationUuid, cutoffInclusive, limit)
+
     /** 全会话在线聊天的真实单调总轮数（卷二 R1：突破 500 条截取上限时由 3 列轻投影精确计数，保 8 轮阶梯滑窗稳定）。 */
     suspend fun totalOnlineChatRounds(conversationUuid: String): Int =
         com.situ.aichat.prompt.countChatRoundsFromDescSlots(dao.onlineRoundSlotsDesc(conversationUuid))
@@ -125,6 +141,10 @@ class MessageRepository @Inject constructor(
 
     suspend fun get(uuid: String): MessageEntity? = dao.getByUuid(uuid)
     suspend fun upsert(message: MessageEntity) = dao.upsert(message)
+
+    /** 某会话自 [startOfDay] 起的宠物消息（isPetMessage=1）数量（聊天 [PET:...] 插话日上限节流用）。 */
+    suspend fun countPetMessagesSince(conversationUuid: String, startOfDay: Long): Int =
+        dao.countPetMessagesSince(conversationUuid, startOfDay)
 
     /** 日志页消息轻投影（四期·图纸四·只读直通）。 */
     suspend fun logBriefsByUuids(uuids: List<String>): List<LogMessageBrief> = dao.logBriefsByUuids(uuids)

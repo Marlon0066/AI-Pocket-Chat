@@ -14,6 +14,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.CharacterEntity
+import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.local.entity.DiaryEntryWithComments
 import com.situ.aichat.data.local.entity.MonthlyReviewEntity
 import com.situ.aichat.ui.designsystem.AppActionIcons
@@ -47,6 +48,7 @@ internal fun LiuliDiaryListScreen(
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val apiMissing by viewModel.apiMissing.collectAsStateWithLifecycle()
     val charactersByUuid by viewModel.charactersByUuid.collectAsStateWithLifecycle()
+    val pets by viewModel.pets.collectAsStateWithLifecycle()
     val exchangeUi by viewModel.exchangeUi.collectAsStateWithLifecycle()
     val justUnlockedUuid by viewModel.justUnlockedUuid.collectAsStateWithLifecycle()
     val insights by viewModel.insights.collectAsStateWithLifecycle()
@@ -74,6 +76,7 @@ internal fun LiuliDiaryListScreen(
             monthlyReviews = monthlyReviews,
             reviewGeneratingMonth = reviewGeneratingMonth,
             reviewFailedMonth = reviewFailedMonth,
+            pets = pets,
         ),
         callbacks = LiuliDiaryListCallbacks(
             onBack = onBack,
@@ -121,6 +124,7 @@ internal data class LiuliDiaryListData(
     val monthlyReviews: Map<Long, MonthlyReviewEntity>,
     val reviewGeneratingMonth: Long?,
     val reviewFailedMonth: Long?,
+    val pets: List<CharacterPetEntity> = emptyList(),
 )
 
 /** 日记本页的全部回调。 */

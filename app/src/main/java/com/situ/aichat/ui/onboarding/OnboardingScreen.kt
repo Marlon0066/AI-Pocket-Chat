@@ -11,12 +11,14 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -56,20 +59,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.situ.aichat.R
+import com.situ.aichat.ui.components.BundledArtImage
 import com.situ.aichat.ui.components.contentMaxWidth
 import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.ui.designsystem.AppButton
 import com.situ.aichat.ui.designsystem.AppButtonStyle
+import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.designsystem.appCardSurface
 import com.situ.aichat.ui.designsystem.grainSurface
 import com.situ.aichat.ui.settings.BackgroundReliabilityScreen
+import com.situ.aichat.util.BundledArt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -154,26 +161,67 @@ private fun OnboardingPage(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
+// MARK: - 顶部水彩主图（卷二 §4.1）
+
+@Composable
+private fun OnboardingHeroArt(
+    pageIndex: Int,
+    compact: Boolean,
+    fallback: @Composable () -> Unit = {},
+) {
+    val assetPath = BundledArt.onboardingAssetPath(pageIndex) ?: return
+    val colors = AppTheme.colors
+    val maxWidth = if (compact) 224.dp else 264.dp
+    val corner = if (compact) 18.dp else 22.dp
+    val maxEdge = if (compact) 240.dp else 280.dp
+    val shape = RoundedCornerShape(corner)
+    Box(
+        modifier = Modifier
+            .widthIn(max = maxWidth)
+            .fillMaxWidth()
+            .aspectRatio(4f / 3f)
+            .clip(shape)
+            .background(colors.surface.sunken)
+            .border(0.75.dp, colors.surface.stroke, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        BundledArtImage(
+            assetPath = assetPath,
+            maxEdgeDp = maxEdge,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+            contentDescription = null,
+            fallback = fallback,
+        )
+    }
+}
+
 // MARK: - 第 1 页：欢迎
 
 @Composable
 private fun WelcomePage() {
     OnboardingPage {
-        Box(
-            modifier = Modifier
-                .size(112.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.primary),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Filled.Forum,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(52.dp),
-            )
-        }
-        Spacer(Modifier.height(28.dp))
+        OnboardingHeroArt(
+            pageIndex = 0,
+            compact = false,
+            fallback = {
+                Box(
+                    modifier = Modifier
+                        .size(112.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Forum,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(52.dp),
+                    )
+                }
+            },
+        )
+        Spacer(Modifier.height(20.dp))
         Text(
             stringResource(R.string.app_name),
             style = MaterialTheme.typography.displaySmall,
@@ -202,8 +250,10 @@ private fun WelcomePage() {
 @Composable
 private fun ExperiencePage() {
     OnboardingPage {
+        OnboardingHeroArt(pageIndex = 1, compact = true)
+        Spacer(Modifier.height(14.dp))
         PageTitle(R.string.onboarding_experience_title, R.string.onboarding_experience_subtitle)
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
         FeatureCard(
             icon = Icons.Filled.Groups,
             tint = MaterialTheme.colorScheme.primary,
@@ -232,8 +282,10 @@ private fun ExperiencePage() {
 @Composable
 private fun GrowthPage() {
     OnboardingPage {
+        OnboardingHeroArt(pageIndex = 2, compact = true)
+        Spacer(Modifier.height(14.dp))
         PageTitle(R.string.onboarding_growth_title, R.string.onboarding_growth_subtitle)
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
         Box(Modifier.fillMaxWidth().appCardSurface(raised = true, cornerRadius = 16.dp).grainSurface()) {
             Column(
                 modifier = Modifier.padding(18.dp),
@@ -253,8 +305,10 @@ private fun GrowthPage() {
 @Composable
 private fun StartPage(onContinue: () -> Unit) {
     OnboardingPage {
+        OnboardingHeroArt(pageIndex = 3, compact = true)
+        Spacer(Modifier.height(14.dp))
         PageTitle(R.string.onboarding_start_title, R.string.onboarding_start_subtitle)
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
         Box(Modifier.fillMaxWidth().appCardSurface(raised = true, cornerRadius = 16.dp).grainSurface()) {
             Column(
                 modifier = Modifier.padding(20.dp),
@@ -265,7 +319,7 @@ private fun StartPage(onContinue: () -> Unit) {
                 StepRow(3, R.string.onboarding_step_3)
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(18.dp))
         AppButton(
             onClick = onContinue,
             style = AppButtonStyle.Primary,
@@ -292,8 +346,10 @@ private fun StartPage(onContinue: () -> Unit) {
 @Composable
 private fun ReliabilityPage(onGoToSettings: () -> Unit, onLater: () -> Unit) {
     OnboardingPage {
+        OnboardingHeroArt(pageIndex = 4, compact = true)
+        Spacer(Modifier.height(14.dp))
         PageTitle(R.string.onboarding_reliability_title, R.string.onboarding_reliability_subtitle)
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
         Box(Modifier.fillMaxWidth().appCardSurface(raised = true, cornerRadius = 16.dp).grainSurface()) {
             Column(
                 modifier = Modifier.padding(18.dp),
@@ -303,7 +359,7 @@ private fun ReliabilityPage(onGoToSettings: () -> Unit, onLater: () -> Unit) {
                 HighlightRow("🚀", R.string.bg_autostart_title, R.string.bg_autostart_desc)
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(18.dp))
         AppButton(
             onClick = onGoToSettings,
             style = AppButtonStyle.Primary,

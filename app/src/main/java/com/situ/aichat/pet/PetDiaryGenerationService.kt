@@ -2,6 +2,7 @@ package com.situ.aichat.pet
 
 import android.util.Log
 import com.situ.aichat.data.local.dao.UserProfileDao
+import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.local.entity.DiaryEntryEntity
 import com.situ.aichat.data.model.ApiFunction
 import com.situ.aichat.data.model.DiaryVisibility
@@ -11,6 +12,7 @@ import com.situ.aichat.diagnostics.LogSource
 import com.situ.aichat.data.repository.ApiConfigRepository
 import com.situ.aichat.data.repository.DiaryRepository
 import com.situ.aichat.data.repository.PetRepository
+import com.situ.aichat.data.repository.PetWriteLock
 import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.prompt.GeneratedContentValidator
 import com.situ.aichat.prompt.memory.MemoryService
@@ -38,6 +40,13 @@ class PetDiaryGenerationService @Inject constructor(
     private val contextLog: ContextLogService,
     private val userProfileDao: UserProfileDao,
 ) {
+    private var petWriteLock: PetWriteLock? = null
+
+    @Inject
+    fun bindPetWriteLock(lock: PetWriteLock) {
+        petWriteLock = lock
+    }
+
     suspend fun checkAndAutoGenerate(
         now: Long = System.currentTimeMillis(),
         zone: ZoneId = ZoneId.systemDefault(),
@@ -50,8 +59,10 @@ class PetDiaryGenerationService @Inject constructor(
         val startOfDay = DateFormatters.startOfDayMillis(now, zone)
         if (diaryRepository.hasPetDiaryToday(startOfDay)) return
 
-        // 取第一只宠物（iOS fetchLimit 1）
-        val pet = petRepository.getAll().firstOrNull() ?: return
+        // 多宠公平轮值：最久未写优先 → 近期活跃优先 → uuid 确定性收口
+        val allPets = petRepository.getAll()
+        val pet = selectPetForToday(allPets) ?: return
+        val otherPets = allPets.filter { it.uuid != pet.uuid }
 
         // API 配置（复用日记生成路由）
         val config = apiConfigRepo.resolveConfigValues(ApiFunction.DIARY_GENERATION)
@@ -61,7 +72,7 @@ class PetDiaryGenerationService @Inject constructor(
         }
 
         val ownerName = userProfileDao.get()?.nickname?.trim()?.takeIf { it.isNotEmpty() } ?: OWNER_FALLBACK
-        val prompt = PetDiaryPrompts.buildPetDiaryPrompt(pet, ownerName)
+        val prompt = PetDiaryPrompts.buildPetDiaryPrompt(pet, ownerName, otherPets = otherPets, nowMillis = now)
         val messages = listOf(
             ChatMessageDto(role = "system", content = prompt),
             ChatMessageDto(role = "user", content = "请以宠物的视角写今天的日记。"),
@@ -103,11 +114,34 @@ class PetDiaryGenerationService @Inject constructor(
                 visibilityRaw = DiaryVisibility.OPEN_TO_AI.raw,
             ),
         )
+        recordLastDiaryAt(pet, now)
         Log.d(TAG, "宠物日记已生成（${pet.name}）")
     }
 
-    private companion object {
-        const val TAG = "PetDiaryGen"
-        const val OWNER_FALLBACK = "主人"
+    private suspend fun recordLastDiaryAt(pet: CharacterPetEntity, now: Long) {
+        runCatching {
+            val write: suspend () -> Unit = {
+                val latest = petRepository.getByUuid(pet.uuid) ?: pet
+                val updatedJson = PetJson.encodeMetadata(latest.metadata.copy(lastDiaryAt = now))
+                petRepository.upsert(latest.copy(petMetadataJson = updatedJson))
+            }
+            val lock = petWriteLock
+            if (lock != null) lock.withPetLock(pet.uuid) { write() } else write()
+        }.onFailure {
+            Log.w(TAG, "回写宠物日记轮值时间戳失败（${pet.uuid}）: ${it.message}")
+        }
+    }
+
+    companion object {
+        private const val TAG = "PetDiaryGen"
+        private const val OWNER_FALLBACK = "主人"
+
+        /** 多宠公平轮值：从未写过优先（lastDiaryAt == null）→ 最久未写优先 → 最近互动优先 → uuid 确定性收口。 */
+        internal fun selectPetForToday(pets: List<CharacterPetEntity>): CharacterPetEntity? =
+            pets.minWithOrNull(
+                compareBy<CharacterPetEntity> { it.metadata.lastDiaryAt ?: Long.MIN_VALUE }
+                    .thenByDescending { it.lastInteractionDate ?: it.adoptedDate }
+                    .thenBy { it.uuid },
+            )
     }
 }

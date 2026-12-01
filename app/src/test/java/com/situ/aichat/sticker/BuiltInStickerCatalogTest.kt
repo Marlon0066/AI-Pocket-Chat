@@ -6,8 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Locks the 32-entry built-in catalog (1:1 iOS `BuiltInStickerCatalog`). Values reverse-derived from
- * Models/StickerTypes.swift: 29 png + 2 jpg (大哭_1/大哭_2) + 1 gif (谁怕谁_1, the only animated).
+ * Locks the 32-entry built-in catalog: all 32 entries use static transparent `.webp` (`isAnimated = false`).
  */
 class BuiltInStickerCatalogTest {
 
@@ -16,15 +15,18 @@ class BuiltInStickerCatalogTest {
         assertEquals(32, BuiltInStickerCatalog.byId.size)
     }
 
-    @Test fun `only 谁怕谁 is animated gif`() {
-        val animated = BuiltInStickerCatalog.all.filter { it.isAnimated }
-        assertEquals(listOf("谁怕谁_1"), animated.map { it.id })
-        assertEquals("gif", BuiltInStickerCatalog.byId["谁怕谁_1"]!!.fileExtension)
-    }
-
-    @Test fun `大哭 1 and 2 are jpg`() {
-        assertEquals("jpg", BuiltInStickerCatalog.byId["大哭_1"]!!.fileExtension)
-        assertEquals("jpg", BuiltInStickerCatalog.byId["大哭_2"]!!.fileExtension)
+    @Test fun `all 32 builtin stickers are static webp`() {
+        assertTrue(
+            "全部内置贴纸应为静态图",
+            BuiltInStickerCatalog.all.none { it.isAnimated },
+        )
+        assertTrue(
+            "全部内置贴纸扩展名应为 webp",
+            BuiltInStickerCatalog.all.all { it.fileExtension == "webp" },
+        )
+        val shei = BuiltInStickerCatalog.byId["谁怕谁_1"]!!
+        assertFalse(shei.isAnimated)
+        assertEquals("webp", shei.fileExtension)
     }
 
     @Test fun `sample entry fields`() {
@@ -33,7 +35,7 @@ class BuiltInStickerCatalogTest {
         assertEquals("超级开心、兴奋、调皮捣蛋、嘻嘻", s.semanticDescription)
         assertFalse(s.isAnimated)
         assertTrue(s.isBuiltIn)
-        assertEquals("png", s.fileExtension)
+        assertEquals("webp", s.fileExtension)
     }
 
     @Test fun `enabled equals full set when nothing disabled`() {

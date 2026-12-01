@@ -103,7 +103,7 @@ internal fun BoxScope.InteriorSceneView(
     onFirstFrame: () -> Unit,
     onReturnToTown: () -> Unit,
     onViewReady: (InteriorGLView) -> Unit,
-    onOpenQuickChat: (String, String, String) -> Unit, // W12 C6：Person「坐下说两句」→ 快聊弹窗（uuid/name/statusLine）
+    onOpenQuickChat: (String, String, String, String?) -> Unit, // W12 C6：Person「坐下说两句」→ 快聊弹窗（uuid/name/statusLine/avatarPath）
     onOpenMeet: (String, String, String) -> Unit, // W12 C7：Native willing「去打个招呼」→ 初遇弹窗（nativeId/name/placeName）
     onDismissResident: (String, String) -> Unit, // 战役 B（O6·§4.3）：自建未招募居民「送 TA 离开」→ 暖纸确认（nativeId/name）
     onOpenPet: (String) -> Unit,
@@ -308,7 +308,7 @@ internal fun BoxScope.InteriorSceneView(
         if (n != null && n.discovered && cur.nativeAnchor != null) {
             PcardAt(anchorProj, idx, sceneSize) {
                 val a11y = stringResource(R.string.world_card_character_a11y, n.name, cur.placeName)
-                InteriorPcard(n.name, null, n.oneLiner, isPet = false, a11y = a11y, reduceMotion = reduceMotion, // 🔵-2：状态行传 oneLiner（零新增数据）
+                InteriorPcard(n.name, com.situ.aichat.util.BundledArt.nativePortraitUri(n.slug), n.oneLiner, isPet = false, a11y = a11y, reduceMotion = reduceMotion, // 🔵-2：状态行传 oneLiner（零新增数据）
                     onClick = { if (interactive) selected = InteriorSelection.Native(n, cur.nativeAnchor) })
             }
             idx += 1
@@ -319,8 +319,8 @@ internal fun BoxScope.InteriorSceneView(
             val pi = idx + i
             PcardAt(anchorProj, pi, sceneSize) {
                 val a11y = stringResource(R.string.world_card_pet_a11y, p.name)
-                InteriorPcard(p.name, null, "", isPet = true, a11y = a11y, reduceMotion = reduceMotion,
-                    onClick = { if (interactive) cur.petSpots.getOrNull(i)?.let { selected = InteriorSelection.Pet(p, it) } })
+                InteriorPcard(p.name, null, p.moodHeadline, isPet = true, a11y = a11y, reduceMotion = reduceMotion,
+                    onClick = { if (interactive) cur.petSpots.getOrNull(i)?.let { selected = InteriorSelection.Pet(p, it) } }, pet = p)
             }
         }
         // 热气（段尾·相位按序）。
@@ -396,7 +396,7 @@ internal fun BoxScope.InteriorSceneView(
     InteriorSiteSheet(
         selected, cur?.placeName, metNativeId, reduceMotion,
         onClose = { selected = null },
-        onOpenQuickChat = { uuid, name, statusLine -> selected = null; onOpenQuickChat(uuid, name, statusLine) },
+        onOpenQuickChat = { uuid, name, statusLine, avatarPath -> selected = null; onOpenQuickChat(uuid, name, statusLine, avatarPath) },
         onOpenMeet = { nativeId, name, place -> selected = null; onOpenMeet(nativeId, name, place) },
         onDismissResident = { nativeId, name -> selected = null; onDismissResident(nativeId, name) }, // 收卡再开确认弹窗（同 onOpenMeet 惯例）
         onOpenPet = onOpenPet,

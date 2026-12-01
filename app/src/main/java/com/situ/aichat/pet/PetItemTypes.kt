@@ -1,21 +1,23 @@
 package com.situ.aichat.pet
 
-/**
- * 宠物用品目录与类型（1:1 iOS `Models/PetItemTypes.swift`）。
- *
- * 设计哲学同 `GiftCatalog`：清单是产品决定的**静态代码数据**（非 Room 行），随 app 版本更新；购买记录只存
- * `itemId` 字符串（落在 [PetMetadata.petInventory]），用 [PetItemCatalog.find] 查回详情，找不到时调用方兜底。
- *
- * Android 适配：iOS `PetItem` 带 `Codable`（其实只为 `targetSpecies` 自动合成）；这里是静态数据、从不持久化，
- * 故用普通 data class。iOS 的 `fallbackSymbol` 是 SF Symbol 字符串——保留原值供商店 UI 映射 Material 图标
- * （同 `GiftSymbolMapping`）。iOS 的 `visualAssetName`（首期恒 nil 预留）未携带——装扮叠图按 itemId 路由
- * （见 `PetCostumeOverlay`），无需此字段。
- */
+/** 宠物 3D 装扮与摆件 4 独立槽位（与 `PetAppearanceCatalog` 4 槽白名单 1:1 对齐）。 */
+enum class PetEquipSlot(val raw: String, val displayName: String) {
+    HEAD("head", "头饰"),
+    NECK("neck", "脖饰"),
+    BACK("back", "背饰"),
+    PROP("prop", "小窝摆件");
 
-/** 宠物用品分类（商店 Tab 单位），1:1 iOS `PetItemCategory`。首期仅 food/costume 两类。 */
+    companion object {
+        private val byRaw = entries.associateBy { it.raw }
+        fun fromRaw(raw: String): PetEquipSlot? = byRaw[raw]
+    }
+}
+
+/** 宠物用品分类（商店与背包 3 分段：零食 / 装扮 / 摆件）。 */
 enum class PetItemCategory(val raw: String, val displayName: String) {
     FOOD("food", "零食"),
-    COSTUME("costume", "装扮");
+    COSTUME("costume", "装扮"),
+    PROP("prop", "摆件");
 
     companion object {
         private val byRaw = entries.associateBy { it.raw }
@@ -24,9 +26,9 @@ enum class PetItemCategory(val raw: String, val displayName: String) {
 }
 
 /**
- * 物品性质（决定购买/使用分支），1:1 iOS `PetItemKind`。
+ * 物品性质（决定购买/使用分支）：
  * - [CONSUMABLE]：消耗品，使用后扣 1 份，可重复购买多次。
- * - [EQUIPPABLE]：装扮，永久拥有，可反复佩戴/摘下，**不可重复购买**。
+ * - [EQUIPPABLE]：装扮或摆件，永久拥有，可反复佩戴/摘下，**不可重复购买**。
  */
 enum class PetItemKind(val raw: String) {
     CONSUMABLE("consumable"),
@@ -39,8 +41,8 @@ enum class PetItemKind(val raw: String) {
 }
 
 /**
- * 消耗品使用后对宠物状态值的增量（应用时各维 clamp 0-100），1:1 iOS `PetStatBoosts`。
- * 语义：[hunger] **负值=喂饱**（降低饥饿）；[cleanliness]/[happiness]/[health] 正值提升。只填需改动的维度，其余 null。
+ * 消耗品使用后对宠物状态值的增量（应用时各维 clamp 0-100）。
+ * 语义：[hunger] **负值=喂饱**（降低饥饿）；[cleanliness]/[happiness]/[health] 正值提升。
  */
 data class PetStatBoosts(
     val hunger: Int? = null,
@@ -50,13 +52,9 @@ data class PetStatBoosts(
 )
 
 /**
- * 宠物用品目录条目（静态数据），1:1 iOS `PetItem`。
- *
- * @property id 稳定 ID（如 `pet_food_biscuit`/`pet_costume_bowtie`），也是库存键与装扮叠图键。
- * @property statBoosts 消耗品使用后的数值加成（仅 [PetItemKind.CONSUMABLE] 有，装扮为 null）。
- * @property targetSpecies 适用物种（`null` = 全物种通用）。
- * @property fallbackSymbol iOS SF Symbol 占位图名（商店 UI 映射 Material 图标用）。
- * @property isSignature 是否「重磅款」（商店列表加粗 + 情感权重留口子）。
+ * 宠物用品目录条目（静态数据）。
+ * 既有 10 件 ID / 名称 / 价格 / 加成 / 物种 / 重磅标记逐字逐数零变更；
+ * 尾参追加 [equipSlot] 与 [meshKey] 对应卷一内置 3D 装扮/摆件网格。
  */
 data class PetItem(
     val id: String,
@@ -69,36 +67,35 @@ data class PetItem(
     val targetSpecies: List<PetSpecies>? = null,
     val fallbackSymbol: String,
     val isSignature: Boolean = false,
+    val equipSlot: PetEquipSlot? = null,
+    val meshKey: String? = null,
 ) {
-    /** 该物品是否适用于指定物种（1:1 iOS `isAvailable(for:)`）。`targetSpecies==null` → 全物种可用。 */
+    /** 该物品是否适用于指定物种。`targetSpecies==null` → 全物种可用。 */
     fun isAvailable(species: PetSpecies): Boolean = targetSpecies?.contains(species) ?: true
 }
 
 /**
- * 静态宠物用品目录（首期 10 件：零食 6 + 装扮 4），1:1 iOS `PetItemCatalog`。价格/加成/物种**精确照搬**。
- * 价格定位：零食 20-80（轻消耗），装扮 150-500（有稀缺感）。
+ * 静态宠物用品目录（卷二 21 件：零食 7 + 装扮 11 + 小窝摆件 3）。
+ * 既有 10 件（`pet_food_biscuit`..`pet_costume_wings`）价格/数值/重磅标严格零变；
+ * 贵价阈值 [EXPENSIVE_PURCHASE_THRESHOLD] = 300（皇冠 380 / 星尘披风 420 / 翅膀 500 恰 3 件）。
  */
 object PetItemCatalog {
 
-    /**
-     * 贵价购买阈值（金币）：单次购买 ≥ 此值才写入 [PetMetadata.recentExpensivePurchases]，触发朋友圈/日记联动
-     * （Q33 拍板）。1:1 iOS `PetShopMomentQueueService.priceThreshold = 300`。放目录层作单一真相源，
-     * 供 `PetShopService`（写侧）与 `PetShopMomentQueueService`（读侧）共用，避免重复常量。
-     */
     const val EXPENSIVE_PURCHASE_THRESHOLD: Int = 300
 
-    /** 通过 ID 查找物品（1:1 iOS `find(id:)`）。 */
     fun find(id: String): PetItem? = allItems.firstOrNull { it.id == id }
 
-    /** 按分类过滤（1:1 iOS `items(in:)`）。 */
     fun items(category: PetItemCategory): List<PetItem> = allItems.filter { it.category == category }
 
-    /** 按物种过滤（只返回该物种可用的，1:1 iOS `items(for:)`）。 */
     fun items(species: PetSpecies): List<PetItem> = allItems.filter { it.isAvailable(species) }
 
-    /** 全部物品（首期 10 件）。 */
+    /** 按 3D 槽位与网格键反查对应目录商品（用于 4 槽摘下时同步回填旧单槽 `equippedItemId`）。 */
+    fun findBySlotAndMesh(slot: PetEquipSlot, meshKey: String): PetItem? =
+        allItems.firstOrNull { it.equipSlot == slot && it.meshKey == meshKey }
+
+    /** 全部 21 件宠物用品（零食 7 + 装扮 11 + 摆件 3）。 */
     val allItems: List<PetItem> = listOf(
-        // ── 零食（6 件 · 20-80 金币）──
+        // ── 零食（7 件 · 20-80 金币）──
         PetItem(
             id = "pet_food_biscuit",
             name = "小饼干",
@@ -148,6 +145,18 @@ object PetItemCatalog {
             isSignature = false,
         ),
         PetItem(
+            id = "pet_food_beef_jerky",
+            name = "鲜嫩肉干",
+            subtitle = "慢烘醇香，汪汪与小龙最爱",
+            price = 35,
+            category = PetItemCategory.FOOD,
+            kind = PetItemKind.CONSUMABLE,
+            statBoosts = PetStatBoosts(hunger = -20, happiness = 6),
+            targetSpecies = listOf(PetSpecies.DOG, PetSpecies.DRAGON),
+            fallbackSymbol = "flame.fill",
+            isSignature = false,
+        ),
+        PetItem(
             id = "pet_food_premium_can",
             name = "特级罐头",
             subtitle = "进口优选，全物种通吃",
@@ -172,7 +181,7 @@ object PetItemCatalog {
             isSignature = true,
         ),
 
-        // ── 装扮（4 件 · 150-500 金币）──
+        // ── 装扮（11 件 · 130-500 金币 · 对应 3D 头饰/脖饰/背饰 3 槽）──
         PetItem(
             id = "pet_costume_bowtie",
             name = "小领结",
@@ -184,6 +193,8 @@ object PetItemCatalog {
             targetSpecies = null,
             fallbackSymbol = "bolt.heart.fill",
             isSignature = false,
+            equipSlot = PetEquipSlot.NECK,
+            meshKey = "bowtie",
         ),
         PetItem(
             id = "pet_costume_scarf",
@@ -196,6 +207,8 @@ object PetItemCatalog {
             targetSpecies = null,
             fallbackSymbol = "scribble.variable",
             isSignature = false,
+            equipSlot = PetEquipSlot.NECK,
+            meshKey = "scarf",
         ),
         PetItem(
             id = "pet_costume_crown",
@@ -208,6 +221,8 @@ object PetItemCatalog {
             targetSpecies = null,
             fallbackSymbol = "crown.fill",
             isSignature = true,
+            equipSlot = PetEquipSlot.HEAD,
+            meshKey = "crown",
         ),
         PetItem(
             id = "pet_costume_wings",
@@ -220,6 +235,150 @@ object PetItemCatalog {
             targetSpecies = null,
             fallbackSymbol = "sparkles",
             isSignature = true,
+            equipSlot = PetEquipSlot.BACK,
+            meshKey = "wings",
+        ),
+        PetItem(
+            id = "pet_costume_daisy",
+            name = "小雏菊发夹",
+            subtitle = "清新奶白花瓣，春日气息",
+            price = 140,
+            category = PetItemCategory.COSTUME,
+            kind = PetItemKind.EQUIPPABLE,
+            statBoosts = null,
+            targetSpecies = null,
+            fallbackSymbol = "camera.macro",
+            isSignature = false,
+            equipSlot = PetEquipSlot.HEAD,
+            meshKey = "daisy",
+        ),
+        PetItem(
+            id = "pet_costume_ribbon",
+            name = "蝴蝶结发带",
+            subtitle = "软糯丝缎，俏皮减龄",
+            price = 160,
+            category = PetItemCategory.COSTUME,
+            kind = PetItemKind.EQUIPPABLE,
+            statBoosts = null,
+            targetSpecies = null,
+            fallbackSymbol = "gift.fill",
+            isSignature = false,
+            equipSlot = PetEquipSlot.HEAD,
+            meshKey = "ribbon",
+        ),
+        PetItem(
+            id = "pet_costume_beret",
+            name = "暖陶贝雷帽",
+            subtitle = "羊毛绒感小画帽，文艺温柔",
+            price = 180,
+            category = PetItemCategory.COSTUME,
+            kind = PetItemKind.EQUIPPABLE,
+            statBoosts = null,
+            targetSpecies = null,
+            fallbackSymbol = "paintbrush.pointed.fill",
+            isSignature = false,
+            equipSlot = PetEquipSlot.HEAD,
+            meshKey = "beret",
+        ),
+        PetItem(
+            id = "pet_costume_bell",
+            name = "金色小铃铛",
+            subtitle = "走一步叮当响，灵动可爱",
+            price = 130,
+            category = PetItemCategory.COSTUME,
+            kind = PetItemKind.EQUIPPABLE,
+            statBoosts = null,
+            targetSpecies = null,
+            fallbackSymbol = "bell.fill",
+            isSignature = false,
+            equipSlot = PetEquipSlot.NECK,
+            meshKey = "bell",
+        ),
+        PetItem(
+            id = "pet_costume_lace",
+            name = "珍珠蕾丝领",
+            subtitle = "细腻花边缀小珍珠，优雅精致",
+            price = 240,
+            category = PetItemCategory.COSTUME,
+            kind = PetItemKind.EQUIPPABLE,
+            statBoosts = null,
+            targetSpecies = null,
+            fallbackSymbol = "heart.circle.fill",
+            isSignature = false,
+            equipSlot = PetEquipSlot.NECK,
+            meshKey = "lace",
+        ),
+        PetItem(
+            id = "pet_costume_pack",
+            name = "出游小背囊",
+            subtitle = "装满小零食的帆布小背包",
+            price = 260,
+            category = PetItemCategory.COSTUME,
+            kind = PetItemKind.EQUIPPABLE,
+            statBoosts = null,
+            targetSpecies = null,
+            fallbackSymbol = "backpack.fill",
+            isSignature = false,
+            equipSlot = PetEquipSlot.BACK,
+            meshKey = "pack",
+        ),
+        PetItem(
+            id = "pet_costume_aura",
+            name = "星尘微光披风",
+            subtitle = "柔光星尘环绕，如梦似幻",
+            price = 420,
+            category = PetItemCategory.COSTUME,
+            kind = PetItemKind.EQUIPPABLE,
+            statBoosts = null,
+            targetSpecies = null,
+            fallbackSymbol = "sparkle",
+            isSignature = true,
+            equipSlot = PetEquipSlot.BACK,
+            meshKey = "aura",
+        ),
+
+        // ── 小窝摆件（3 件 · 120-220 金币 · 对应 3D 展台 PROP 槽；暖光蘑菇夜灯免费内置不售卖）──
+        PetItem(
+            id = "pet_prop_yarn",
+            name = "毛线球",
+            subtitle = "暖橘编织大线团，最爱滚着玩",
+            price = 120,
+            category = PetItemCategory.PROP,
+            kind = PetItemKind.EQUIPPABLE,
+            statBoosts = null,
+            targetSpecies = null,
+            fallbackSymbol = "circle.hexagongrid.fill",
+            isSignature = false,
+            equipSlot = PetEquipSlot.PROP,
+            meshKey = "yarn",
+        ),
+        PetItem(
+            id = "pet_prop_plant",
+            name = "桌面小盆栽",
+            subtitle = "陶盆嫩绿小叶，给小窝添生机",
+            price = 160,
+            category = PetItemCategory.PROP,
+            kind = PetItemKind.EQUIPPABLE,
+            statBoosts = null,
+            targetSpecies = null,
+            fallbackSymbol = "leaf.circle.fill",
+            isSignature = false,
+            equipSlot = PetEquipSlot.PROP,
+            meshKey = "plant",
+        ),
+        PetItem(
+            id = "pet_prop_star_pillow",
+            name = "星星软抱枕",
+            subtitle = "蓬松星形靠枕，打盹超舒服",
+            price = 220,
+            category = PetItemCategory.PROP,
+            kind = PetItemKind.EQUIPPABLE,
+            statBoosts = null,
+            targetSpecies = null,
+            fallbackSymbol = "star.fill",
+            isSignature = false,
+            equipSlot = PetEquipSlot.PROP,
+            meshKey = "starPillow",
         ),
     )
 }

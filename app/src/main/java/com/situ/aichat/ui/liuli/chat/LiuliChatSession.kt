@@ -20,15 +20,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.dp
 import com.situ.aichat.ui.chat.ChatImageState
 import com.situ.aichat.ui.chat.ChatImmersiveMenuState
-import com.situ.aichat.ui.chat.ChatInputPanelState
+import com.situ.aichat.ui.chat.ChatPlusMenuState
 import com.situ.aichat.ui.chat.ChatScrollCoordinator
 import com.situ.aichat.ui.chat.ChatSendFlightState
 import com.situ.aichat.ui.chat.ChatSheetsState
@@ -37,7 +33,6 @@ import com.situ.aichat.ui.chat.MessageRowActions
 import com.situ.aichat.ui.chat.MicPermissionState
 import com.situ.aichat.ui.chat.captureImmersiveBackdrop
 import com.situ.aichat.ui.chat.rememberChatImageState
-import com.situ.aichat.ui.chat.rememberChatInputPanelState
 import com.situ.aichat.ui.chat.rememberChatScrollCoordinator
 import com.situ.aichat.ui.chat.rememberChatSheetsState
 import com.situ.aichat.ui.chat.rememberMessageDeleteSound
@@ -60,11 +55,10 @@ import kotlinx.coroutines.launch
 @Stable
 internal class LiuliChatSession(
     val sheets: ChatSheetsState,
-    val inputPanel: ChatInputPanelState,
+    val plusMenu: ChatPlusMenuState,
     val inputFieldFocus: FocusRequester,
     val inputFocusManager: FocusManager,
     val micPermission: MicPermissionState,
-    val panelFallbackPx: Int,
     val listState: LazyListState,
     val scrollCoordinator: ChatScrollCoordinator,
     val dismissKeyboardOnDrag: NestedScrollConnection,
@@ -133,21 +127,15 @@ internal fun rememberLiuliChatSession(
     onOpenCharacterVoiceSettings: (String) -> Unit,
     onOpenTtsConfig: () -> Unit,
 ): LiuliChatSession {
-    val density = LocalDensity.current
     val haptics = LocalAppHaptics.current
     val playDeleteSound = rememberMessageDeleteSound()
     val snackbarHost = remember { SnackbarHostState() }
     val glassHost = rememberLiuliGlassHostState()
 
     val sheets = rememberChatSheetsState()
-    val softwareKeyboard = LocalSoftwareKeyboardController.current
     val inputFocusManager = LocalFocusManager.current
     val inputFieldFocus = remember { FocusRequester() }
-    // 面板高度钳制边界（契约 PLUS_PANEL §3 边界硬化·逐值照抄暖陶 `ChatScreen.kt:349-351`）。
-    val panelMinPx = with(density) { 160.dp.roundToPx() }
-    val panelMaxPx = with(density) { (LocalConfiguration.current.screenHeightDp * 0.6f).dp.roundToPx() }
-    val inputPanel = rememberChatInputPanelState(softwareKeyboard, inputFocusManager, inputFieldFocus, panelMinPx, panelMaxPx)
-    val panelFallbackPx = with(density) { 300.dp.roundToPx() }
+    val plusMenu = remember { ChatPlusMenuState() }
     val micPermission = rememberMicPermissionState()
 
     val listState = rememberLazyListState()
@@ -243,16 +231,15 @@ internal fun rememberLiuliChatSession(
     }
 
     return remember(
-        sheets, inputPanel, micPermission, listState, scrollCoordinator, dismissKeyboardOnDrag,
+        sheets, plusMenu, micPermission, listState, scrollCoordinator, dismissKeyboardOnDrag,
         sendFlight, immersiveMenu, reaction, fold, imageState, actions, snackbarHost, glassHost,
     ) {
         LiuliChatSession(
             sheets = sheets,
-            inputPanel = inputPanel,
+            plusMenu = plusMenu,
             inputFieldFocus = inputFieldFocus,
             inputFocusManager = inputFocusManager,
             micPermission = micPermission,
-            panelFallbackPx = panelFallbackPx,
             listState = listState,
             scrollCoordinator = scrollCoordinator,
             dismissKeyboardOnDrag = dismissKeyboardOnDrag,

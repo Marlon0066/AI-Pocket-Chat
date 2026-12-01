@@ -93,8 +93,9 @@ internal fun BubbleInlineTimestamp(timestampMs: Long, isUser: Boolean, read: Boo
         modifier = if (a11yHidden) Modifier.clearAndSetSemantics {} else Modifier,
     ) {
         // WCAG 决议：功能性小字（时间戳）用 text.secondary（tertiary 降为纯装饰）；tnum 防分秒跳动错位。
+        val timeLabel = remember(timestampMs) { DateFormatters.hourMinute(timestampMs) }
         Text(
-            DateFormatters.hourMinute(timestampMs),
+            timeLabel,
             style = stampStyle,
             color = tone?.color ?: colors.text.secondary,
         )

@@ -54,7 +54,7 @@ class StructuredMemoryCoordinatorTest {
     }
 
     private fun llmExtracts(memory: StructuredMemory) {
-        coEvery { structuredMemoryService.extractMemory(any(), any(), any(), any(), any()) } returns memory
+        coEvery { structuredMemoryService.extractMemory(any(), any(), any(), any(), any(), any()) } returns memory
     }
 
     @Test
@@ -85,7 +85,7 @@ class StructuredMemoryCoordinatorTest {
     fun 角色已不在_返回false_不调模型不写库() = runBlocking {
         coEvery { characterDao.getByUuid("gone") } returns null
         assertFalse(coordinator.extractAndPersist("gone", config, "阿哲"))
-        coVerify(exactly = 0) { structuredMemoryService.extractMemory(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { structuredMemoryService.extractMemory(any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { characterDao.updateStructuredMemoryMetadata(any(), any()) }
     }
 }

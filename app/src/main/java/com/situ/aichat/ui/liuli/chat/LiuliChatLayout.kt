@@ -17,11 +17,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.exclude
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -35,45 +31,35 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.CharacterEntity
+import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.local.entity.ConversationEntity
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.model.affectField
 import com.situ.aichat.prompt.growth.AffectMoodBridge
 import com.situ.aichat.prompt.growth.AffectMoodTone
 import com.situ.aichat.ui.chat.MessagePreviewText
-import com.situ.aichat.ui.chat.rememberQuoteTextOnlyHint
 import com.situ.aichat.ui.chat.ChatViewModel
 import com.situ.aichat.ui.chat.ChatWallpaper
 import com.situ.aichat.ui.chat.LocalBubbleStampTone
 import com.situ.aichat.ui.chat.ChatWorldPill
-import com.situ.aichat.ui.chat.SEND_FLIGHT_ENABLED
-import com.situ.aichat.ui.chat.sendFlightGatesOpen
 import com.situ.aichat.ui.chat.TypingSlot
 import com.situ.aichat.ui.chat.buildChatRenderItems
+import com.situ.aichat.ui.chat.rememberChatImeMotionState
 import com.situ.aichat.ui.components.AppMotion
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.liuli.glass.LiuliGlassHost
 import com.situ.aichat.ui.offline.OfflineBackgroundView
 import com.situ.aichat.ui.offline.OfflineModeView
-import com.situ.aichat.ui.offline.OfflineTheater
-import com.situ.aichat.ui.offline.parseOfflineThemeColor
 import kotlinx.coroutines.delay
 import java.time.ZoneId
 
@@ -107,6 +93,8 @@ internal fun LiuliChatLayout(
     onOpenPromises: (String) -> Unit = {},
     onOpenStickerManagement: () -> Unit,
     onOpenWorldAt: (String) -> Unit,
+    pet: CharacterPetEntity? = null,
+    onOpenPet: (() -> Unit)? = null,
 ) {
     val characterName = character?.name?.takeIf { it.isNotBlank() } ?: conversation?.title.orEmpty()
     val avatarPath = character?.avatarPath
@@ -119,24 +107,9 @@ internal fun LiuliChatLayout(
     val stampTone = liuliBubbleStampTone(chatWallpaper) // 卷四 §0.2-7
 
     val messagesLoaded by viewModel.messagesLoaded.collectAsStateWithLifecycle()
-    val customStickers by viewModel.customStickers.collectAsStateWithLifecycle()
     val isSending by viewModel.isSending.collectAsStateWithLifecycle()
-    val coinBalance by viewModel.coinBalance.collectAsStateWithLifecycle()
-    val networkConnected by viewModel.networkConnected.collectAsStateWithLifecycle()
-    val networkStatusChanged by viewModel.networkStatusChanged.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
-    val replyTarget by viewModel.replyTarget.collectAsStateWithLifecycle()
-    val pendingCalendarActions by viewModel.pendingCalendarActions.collectAsStateWithLifecycle()
-    val calendarToast by viewModel.calendarToast.collectAsStateWithLifecycle()
-    val promiseHint by viewModel.promiseHint.collectAsStateWithLifecycle() // 约定记账当场提示（图纸 2026-09-06）
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
-    val offlineRecoveryVisible by viewModel.offlineRecoveryPromptVisible.collectAsStateWithLifecycle()
-    val offlineMessages by viewModel.offlineSessionMessages.collectAsStateWithLifecycle()
-    val voiceDraft by viewModel.voiceDraft.collectAsStateWithLifecycle()
-    val voiceRecording by viewModel.voiceRecording.collectAsStateWithLifecycle()
-    val voiceRecordingLevel by viewModel.voiceRecordingLevel.collectAsStateWithLifecycle()
-    val voiceRecordingDurationMs by viewModel.voiceRecordingDurationMs.collectAsStateWithLifecycle()
-    val voiceRecordingCancelling by viewModel.voiceRecordingCancelling.collectAsStateWithLifecycle()
     // 审计 P3 照抄：播放态只持句柄不整读——progress 以 lambda 下传。
     val playbackState = viewModel.playbackState.collectAsStateWithLifecycle()
     val playingVoiceId by remember {
@@ -165,17 +138,10 @@ internal fun LiuliChatLayout(
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val hasWorldPill = worldPill != null && !offlineChrome
-    // 日期胶囊 ↔ 横幅互斥（照抄暖陶 topBannerVisible 口径）。
-    val arrivalAppt by viewModel.arrivalAppointment.collectAsStateWithLifecycle()
-    val countdownAppt by viewModel.nextCountdownAppointment.collectAsStateWithLifecycle()
-    val topBannerVisible = !networkConnected || networkStatusChanged == true ||
-        arrivalAppt != null || countdownAppt != null || promiseHint != null
-    // 引用一期 E：三个触发点（语音 / 表情 / 照片）共用一条提示 → 由本层持有、分给输入区与面板区。
-    val quoteHint = rememberQuoteTextOnlyHint(replyTarget)
-    // 审计 P4：只捕获句柄，取值全在事件 / 布局 lambda 里（组合期绝不读 ime）。
-    val imeInsets = WindowInsets.ime
-    val navBarInsets = WindowInsets.navigationBars
+    // 图纸 2026-11-29 §3.2：零重排 GPU 输入法动画句柄（组合期绝不读 ime，零 ExcludeInsets 分配）。
     val density = LocalDensity.current
+    val imeMotion = rememberChatImeMotionState(session.listState)
+    val imeAboveNavPx: () -> Int = remember(imeMotion, density) { { imeMotion.imeAboveNavPx(density) } }
     // 复核 R1 🔴-1：输入区是 overlay 浮件，不占列表区高度——它长高（引用条 / 日历卡 / 草稿条 / 多行输入）时
     // 列表底留白、回底钮、snackbar 必须一起让位，否则盖住最新一条气泡。实测高（不含导航栏）经 onSizeChanged 回流，
     // 首帧初值取默认 56dp 免跳。
@@ -184,7 +150,7 @@ internal fun LiuliChatLayout(
     }
     val inputOverlayHeight = with(density) { inputOverlayHeightPx.toDp() }
     val listBottomPadding = LiuliChatGeometry.listBottomPadding(inputOverlayHeight) + navBarBottom
-    val inputRegionPx: () -> Int = { session.inputPanel.regionPx(imeInsets.exclude(navBarInsets).getBottom(density)) }
+    val topChromeClearancePx = with(density) { LiuliChatGeometry.chromeBottom(statusBarTop, hasWorldPill).roundToPx() }
 
     Box(Modifier.fillMaxSize()) {
         LiuliGlassHost(
@@ -215,18 +181,9 @@ internal fun LiuliChatLayout(
                         chatWallpaperPath = chatWallpaperPath,
                     )
                 }
-                Column(Modifier.fillMaxSize()) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            // 面板开着点空白 = 缩回（E9 第三路·图纸 §4.4）：父级手势，列表照滚、气泡 / 回底钮照点
-                            // （复核 R1 🔴-1：兄弟层会独占指针）。沉浸菜单开着时不装（它自己收场）。
-                            .liuliDismissPanelOnTap(
-                                active = session.inputPanel.panelOpen && !session.immersiveMenu.isOpen,
-                                onTap = { session.inputPanel.dismiss(reduceMotion) },
-                            ),
-                    ) {
+                // 图纸 2026-11-29 §3.2：撤掉逐帧改约束的 windowInsetsPadding(ime.exclude(nav))，
+                // 列表由 ChatImeMotionState 以冻结 settledIme + graphicsLayer.translationY 零重排跟随键盘。
+                Box(Modifier.fillMaxSize()) {
                         // 审计 Y1 照抄：读屏播报节点（1dp 视觉无感）。
                         if (!offlineChrome) {
                             val latestAssistant = messages.lastOrNull { it.roleRaw == "assistant" }
@@ -253,6 +210,8 @@ internal fun LiuliChatLayout(
                             label = "liuliOfflineExitTransition",
                         ) { inOffline ->
                             if (inOffline) {
+                                val offlineMessages by viewModel.offlineSessionMessages.collectAsStateWithLifecycle()
+                                val settledImeDp = with(density) { imeMotion.settledImePxState.value.toDp() }
                                 OfflineModeView(
                                     offlineMessages = offlineMessages,
                                     isWaitingForContent = typingSlot != null || isSending,
@@ -269,9 +228,14 @@ internal fun LiuliChatLayout(
                                     onEndMeeting = { viewModel.exitOfflineMode() },
                                     onContinueMeeting = { viewModel.continueOfflineMeeting(it) },
                                     modifier = Modifier.fillMaxSize(),
-                                    chromeInsets = LiuliChatGeometry.offlineTheaterChromeInsets(statusBarTop, inputOverlayHeight, navBarBottom),
+                                    chromeInsets = LiuliChatGeometry.offlineTheaterChromeInsets(
+                                        statusBarTop,
+                                        inputOverlayHeight,
+                                        navBarBottom + settledImeDp,
+                                    ),
                                 )
                             } else if (messagesLoaded && messages.isEmpty() && typingSlot == null) {
+                                val settledImeDp = with(density) { imeMotion.settledImePxState.value.toDp() }
                                 LiuliEmptyHint(
                                     characterName = characterName,
                                     avatarPath = avatarPath,
@@ -279,10 +243,14 @@ internal fun LiuliChatLayout(
                                     // 心情圈与顶栏同源（同源 affectTone + fallback moodEmoji·A-18）。
                                     moodEmoji = moodEmoji,
                                     onStarter = { viewModel.send(it) },
-                                    modifier = Modifier.fillMaxSize().padding(horizontal = LiuliChatGeometry.listHorizontal),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = LiuliChatGeometry.listHorizontal)
+                                        .padding(bottom = settledImeDp),
                                     affectTone = affectTone,
                                 )
                             } else {
+                                val customStickers by viewModel.customStickers.collectAsStateWithLifecycle()
                                 CompositionLocalProvider(LocalBubbleStampTone provides stampTone) {
                                     LiuliChatList(
                                         listState = session.listState,
@@ -312,48 +280,25 @@ internal fun LiuliChatLayout(
                                         contentTopPadding = LiuliChatGeometry.listTopPadding(statusBarTop, hasWorldPill),
                                         contentBottomPadding = listBottomPadding,
                                         voiceSetupNeeded = voiceSetupNeeded,
+                                        imeMotion = imeMotion,
+                                        pet = pet,
+                                        onOpenPet = onOpenPet,
                                     )
                                 }
                             }
                         }
-                        // 横幅族（过渡借用·卷二C 换脸）+ 日期胶囊：列表区 Box 的兄弟位（图纸 §3.1·回底钮卷四起住 overlay）。
-                        // 声明序照抄暖陶：胶囊在横幅**之前**（横幅压其上），且横幅在场时胶囊并入抑制。
-                        LiuliDatePill(
-                            listState = session.listState,
-                            listItems = listItems,
-                            topBannerVisible = topBannerVisible,
-                            topOffset = LiuliChatGeometry.datePillOffset(statusBarTop, hasWorldPill),
-                        )
-                        LiuliChatBanners(
+                        // 横幅族 + 日期胶囊：细粒度订阅拆壳（图纸 2026-11-29 §2.1），隔离 6 条非列表流。
+                        LiuliChatTopBannersHost(
                             viewModel = viewModel,
-                            sheets = session.sheets,
-                            networkConnected = networkConnected,
-                            networkStatusChanged = networkStatusChanged,
-                            arrivalAppt = arrivalAppt,
-                            countdownAppt = countdownAppt,
+                            session = session,
+                            listItems = listItems,
                             characterName = characterName,
-                            topPadding = LiuliChatGeometry.listTopPadding(statusBarTop, hasWorldPill),
+                            characterUuid = character?.uuid,
+                            statusBarTop = statusBarTop,
+                            hasWorldPill = hasWorldPill,
                             reduceMotion = reduceMotion,
-                            promiseHintVisible = promiseHint != null,
+                            onOpenPromises = onOpenPromises,
                         )
-                        LiuliCalendarToast(
-                            text = calendarToast?.text,
-                            isDelete = calendarToast?.isDelete == true,
-                            reduceMotion = reduceMotion,
-                            topPadding = LiuliChatGeometry.listTopPadding(statusBarTop, hasWorldPill),
-                            onDismiss = { viewModel.dismissCalendarToast() },
-                        )
-                        LiuliPromiseHint(
-                            hint = promiseHint,
-                            topPadding = LiuliChatGeometry.listTopPadding(statusBarTop, hasWorldPill),
-                            reduceMotion = reduceMotion,
-                            onOpenLedger = { character?.uuid?.let(onOpenPromises) },
-                            onUndo = viewModel::undoPromiseHint,
-                            onDismiss = viewModel::dismissPromiseHint,
-                        )
-                    }
-                    // 卷二B A-5：面板本体已搬到 overlay 层（LiuliPlusPanel），这里只剩占位撑高度。
-                    LiuliChatPanelRegion(inputPanel = session.inputPanel)
                 }
             },
             overlay = {
@@ -388,95 +333,30 @@ internal fun LiuliChatLayout(
                         )
                     }
                 }
-                // 声明序即层级：面板在输入区**之前**——托盘永远盖在面板之上（图纸 §2.2 ③）。
+                // 声明序即层级（图纸 2026-11-29 §4.1）：回底钮 → 外部点击遮罩 → 输入栏 → 悬浮小窗（小窗永在最顶）。
                 LiuliChromeTone(tones.bottomDark, tones.thick) {
                     LiuliScrollToBottom(
                         visible = session.showScrollDown,
                         reduceMotion = reduceMotion,
                         // 底缘 = 输入区实测顶 + 12dp（与列表底留白同一个数·见该件 KDoc）。
                         bottomPadding = listBottomPadding,
-                        liftPx = inputRegionPx,
+                        liftPx = imeAboveNavPx,
                         onClick = { if (listItems.isNotEmpty()) session.scrollCoordinator.stickToBottom(animate = !reduceMotion) },
                     )
-                    LiuliPlusPanel(
+                    LiuliChatInputOverlayHost(
                         viewModel = viewModel,
-                        sheets = session.sheets,
-                        inputPanel = session.inputPanel,
-                        replyTarget = replyTarget,
-                        quoteHint = quoteHint,
-                        isOfflineMode = offlineChrome,
-                        chatModelHasVision = session.imageState.chatModelHasVision,
-                        reduceMotion = reduceMotion,
-                        regionPx = inputRegionPx,
-                    )
-                    LiuliInputBar(
-                        input = session.input,
-                        onInputChange = { session.input = it },
-                        // T2-4 / T2-5 可测点：输入区不持 VM，发送经回调（返回「是否被受理」）；
-                        // 清空押后到飞入握手（A-7）——闸关时 tryBegin 立即 commit = 与旧写法同帧。
-                        onSend = { text ->
-                            liuliSendHandler(
-                                text = text,
-                                send = viewModel::send,
-                                gatesOpen = sendFlightGatesOpen(
-                                    enabled = SEND_FLIGHT_ENABLED,
-                                    reduceMotion = reduceMotion,
-                                    listAtBottom = !session.showScrollDown,
-                                    quoteReplyActive = replyTarget != null,
-                                    flightBusy = session.sendFlight.busy,
-                                ),
-                                sendFlight = session.sendFlight,
-                                commit = { session.input = "" },
-                                // 心情四色绕位一步（图纸 §4.1·只在发送被受理时·E7）。
-                                onAccepted = { session.sendTurn++ },
-                            )
-                        },
-                        panelOpen = session.inputPanel.panelOpen,
-                        onTogglePanel = {
-                            if (session.inputPanel.panelOpen) {
-                                session.inputPanel.requestKeyboard()
-                            } else {
-                                // 事件时读 ime（审计 P4·绝不在组合期读）。
-                                session.inputPanel.openPanel(imeInsets.exclude(navBarInsets).getBottom(density), session.panelFallbackPx)
-                            }
-                        },
-                        inputFieldModifier = Modifier
-                            .focusRequester(session.inputFieldFocus)
-                            .onFocusChanged { if (it.isFocused) session.inputPanel.onFieldFocused() }
-                            .onGloballyPositioned { session.sendFlight.inputBounds = it.boundsInWindow() },
+                        session = session,
+                        character = character,
                         characterName = characterName,
-                        replyTarget = replyTarget,
-                        onClearReply = { viewModel.clearReplyTarget() },
-                        quoteHint = quoteHint,
-                        pendingCalendarAction = pendingCalendarActions.firstOrNull(),
-                        onConfirmCalendar = { viewModel.confirmPendingCalendarAction() },
-                        onCancelCalendar = { viewModel.cancelPendingCalendarAction() },
-                        voiceDraft = voiceDraft,
-                        draftPlaying = playingVoiceId != null && playingVoiceId == voiceDraft?.id,
-                        onPlayDraft = { viewModel.toggleVoiceDraftPlayback() },
-                        onCancelDraft = { viewModel.cancelVoiceDraft() },
-                        onSendDraft = { viewModel.sendVoiceDraft() },
-                        onRetryTranscription = { viewModel.retryVoiceTranscription() },
-                        micPermissionGranted = session.micPermission.granted,
-                        onRequestMicPermission = session.micPermission.request,
-                        onStartRecording = { viewModel.startVoiceRecording() },
-                        onRecordingDrag = { viewModel.updateVoiceRecordingDrag(it) },
-                        onFinishRecording = { viewModel.finishVoiceRecording() },
-                        voiceRecording = voiceRecording,
-                        voiceRecordingLevel = voiceRecordingLevel,
-                        voiceRecordingDurationMs = voiceRecordingDurationMs,
-                        voiceRecordingCancelling = voiceRecordingCancelling,
-                        offlineImmersiveInput = offlineChrome && appSettings.offlineImmersiveInputEnabled,
-                        offlineThemeColor = OfflineTheater.harmonize(parseOfflineThemeColor(character?.offlineThemeColorHex)),
+                        appSettings = appSettings,
+                        offlineChrome = offlineChrome,
+                        playingVoiceId = playingVoiceId,
                         reduceMotion = reduceMotion,
-                        // M3b ④：握手 / 飞行期抑制占位符，免得输入框在飞行泡落地前就闪回「说点什么…」。
-                        hidePlaceholder = session.sendFlight.busy,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .offset { IntOffset(0, -session.inputPanel.regionPx(imeInsets.exclude(navBarInsets).getBottom(this))) }
-                            // 导航栏 padding 之内量（= 不含 navBar 的内容高·§4.7 底留白算式的入参）。
-                            .onSizeChanged { inputOverlayHeightPx = it.height },
+                        inputOverlayHeight = inputOverlayHeight,
+                        navBarBottom = navBarBottom,
+                        topChromeClearancePx = topChromeClearancePx,
+                        imeAboveNavPx = imeAboveNavPx,
+                        onInputOverlayHeightChanged = { inputOverlayHeightPx = it },
                     )
                 }
             },
@@ -496,12 +376,9 @@ internal fun LiuliChatLayout(
                 avatarPath = avatarPath,
                 appSettings = appSettings,
                 chatWallpaperPath = chatWallpaperPath,
-                customStickers = customStickers,
-                coinBalance = coinBalance,
-                offlineRecoveryVisible = offlineRecoveryVisible,
                 onOpenStickerManagement = onOpenStickerManagement,
                 inputOverlayHeight = inputOverlayHeight,
-                inputRegionPx = inputRegionPx,
+                inputRegionPx = imeAboveNavPx,
                 reduceMotion = reduceMotion,
                 tones = tones,
             )

@@ -2,6 +2,7 @@ package com.situ.aichat.sticker
 
 import android.graphics.Bitmap
 import android.util.LruCache
+import com.situ.aichat.util.trimForMemoryLevel
 
 /**
  * 表情包【静态】首帧 bitmap 的内存缓存（等价 iOS `StickerService.imageCache` 的 NSCache，
@@ -25,4 +26,7 @@ object StickerRenderCache {
     fun put(key: String, bitmap: Bitmap) {
         cache.put(key, bitmap)
     }
+
+    /** Shrink the sticker render cache under system memory pressure (evict 不 recycle). */
+    fun onTrimMemory(level: Int) = cache.trimForMemoryLevel(level)
 }

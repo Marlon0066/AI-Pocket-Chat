@@ -68,6 +68,8 @@ internal class RelationshipAnalysisTrigger(
         userText: String = "",
         /** 本轮日志关联（四期·图纸三·可选尾参）：launch 时带上，下游 LLM 调用的日志归到这一轮。 */
         trace: LogTrace? = null,
+        /** 热聊缓存冻结（图纸 §2.2）：为 true 时 affectKernel/intentKernel tick 与轮次计数照跑，仅延后 LLM 成长分析写回。 */
+        deferPrefixWrite: Boolean = false,
     ) {
         if (!settings.growthSystemEnabled) return
         val interval = settings.growthAnalysisInterval
@@ -87,6 +89,7 @@ internal class RelationshipAnalysisTrigger(
                 inc
             } ?: return@launch
 
+            if (deferPrefixWrite) return@launch
             // 触发判定
             if (isAnalyzingGrowth) return@launch
             // 活人感一期 P3：首次 10 轮、第二次 25 轮、之后回用户设置值（userInterval 为硬上限）。
@@ -189,13 +192,9 @@ internal class RelationshipAnalysisTrigger(
         scope.launch(trace ?: EmptyCoroutineContext) {
             val relConfig = apiConfigRepo.resolveConfigValues(ApiFunction.RELATIONSHIP_ANALYSIS) ?: return@launch
             val character = characterRepo.get(characterUuid) ?: return@launch
-            // 活人感一期 P3：首次评估门槛 10 轮（从未评估过），之后回 30（现状值）。
-            if (character.relationshipMessageCount < AnalysisPacing.relationshipChainThreshold(character.lastRelationshipAnalysisDate)) return@launch
-            val hasSignificantEvent = result.events.any {
-                it.type == GrowthEventType.RELATIONSHIP_CHANGE || it.type == GrowthEventType.MAJOR_EVENT
+            if (!shouldChainRelationshipAnalysis(result, before, character.relationshipQuality, character.relationshipMessageCount, character.lastRelationshipAnalysisDate)) {
+                return@launch
             }
-            val hasBandCrossing = detectRelationshipBandCrossing(before, character.relationshipQuality)
-            if (!hasSignificantEvent && !hasBandCrossing) return@launch
             if (isAnalyzingRelationship) return@launch
             isAnalyzingRelationship = true
             try {
@@ -225,6 +224,21 @@ internal class RelationshipAnalysisTrigger(
     }
 
     companion object {
+        /** 成长分析后是否链式触发关系评估（单源纯函数：供 [RelationshipAnalysisTrigger] 与热聊闲时收口共用）。 */
+        internal fun shouldChainRelationshipAnalysis(
+            result: GrowthAnalysisResult,
+            before: RelationshipQuality,
+            after: RelationshipQuality,
+            relationshipMessageCount: Int,
+            lastRelationshipAnalysisDate: Long?,
+        ): Boolean {
+            if (relationshipMessageCount < AnalysisPacing.relationshipChainThreshold(lastRelationshipAnalysisDate)) return false
+            val hasSignificantEvent = result.events.any {
+                it.type == GrowthEventType.RELATIONSHIP_CHANGE || it.type == GrowthEventType.MAJOR_EVENT
+            }
+            return hasSignificantEvent || detectRelationshipBandCrossing(before, after)
+        }
+
         /** 检测是否有关系维度跨过非均匀阶段线 [10,20,30,50,70,85,95,100]（末尾 100 防 96+ 饱和死锁）。 */
         internal fun detectRelationshipBandCrossing(before: RelationshipQuality, after: RelationshipQuality): Boolean {
             val boundaries = intArrayOf(10, 20, 30, 50, 70, 85, 95, 100)

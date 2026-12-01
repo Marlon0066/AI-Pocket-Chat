@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -206,8 +207,39 @@ private fun DirRow(who: String, closeness: Int, colorRaw: String) {
 @Composable
 private fun PendingCard(card: StarmapCard.Pending, onJumpToTown: (String) -> Unit) {
     val p = card.pending
-    CardTitle(p.name)
-    CardSub("${p.occupation} · ${p.cityName}")
+    if (p.avatarPath != null) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(end = 36.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .drawBehind {
+                        drawCircle(
+                            color = WorldSceneColors.smPendingStroke,
+                            radius = size.minDimension / 2f - 0.9.dp.toPx(),
+                            style = Stroke(
+                                width = 1.8.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())),
+                            ),
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                com.situ.aichat.ui.components.CharacterAvatar(p.name, p.avatarPath, 44.dp)
+            }
+            Column {
+                CardTitle(p.name)
+                CardSub("${p.occupation} · ${p.cityName}")
+            }
+        }
+    } else {
+        CardTitle(p.name)
+        CardSub("${p.occupation} · ${p.cityName}")
+    }
     Text(
         "「${p.stagePhrase}」",
         color = WorldSceneColors.smTagBaseText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,

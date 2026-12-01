@@ -75,6 +75,7 @@ data class PendingStar(
     /** 引荐人名（FACTORY_EDGES 邻居 ∩ 已招募·仅展示不消费·无→null）。 */
     val referrerName: String?,
     val pos: StarPoint = StarPoint(0f, 0f),
+    val avatarPath: String? = null,
 )
 
 /** 排布后的全量图（纯 data·Compose 端零计算·§3.4 步 6）。 */

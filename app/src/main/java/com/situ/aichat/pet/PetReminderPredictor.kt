@@ -2,86 +2,111 @@ package com.situ.aichat.pet
 
 import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.model.AppSettings
+import com.situ.aichat.notification.NotificationScheduleRules
+import java.time.Instant
+import java.time.ZoneId
 
 /**
- * 宠物饿/病提醒的「到点真叫」预测器（13.7c；安卓超越 iOS·用户拍板）。
- *
- * iOS（`AppBootstrapService.schedulePetNotificationsIfNeeded`）是**反应式**的：你开 App 那刻若宠物已
- * `hunger≥70` 或已 `sick`，就排一条 30 分钟后的提醒；你不开 App 它永远不叫。安卓改成**预测式精确闹钟**：
- * 按 [PetCareService.applyDecay] 的衰减模型算出「预计几点会饿到 70 / 几点进 sick」的绝对时刻，提前排闹钟，
- * 于是哪怕你两天没开 App，它也会在该饿的点准时叫你。喂食/护理改变状态后由 [PetReminderScheduler] 取消重排。
- *
- * 纯函数（entity + settings + now → plan 或 null），便于确定性单测（断言反推 iOS 阈值 70/5 天 + 衰减速率）。
- * 类别选择 1:1 iOS：`sick` 优先于 `hungry`（iOS 命中 sick 分支即不再看 hunger）；这里用「取最早触发时刻、
- * 并列时 sick 优先」自然复刻——已 sick → sickAt=now+30min 最早 → sick 胜；未 sick 时 hungry（小时级）早于
- * sick（最多 5 天）→ hungry 胜。
+ * 宠物温柔陪伴提醒预测器（卷三 §3.5 升级）：
+ * 1) 散步归来提醒（[CATEGORY_WALK_DONE]）精准到 `walkStart + walkDurationMs`；
+ * 2) AI 共育代养轻拍提醒（[CATEGORY_CO_PARENT]）距上次互动/代养 12h 后提醒查看小纸条；
+ * 3) 既有饥饿预测（[CATEGORY_HUNGRY]）保持零破；
+ * 4) [deferPastQuietHours] 将落入免打扰静默窗的闹钟统一顺延至静默结束时刻（安全处理跨午夜窗）。
  */
 object PetReminderPredictor {
 
-    /** 一条预测的提醒计划：类别（pet_hungry / pet_sick）+ 绝对触发时刻（epoch millis）。 */
+    /** 一条预测的提醒计划：类别 + 绝对触发时刻（epoch millis）。 */
     data class Plan(val category: String, val fireAtMillis: Long)
 
     const val CATEGORY_HUNGRY = "pet_hungry"
     const val CATEGORY_SICK = "pet_sick"
+    const val CATEGORY_WALK_DONE = "pet_walk_done"
+    const val CATEGORY_CO_PARENT = "pet_co_parent"
 
     /** 1:1 iOS：hunger ≥ 70 触发「饿」提醒。 */
     const val HUNGRY_THRESHOLD = 70
 
-    /** 1:1 iOS：连续 5 天（updateNeglectPhase `days >= 5`）无互动进入 sick。 */
+    /** 1:1 iOS：连续 5 天（updateNeglectPhase `days >= 5`）无互动进入 sick（保留常量供旧闹钟清理）。 */
     const val SICK_DAYS = 5
 
-    private const val HOUR_MILLIS = 3_600_000L
-    private const val DAY_MILLIS = 86_400_000L
+    /** AI 代养轻拍提醒延迟（与 [PetCoParentService.CO_PARENT_AWAY_THRESHOLD_MS] 单源 12h 对齐）。 */
+    const val CO_PARENT_NOTICE_DELAY_MS: Long = PetCoParentService.CO_PARENT_AWAY_THRESHOLD_MS
 
-    /** 已饿/已病时给一个自然的提醒窗口（= iOS `UNTimeIntervalNotificationTrigger(timeInterval: 30*60)`）。 */
+    private const val HOUR_MILLIS = 3_600_000L
+
+    /** 已饿时给一个自然的提醒窗口（= iOS `UNTimeIntervalNotificationTrigger(timeInterval: 30*60)`）。 */
     const val WARMUP_MILLIS = 30 * 60 * 1000L
 
     /**
-     * 算出该宠物下一条「饿/病」提醒（或 null=暂无需提醒）。
+     * 将落入免打扰静默时段的闹钟顺延至静默结束时刻；未开免打扰或不在静默窗内则原样返回。
+     * 跨午夜静默窗（如 23:00–07:30）：23:30 顺延至次日 07:30，03:00 顺延至当日 07:30。
+     */
+    fun deferPastQuietHours(
+        fireAtMillis: Long,
+        settings: AppSettings,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Long {
+        if (!settings.quietHoursEnabled) return fireAtMillis
+        val zdt = Instant.ofEpochMilli(fireAtMillis).atZone(zone)
+        val minute = zdt.hour * 60 + zdt.minute
+        if (!NotificationScheduleRules.isInQuietHours(minute, settings.quietHoursStartMinute, settings.quietHoursEndMinute)) {
+            return fireAtMillis
+        }
+        val endMin = settings.quietHoursEndMinute.coerceIn(0, 1439)
+        val endToday = zdt.toLocalDate().atTime(endMin / 60, endMin % 60).atZone(zone)
+        val endTodayMs = endToday.toInstant().toEpochMilli()
+        return if (endTodayMs > fireAtMillis) {
+            endTodayMs
+        } else {
+            endToday.plusDays(1).toInstant().toEpochMilli()
+        }
+    }
+
+    /**
+     * 算出该宠物主提醒计划（优先散步归来；否则沿用既有饥饿预测公式）。
      * @param now 现在（epoch millis；注入便于单测）。
      */
     fun computePlan(pet: CharacterPetEntity, settings: AppSettings, now: Long): Plan? {
-        // 从未互动过 → 无衰减基线（与 iOS applyDecay 早退一致）。
+        // 优先级 1：正在散步 → 精准到散步归来时刻（即便 lastInteractionDate == null 也支持）
+        val walkEndAt = activeWalkEndMillis(pet, now)
+        if (walkEndAt != null) {
+            return Plan(CATEGORY_WALK_DONE, walkEndAt)
+        }
+
+        // 优先级 2：既有饥饿提醒逻辑（从未互动过 → 无衰减基线早退）
         val lastInteraction = pet.lastInteractionDate ?: return null
-        val phase = PetNeglectPhase.fromRaw(pet.neglectPhaseRaw)
-        // 衰减增量基准：hunger 的存储值是「截至 lastDecayDate」的快照，预测要从该基准往后推（比从 now 推更准——
-        // 它把「自上次衰减以来已悄悄累积但还没补算」的部分也算进去）。回前台维护刚跑过 applyDecay 时 ≈ now。
         val decayBase = pet.metadata.lastDecayDate ?: lastInteraction
 
-        // sick 候选
-        val sickAt: Long? = when (phase) {
-            PetNeglectPhase.SICK -> now + WARMUP_MILLIS // 已病 → 尽快提醒（iOS 30min 窗口）
-            PetNeglectPhase.RAN_AWAY -> null // 已越过 sick（离家出走），不预测 sick
-            else -> { // NONE/UNHAPPY/UPSET → 预测第 5 天进 sick
-                val t = lastInteraction + SICK_DAYS * DAY_MILLIS
-                if (t > now) t else null // 非 sick 相位下若已过 5 天属脏数据，保守不排（下次维护会修相位）
+        // 零负罪软养护模式永不进入 SICK，彻底停发焦虑型生病提醒（保留 CATEGORY_SICK 常量供旧闹钟清理）。
+        val rate = settings.petHungerDecayPerHour
+        val hungryAt: Long? = when {
+            pet.hunger >= HUNGRY_THRESHOLD -> now + WARMUP_MILLIS
+            rate <= 0 -> null
+            else -> {
+                val hoursToHungry = (HUNGRY_THRESHOLD - pet.hunger).toDouble() / rate
+                val t = decayBase + (hoursToHungry * HOUR_MILLIS).toLong()
+                if (t > now) t else now + WARMUP_MILLIS
             }
         }
+        return hungryAt?.let { Plan(CATEGORY_HUNGRY, it) }
+    }
 
-        // hungry 候选——sick 优先：iOS 命中 sick 分支即不看 hunger。
-        val hungryAt: Long? = if (phase == PetNeglectPhase.SICK) {
-            null
-        } else {
-            val rate = settings.petHungerDecayPerHour
-            when {
-                pet.hunger >= HUNGRY_THRESHOLD -> now + WARMUP_MILLIS // 已饿 → 尽快提醒
-                rate <= 0 -> null // 不衰减 → 永不饿
-                else -> {
-                    // 连续反演衰减曲线求跨 70 时刻；iOS applyDecay 按整数小时步进，故本式最多早 <1h（rate=2 时恒 0.5h）。
-                    // 有意接受（复核裁定）：方向良性（只早不晚）、落在 30min WARMUP 自带容差同阶、贴 iOS 整数网格反而是
-                    // 「把更准的安卓写法降级贴 iOS 采样伪影」（铁律#1 iOS=地板非天花板）。
-                    val hoursToHungry = (HUNGRY_THRESHOLD - pet.hunger).toDouble() / rate
-                    val t = decayBase + (hoursToHungry * HOUR_MILLIS).toLong()
-                    if (t > now) t else now + WARMUP_MILLIS // 算出在过去（快照偏旧）→ 视为已饿，尽快提醒
-                }
-            }
-        }
+    /**
+     * 计算 AI 共育代养轻拍提醒计划：距上次互动/代养满 12h 提醒用户来看看 TA 留的小纸条。
+     * 正在散步或已超 12h（待回前台自动代养，不排过期闹钟）或从未互动时返回 null。
+     */
+    fun computeCoParentPlan(pet: CharacterPetEntity, now: Long): Plan? {
+        val lastInteraction = pet.lastInteractionDate ?: return null
+        if (activeWalkEndMillis(pet, now) != null) return null
+        val base = maxOf(lastInteraction, pet.metadata.lastCoParentAt ?: 0L)
+        val dueAt = base + CO_PARENT_NOTICE_DELAY_MS
+        return if (dueAt > now) Plan(CATEGORY_CO_PARENT, dueAt) else null
+    }
 
-        // 取最早触发时刻；并列时 sick 优先（复刻 iOS sick 优先于 hungry）。
-        return when {
-            sickAt != null && (hungryAt == null || sickAt <= hungryAt) -> Plan(CATEGORY_SICK, sickAt)
-            hungryAt != null -> Plan(CATEGORY_HUNGRY, hungryAt)
-            else -> null
-        }
+    private fun activeWalkEndMillis(pet: CharacterPetEntity, now: Long): Long? {
+        val walkStart = pet.metadata.walkStartTime ?: return null
+        val walkDur = pet.metadata.walkDurationMs.takeIf { it > 0L } ?: PetWalkService.WALK_DURATION_MS
+        val endAt = walkStart + walkDur
+        return endAt.takeIf { it > now }
     }
 }

@@ -21,15 +21,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.local.entity.CustomStickerEntity
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.model.MessageKind
+import com.situ.aichat.ui.chat.ChatImeMotionState
 import com.situ.aichat.ui.chat.ChatRenderItem
 import com.situ.aichat.ui.chat.ChatSendFlightState
 import com.situ.aichat.ui.chat.MessageRowActions
 import com.situ.aichat.ui.chat.RegenerableTurn
+import com.situ.aichat.ui.chat.chatImeListMotion
 import com.situ.aichat.ui.chat.emotionBubbleEntry
 import com.situ.aichat.ui.chat.giftRedPacketArcEntry
 import com.situ.aichat.ui.chat.userBubbleEntryScale
@@ -76,6 +81,10 @@ internal fun LiuliChatList(
     /** 列表底留白 = 68dp + 导航栏 inset（[LiuliChatGeometry.listBottomPadding]）。 */
     contentBottomPadding: Dp,
     voiceSetupNeeded: Boolean = false,
+    /** 图纸 2026-11-29 §3.2：输入法零重排 GPU 动画状态；缺省 null 保持既有行为测试零改。 */
+    imeMotion: ChatImeMotionState? = null,
+    pet: CharacterPetEntity? = null,
+    onOpenPet: (() -> Unit)? = null,
 ) {
     // chat-ui-5 照抄：派生「已读」用户消息集合（其后存在 assistant 消息 = AI 已回 → ✓✓）。
     val readUserMessageUuids = remember(messages) {
@@ -103,6 +112,8 @@ internal fun LiuliChatList(
     }
     val placementSpec: FiniteAnimationSpec<IntOffset>? =
         if (removalSpringWindow) AppMotion.messageReceiveSpring(IntOffset.VisibilityThreshold) else null
+    val settledImePx = imeMotion?.settledImePxState?.value ?: 0
+    val settledImeDp = with(LocalDensity.current) { settledImePx.toDp() }
 
     LazyColumn(
         state = listState,
@@ -114,9 +125,11 @@ internal fun LiuliChatList(
         modifier = Modifier
             .nestedScroll(dismissKeyboardOnDrag)
             .fillMaxSize()
+            .chatImeListMotion(imeMotion, settledImePx)
             .padding(horizontal = LiuliChatGeometry.listHorizontal),
         // 反转布局下 bottom padding 即 beforeContentPadding（视觉仍在底部）；top = chrome 让位。
-        contentPadding = PaddingValues(top = contentTopPadding, bottom = contentBottomPadding),
+        // 动画期 settledImeDp 冻结、位移由上方 graphicsLayer 接管，零逐帧重排（图纸 2026-11-29 §3.2）。
+        contentPadding = PaddingValues(top = contentTopPadding, bottom = contentBottomPadding + settledImeDp),
     ) {
         items(
             listItems,
@@ -143,6 +156,10 @@ internal fun LiuliChatList(
                         msg.messageKindRaw == MessageKind.RED_PACKET.raw
                     val voiceCascadePlay = newArrival && msg.isVoiceMessage &&
                         msg.messageUUID !in entryScalePlayed
+                    val userEntryScalePlay = !reduceMotion && newArrival && !flightRow &&
+                        msg.roleRaw == "user" && !isGiftOrRedPacket && msg.messageUUID !in entryScalePlayed
+                    val giftArcPlay = !reduceMotion && newArrival && isGiftOrRedPacket &&
+                        msg.messageUUID !in entryScalePlayed
                     val rowModifier = if (reduceMotion) {
                         Modifier
                     } else {
@@ -156,23 +173,40 @@ internal fun LiuliChatList(
                                 placementSpec = placementSpec,
                                 fadeOutSpec = null,
                             )
-                            .userBubbleEntryScale(
-                                play = newArrival && !flightRow && msg.roleRaw == "user" && !isGiftOrRedPacket &&
-                                    msg.messageUUID !in entryScalePlayed,
-                                onPlayed = { entryScalePlayed.add(msg.messageUUID) },
+                            .then(
+                                if (userEntryScalePlay) {
+                                    Modifier.userBubbleEntryScale(
+                                        play = true,
+                                        onPlayed = { entryScalePlayed.add(msg.messageUUID) },
+                                    )
+                                } else {
+                                    Modifier
+                                },
                             )
-                            .giftRedPacketArcEntry(
-                                play = newArrival && isGiftOrRedPacket && msg.messageUUID !in entryScalePlayed,
-                                fromUser = msg.roleRaw == "user",
-                                onPlayed = { entryScalePlayed.add(msg.messageUUID) },
+                            .then(
+                                if (giftArcPlay) {
+                                    Modifier.giftRedPacketArcEntry(
+                                        play = true,
+                                        fromUser = msg.roleRaw == "user",
+                                        onPlayed = { entryScalePlayed.add(msg.messageUUID) },
+                                    )
+                                } else {
+                                    Modifier
+                                },
                             )
                     }
                     Box(
                         rowModifier
-                            .emotionBubbleEntry(
-                                emotionTag = msg.emotionTag,
-                                play = emotionPlay,
-                                onPlayed = { emotionPlayed.add(msg.messageUUID) },
+                            .then(
+                                if (emotionPlay) {
+                                    Modifier.emotionBubbleEntry(
+                                        emotionTag = msg.emotionTag,
+                                        play = true,
+                                        onPlayed = { emotionPlayed.add(msg.messageUUID) },
+                                    )
+                                } else {
+                                    Modifier
+                                },
                             )
                             // 只挡绘制不挂 alpha(0f)，避免飞入落地后读屏树卡死在不可见态。
                             .then(if (flightRow) Modifier.drawWithContent { } else Modifier),
@@ -200,6 +234,8 @@ internal fun LiuliChatList(
                             voiceCascadePlay = voiceCascadePlay,
                             voiceSetupNeeded = voiceSetupNeeded,
                             dividerEntryAnimation = newArrival,
+                            pet = pet,
+                            onOpenPet = onOpenPet,
                         )
                     }
                 }

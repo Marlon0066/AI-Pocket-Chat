@@ -55,6 +55,7 @@ import com.situ.aichat.ui.liuli.page.LiuliSectionHeader
 import com.situ.aichat.ui.liuli.page.rememberLargeTitleCollapsed
 import com.situ.aichat.ui.theme.LocalIsDarkTheme
 import com.situ.aichat.util.DateFormatters
+import com.situ.aichat.util.EmptyArtKey
 import com.situ.aichat.util.rememberTimeTick
 
 /**
@@ -190,6 +191,7 @@ internal fun LiuliChatListContent(
                     subtitle = stringResource(R.string.chat_list_empty_subtitle),
                     ctaText = stringResource(R.string.chat_list_empty_cta),
                     onCta = onNewConversation,
+                    artKey = EmptyArtKey.CHAT,
                 )
             }
         } else {

@@ -105,31 +105,44 @@ class PetCareServiceTest {
         assertEquals("none", PetCareService.feed(pet(neglectRaw = "unhappy"), settings, NOW).neglectPhaseRaw)
     }
 
-    @Test fun `feed does not heal sick`() {
-        assertEquals("sick", PetCareService.feed(pet(neglectRaw = "sick"), settings, NOW).neglectPhaseRaw)
+    @Test fun `feed recovers legacy sick gently to none`() {
+        assertEquals("none", PetCareService.feed(pet(neglectRaw = "sick"), settings, NOW).neglectPhaseRaw)
     }
 
-    // ---- 衰减 ----
+    // ---- 零负罪软衰减 ----
 
-    @Test fun `decay 5h default rates`() {
+    @Test fun `decay 5h default rates uses gentle 0_6 factor without health drop`() {
         val r = PetCareService.applyDecay(pet(lastInteractionDate = NOW - 5 * HOUR), settings, NOW, zone)
-        assertEquals(10, r.hunger)        // 5*2
-        assertEquals(95, r.cleanliness)   // 100-5*1
-        assertEquals(75, r.happiness)     // 80-5*1
-        assertEquals(100, r.health)       // hunger<80, clean>20 → no drop
+        assertEquals(6, r.hunger)         // (5*2*0.6).toInt() = 6
+        assertEquals(97, r.cleanliness)   // 100 - (5*1*0.6).toInt() = 97
+        assertEquals(77, r.happiness)     // 80 - (5*1*0.6).toInt() = 77
+        assertEquals(100, r.health)       // 软养护永不扣健康
         assertEquals(NOW, r.metadata.lastDecayDate)
         assertEquals("none", r.neglectPhaseRaw)
     }
 
-    @Test fun `decay independent halves happiness loss`() {
+    @Test fun `decay independent halves gentle happiness loss`() {
         val r = PetCareService.applyDecay(pet(happiness = 80, personalityRaw = "independent", lastInteractionDate = NOW - 10 * HOUR), settings, NOW, zone)
-        assertEquals(75, r.happiness) // 80 - max(10/2,1)=5
+        assertEquals(77, r.happiness) // rawMoodLoss=(10*1*0.6)=6 -> halved=3 -> 80-3=77
     }
 
-    @Test fun `decay health drops when hunger reaches 80`() {
-        val r = PetCareService.applyDecay(pet(hunger = 75, lastInteractionDate = NOW - 5 * HOUR), settings, NOW, zone)
-        assertEquals(85, r.hunger)   // 75+10
-        assertEquals(98, r.health)   // 100 - max(5/2,1)=2
+    @Test fun `decay clamps at gentle floors and never drops health even at ceiling`() {
+        val r = PetCareService.applyDecay(pet(hunger = 70, cleanliness = 30, happiness = 30, health = 85, lastInteractionDate = NOW - 20 * HOUR), settings, NOW, zone)
+        assertEquals(PetCareService.SOFT_HUNGER_CEILING, r.hunger)
+        assertEquals(PetCareService.SOFT_CLEANLINESS_FLOOR, r.cleanliness)
+        assertEquals(PetCareService.SOFT_HAPPINESS_FLOOR, r.happiness)
+        assertEquals(85, r.health)
+    }
+
+    @Test fun `decay does not worsen or pull back out-of-bounds legacy stats`() {
+        val r = PetCareService.applyDecay(
+            pet(hunger = 90, cleanliness = 10, happiness = 10, health = 50, lastInteractionDate = NOW - 5 * HOUR),
+            settings, NOW, zone,
+        )
+        assertEquals(90, r.hunger)
+        assertEquals(10, r.cleanliness)
+        assertEquals(10, r.happiness)
+        assertEquals(50, r.health)
     }
 
     @Test fun `decay under 1 hour is no-op`() {
@@ -142,52 +155,82 @@ class PetCareServiceTest {
         assertEquals(p, PetCareService.applyDecay(p, settings, NOW, zone))
     }
 
-    @Test fun `decay caps at 720 hours`() {
+    @Test fun `decay caps at 720 hours and respects soft floors`() {
         val r = PetCareService.applyDecay(pet(lastInteractionDate = NOW - 1000 * DAY), settings, NOW, zone)
-        assertEquals(100, r.hunger) // min(100, 720*2)
+        assertEquals(PetCareService.SOFT_HUNGER_CEILING, r.hunger)
+        assertEquals(PetCareService.SOFT_CLEANLINESS_FLOOR, r.cleanliness)
+        assertEquals(PetCareService.SOFT_HAPPINESS_FLOOR, r.happiness)
+        assertTrue(r.health >= PetCareService.SOFT_HEALTH_FLOOR)
     }
 
-    @Test fun `decay advances neglect to ranAway at 7+ days`() {
+    @Test fun `decay caps neglect at unhappy even after 8 days and never reaches sick or ranAway`() {
         val r = PetCareService.applyDecay(
             pet(lastInteractionDate = NOW - 8 * DAY, metadata = PetMetadata(lastDecayDate = NOW - 2 * HOUR)),
             settings, NOW, zone,
         )
-        assertEquals("ranAway", r.neglectPhaseRaw)
+        assertEquals("unhappy", r.neglectPhaseRaw)
     }
 
-    @Test fun `decay neglect only worsens never lightens`() {
-        // 已 sick，1.5 天对应 unhappy（更轻）→ 保持 sick
-        val r = PetCareService.applyDecay(
-            pet(neglectRaw = "sick", lastInteractionDate = NOW - (3 * DAY) / 2, metadata = PetMetadata(lastDecayDate = NOW - 2 * HOUR)),
-            settings, NOW, zone,
+    @Test fun `legacy sick and ranAway auto-heal gently and idempotently`() {
+        val sickPet = pet(
+            neglectRaw = "sick",
+            hunger = 88,
+            cleanliness = 30,
+            happiness = 20,
+            health = 35,
+            lastInteractionDate = NOW - 2 * DAY,
+            metadata = PetMetadata(lastDecayDate = NOW - 2 * HOUR, treatmentCount = 2, trustRecovery = 0.3),
         )
-        assertEquals("sick", r.neglectPhaseRaw)
+        val healed = PetCareService.applyDecay(sickPet, settings, NOW, zone, characterName = "林晚")
+        assertEquals("none", healed.neglectPhaseRaw)
+        assertTrue(healed.health >= 80)
+        assertTrue(healed.happiness >= 65)
+        assertTrue(healed.hunger <= 40)
+        assertTrue(healed.cleanliness >= 70)
+        assertEquals(0, healed.metadata.treatmentCount)
+        assertEquals(1.0, healed.metadata.trustRecovery, 0.0001)
+        assertEquals(1, healed.metadata.coParentNotes.size)
+        assertEquals("heal", healed.metadata.coParentNotes.first().actionKind)
+        assertTrue(healed.metadata.coParentNotes.first().summary.contains("林晚"))
+
+        // 幂等：再次调用不重复写第二条纸条
+        val again = PetCareService.healLegacyNeglectIfNeeded(healed, "林晚", NOW + 1000L)
+        assertEquals(healed, again)
+        assertEquals(1, again.metadata.coParentNotes.size)
+
+        val ranAwayHealed = PetCareService.healLegacyNeglectIfNeeded(
+            pet(neglectRaw = "ranAway", health = 40, happiness = 10, metadata = PetMetadata(searchAttempts = 3)),
+            "阿砚",
+            NOW,
+        )
+        assertEquals("none", ranAwayHealed.neglectPhaseRaw)
+        assertEquals(0, ranAwayHealed.metadata.searchAttempts)
+        assertTrue(ranAwayHealed.health >= 80)
     }
 
-    @Test fun `decay no-walk penalty after 2+ days`() {
-        // lastDecay 1h 前→只跑 1h 衰减；从未散步→lastWalk=adoptedDate=NOW-5天 → daysSinceWalk=5 → penaltyDays=4
+    @Test fun `decay has zero no-walk penalty after 5 days`() {
         val r = PetCareService.applyDecay(
             pet(lastInteractionDate = NOW - 1 * HOUR, adoptedDate = NOW - 5 * DAY, metadata = PetMetadata(lastDecayDate = NOW - 1 * HOUR)),
             settings, NOW, zone,
         )
-        assertEquals(67, r.happiness) // 80 -1(decay) -4*3
-        assertEquals(92, r.health)    // 100 -4*2
+        assertEquals(79, r.happiness) // 仅 1h 软衰减 -1，无未散步惩罚
+        assertEquals(100, r.health)   // 无扣健康
     }
 
-    @Test fun `decay over-walk penalty when today walks exceed 3`() {
+    @Test fun `decay has zero over-walk penalty when today walks exceed 3`() {
         val r = PetCareService.applyDecay(
             pet(lastInteractionDate = NOW - 1 * HOUR, metadata = PetMetadata(lastDecayDate = NOW - 1 * HOUR, lastWalkDate = NOW, lastWalkCountDate = NOW, dailyWalkCount = 5)),
             settings, NOW, zone,
         )
-        assertEquals(8, r.hunger)       // 1*2 + (5-3)*3
-        assertEquals(95, r.cleanliness) // 100 -1 -(5-3)*2
+        assertEquals(1, r.hunger)       // 仅 1h 软衰减 (1*2*0.6)=1，无超散步惩罚
+        assertEquals(99, r.cleanliness) // 仅 1h 软衰减 -1
     }
 
-    // ---- 信任 ----
+    // ---- 信任（软养护不再打折） ----
 
-    @Test fun `trust multiplier discounts care + advances recovery`() {
+    @Test fun `soft care does not discount feed when trustRecovery is below 1`() {
         val r = PetCareService.feed(pet(hunger = 50, metadata = PetMetadata(trustRecovery = 0.5)), settings, NOW)
-        assertEquals(28, r.hunger) // 50 - max(1, (30*0.75).toInt()=22)
+        assertEquals(20, r.hunger) // 全额 -30，不打折
         assertEquals(0.7, r.metadata.trustRecovery, 0.0001)
     }
 

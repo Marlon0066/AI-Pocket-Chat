@@ -14,12 +14,14 @@ import org.junit.Test
 class PetItemCatalogTest {
 
     @Test
-    fun catalog_has_exactly_10_items_6_food_4_costume() {
-        assertEquals(10, PetItemCatalog.allItems.size)
-        assertEquals(6, PetItemCatalog.items(PetItemCategory.FOOD).size)
-        assertEquals(4, PetItemCatalog.items(PetItemCategory.COSTUME).size)
-        // 4 件重磅款：特级罐头 / 生日蛋糕 / 皇冠 / 翅膀
-        assertEquals(4, PetItemCatalog.allItems.count { it.isSignature })
+    fun catalog_has_exactly_21_items_7_food_11_costume_3_prop() {
+        assertEquals(21, PetItemCatalog.allItems.size)
+        assertEquals(21, PetItemCatalog.allItems.map { it.id }.toSet().size)
+        assertEquals(7, PetItemCatalog.items(PetItemCategory.FOOD).size)
+        assertEquals(11, PetItemCatalog.items(PetItemCategory.COSTUME).size)
+        assertEquals(3, PetItemCatalog.items(PetItemCategory.PROP).size)
+        // 5 件重磅款：特级罐头 / 生日蛋糕 / 皇冠 / 翅膀 / 星尘微光披风
+        assertEquals(5, PetItemCatalog.allItems.count { it.isSignature })
     }
 
     @Test
@@ -111,12 +113,45 @@ class PetItemCatalogTest {
 
     @Test
     fun items_for_species_filter() {
-        // 7 通用（3 食物 null + 4 装扮 null）+ 各物种专属
-        assertEquals(8, PetItemCatalog.items(PetSpecies.CAT).size)     // +猫咪罐头
-        assertEquals(8, PetItemCatalog.items(PetSpecies.RABBIT).size)  // +胡萝卜
-        assertEquals(8, PetItemCatalog.items(PetSpecies.HAMSTER).size) // +坚果种子
-        assertEquals(7, PetItemCatalog.items(PetSpecies.DOG).size)     // 仅通用
-        assertEquals(7, PetItemCatalog.items(PetSpecies.DRAGON).size)  // 隐藏款仅通用
+        // 17 通用（3 食物 null + 11 装扮 null + 3 摆件 null）+ 各物种专属
+        assertEquals(18, PetItemCatalog.items(PetSpecies.CAT).size)     // +猫咪罐头
+        assertEquals(18, PetItemCatalog.items(PetSpecies.RABBIT).size)  // +胡萝卜
+        assertEquals(18, PetItemCatalog.items(PetSpecies.HAMSTER).size) // +坚果种子
+        assertEquals(18, PetItemCatalog.items(PetSpecies.DOG).size)     // +鲜嫩肉干
+        assertEquals(18, PetItemCatalog.items(PetSpecies.DRAGON).size)  // +鲜嫩肉干
+        assertEquals(17, PetItemCatalog.items(PetSpecies.UNICORN).size) // 仅通用
+        assertEquals(17, PetItemCatalog.items(PetSpecies.SPIRIT).size)  // 仅通用
+    }
+
+    @Test
+    fun vol2_new_11_items_exact_prices_slots_and_meshes() {
+        val jerky = PetItemCatalog.find("pet_food_beef_jerky")!!
+        assertEquals(35, jerky.price)
+        assertEquals(PetItemCategory.FOOD, jerky.category)
+        assertEquals(listOf(PetSpecies.DOG, PetSpecies.DRAGON), jerky.targetSpecies)
+        assertEquals(-20, jerky.statBoosts!!.hunger)
+        assertEquals(6, jerky.statBoosts.happiness)
+
+        val expectedEquippables = listOf(
+            Triple("pet_costume_daisy", 140, PetEquipSlot.HEAD to "daisy"),
+            Triple("pet_costume_ribbon", 160, PetEquipSlot.HEAD to "ribbon"),
+            Triple("pet_costume_beret", 180, PetEquipSlot.HEAD to "beret"),
+            Triple("pet_costume_bell", 130, PetEquipSlot.NECK to "bell"),
+            Triple("pet_costume_lace", 240, PetEquipSlot.NECK to "lace"),
+            Triple("pet_costume_pack", 260, PetEquipSlot.BACK to "pack"),
+            Triple("pet_costume_aura", 420, PetEquipSlot.BACK to "aura"),
+            Triple("pet_prop_yarn", 120, PetEquipSlot.PROP to "yarn"),
+            Triple("pet_prop_plant", 160, PetEquipSlot.PROP to "plant"),
+            Triple("pet_prop_star_pillow", 220, PetEquipSlot.PROP to "starPillow"),
+        )
+        for ((id, price, slotMesh) in expectedEquippables) {
+            val item = PetItemCatalog.find(id)!!
+            assertEquals(price, item.price)
+            assertEquals(PetItemKind.EQUIPPABLE, item.kind)
+            assertEquals(slotMesh.first, item.equipSlot)
+            assertEquals(slotMesh.second, item.meshKey)
+        }
+        assertTrue(PetItemCatalog.find("pet_costume_aura")!!.isSignature)
     }
 
     @Test
@@ -127,9 +162,9 @@ class PetItemCatalogTest {
     @Test
     fun expensive_threshold_is_300() {
         assertEquals(300, PetItemCatalog.EXPENSIVE_PURCHASE_THRESHOLD)
-        // 仅皇冠(380)/翅膀(500) 达标 → 写 recentExpensivePurchases
+        // 皇冠(380) / 星尘微光披风(420) / 翅膀(500) 恰 3 件达标 → 写 recentExpensivePurchases
         assertEquals(
-            2,
+            3,
             PetItemCatalog.allItems.count { it.price >= PetItemCatalog.EXPENSIVE_PURCHASE_THRESHOLD },
         )
     }

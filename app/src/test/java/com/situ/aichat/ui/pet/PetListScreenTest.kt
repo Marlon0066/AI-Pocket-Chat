@@ -142,10 +142,9 @@ class PetListScreenTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithText("江辞").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("江辞").assertIsDisplayed()
         compose.onNodeWithText("可以领养了").assertDoesNotExist()
-        // 断言从 AdoptionProgress 规格**独立反推**（5 项等权平均·PetAdoption.kt:46-48）：
-        //   陪伴 1/14=.0714 + 信任 8/40=.2 + 熟悉 7/35=.2 + 亲密 3/30=.1 + 消息 0/100=0 = .5714
-        //   .5714 / 5 = .1143 → ×100 取整 = 11
-        compose.onNodeWithText("陪伴 11%").assertIsDisplayed()
+        // 断言从卷二 AdoptionProgress 规格独立反推（2 项等权平均）：
+        //   陪伴 1/3=.3333 + 消息 0/50=0 → .3333 / 2 = .1667 → ×100 取整 = 16
+        compose.onNodeWithText("陪伴 16%").assertIsDisplayed()
     }
 
     @Test

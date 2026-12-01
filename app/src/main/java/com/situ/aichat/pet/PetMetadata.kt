@@ -40,11 +40,69 @@ data class PetMetadata(
     // P1-34 成就解锁基线（安卓超越字段，iOS 无）：null=从未计算→care() 首算静默 seed 不弹 toast；
     // 非 null=上次 care() 后的 achievedIDs 快照（存 sorted 保 JSON 稳定）。缺字段旧 JSON→null 免迁移。
     val lastComputedAchievedIds: List<String>? = null,
+    // 卷一 3D 潮玩外观字段（全默认值免迁移；旧 JSON 缺字段安全回退，旧备份原样往返）
+    /** 手绘毛色 ID（空串表示取当前物种默认毛色，由 PetAppearanceCatalog.resolve 单源解析）。 */
+    val coatId: String = "",
+    /** 3D 物理材质 ID（flocked / porcelain / vinyl；默认 flocked 植绒毛绒·用户拍板 P-2）。 */
+    val finishId: String = "flocked",
+    /** 3D 头饰槽（null 表示沿用旧单槽映射或无装扮；"none" 表示显式清空）。 */
+    val equippedHeadId: String? = null,
+    /** 3D 脖饰槽。 */
+    val equippedNeckId: String? = null,
+    /** 3D 背饰槽。 */
+    val equippedBackId: String? = null,
+    /** 3D 展台摆件槽（如 "lamp" / "yarn" / "plant" / "starPillow"）。 */
+    val equippedPropId: String? = null,
+    /** SPECIAL 满级阶段是否开启星光光环（默认 true，可在外观抽屉独立开关）。 */
+    val auraEnabled: Boolean = true,
+    // 卷二 零负罪软养护、AI 共养、散步明信片与摸宠记忆字段（全默认值免迁移）
+    val coParentNotes: List<PetCoParentNote> = emptyList(),
+    val lastCoParentAt: Long? = null,
+    val lastReadCoParentAt: Long? = null,
+    val walkDurationMs: Long = PetWalkService.WALK_DURATION_MS,
+    val walkCompanionName: String? = null,
+    val walkSnackItemId: String? = null,
+    val walkPostcards: List<PetWalkPostcard> = emptyList(),
+    /** "head" / "cheek" / "belly" / "tail" / "ear" 等摸宠偏好统计。 */
+    val favoriteTouchZone: String = "",
+    val touchCounts: Map<String, Int> = emptyMap(),
+    // 卷三 多宠日记轮值与温情朋友圈防刷屏时间戳（全默认 null 免迁移）
+    /** 最近一次由该宠物执笔生成宠物日记的时间戳（epoch ms），用于多宠公平轮值。 */
+    val lastDiaryAt: Long? = null,
+    /** 最近一次因该宠物温情高光触发朋友圈的时间戳（epoch ms），用于 48h 冷却防刷屏。 */
+    val lastWarmMomentAt: Long? = null,
 ) {
     companion object {
         val EMPTY = PetMetadata()
     }
 }
+
+/** AI 伴侣本地共育小纸条（零额外 LLM 成本），存 [PetMetadata.coParentNotes]。 */
+@Serializable
+data class PetCoParentNote(
+    val id: String = "",
+    val timestamp: Long = 0L,
+    val characterName: String = "",
+    /** "feed" / "clean" / "play" / "heal" / "adopt" */
+    val actionKind: String = "play",
+    val summary: String = "",
+)
+
+/** 散步游记明信片（关联世界地标与伴侣/零食互动），存 [PetMetadata.walkPostcards]。 */
+@Serializable
+data class PetWalkPostcard(
+    val id: String = "",
+    val timestamp: Long = 0L,
+    val landmarkId: String = "",
+    val landmarkName: String = "",
+    val landmarkRegion: String = "",
+    val durationMinutes: Int = 30,
+    val companionName: String? = null,
+    val snackName: String? = null,
+    val eventDescription: String = "",
+    val souvenirName: String? = null,
+    val souvenirEmoji: String? = null,
+)
 
 /** 成长日志条目（最多 50 条），1:1 iOS `PetGrowthLogEntry`。type 存 [PetGrowthEventType] rawValue。 */
 @Serializable

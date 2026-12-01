@@ -45,18 +45,27 @@ object WallpaperBlur {
     }
 
     /**
-     * 整图平均亮度（0..1，ITU-R BT.601：0.299R+0.587G+0.114B），用于玻璃栏「亮度自适应」选深/浅染色与字色
-     * （对齐 iOS 按壁纸亮度选字色）。[sampleStep] 抽样步长降成本（壁纸亮度无需逐像素）。
+     * 指定纵向条带（默认整图 `[0, bmp.height)`）的平均亮度（0..1，ITU-R BT.601：0.299R+0.587G+0.114B），
+     * 用于玻璃栏「亮度自适应」选深/浅染色与字色（对齐 iOS 按壁纸亮度选字色）。
+     * 零 [Bitmap.createBitmap] 拷贝分配；[sampleStep] 抽样步长降成本。
      */
-    fun averageLuminance(bmp: Bitmap, sampleStep: Int = 4): Float {
+    fun averageLuminance(
+        bmp: Bitmap,
+        sampleStep: Int = 4,
+        startY: Int = 0,
+        endY: Int = bmp.height,
+    ): Float {
         val w = bmp.width
         val h = bmp.height
         if (w == 0 || h == 0) return 1f
+        val y0 = startY.coerceIn(0, h)
+        val y1 = endY.coerceIn(y0, h)
+        if (y0 >= y1) return 1f
         var sum = 0.0
         var count = 0
         val row = IntArray(w)
-        var y = 0
-        while (y < h) {
+        var y = y0
+        while (y < y1) {
             bmp.getPixels(row, 0, w, 0, y, w, 1)
             var x = 0
             while (x < w) {
@@ -75,51 +84,87 @@ object WallpaperBlur {
 
     /**
      * 可分离盒模糊，原地写回 [pixels]（横一趟 + 竖一趟为一 pass，[passes] 趟后 ≈ 高斯）。边界按「钳到边缘像素」
-     * 处理（extend-edge）。纯函数，无 Android 依赖，便于单测。
+     * 处理（extend-edge）。O(W×H) 滑动窗口前缀和，与朴素盒核逐像素逐位等价。纯函数，无 Android 依赖，便于单测。
      */
     internal fun boxBlur(pixels: IntArray, width: Int, height: Int, radius: Int, passes: Int) {
         require(pixels.size == width * height) { "pixels 长度须等于 width*height" }
         if (width <= 0 || height <= 0 || radius < 1 || passes < 1) return
         val tmp = IntArray(pixels.size)
         repeat(passes) {
-            blurPass(pixels, tmp, width, height, radius, horizontal = true)
-            blurPass(tmp, pixels, width, height, radius, horizontal = false)
+            blurPassHorizontal(pixels, tmp, width, height, radius)
+            blurPassVertical(tmp, pixels, width, height, radius)
         }
     }
 
-    private fun blurPass(
+    private fun blurPassHorizontal(
         src: IntArray,
         dst: IntArray,
         width: Int,
         height: Int,
         radius: Int,
-        horizontal: Boolean,
     ) {
         val window = radius * 2 + 1
+        val maxX = width - 1
         for (y in 0 until height) {
+            val rowOffset = y * width
+            var a = 0
+            var r = 0
+            var g = 0
+            var b = 0
+            for (k in -radius..radius) {
+                val c = src[rowOffset + k.coerceIn(0, maxX)]
+                a += (c ushr 24) and 0xFF
+                r += (c ushr 16) and 0xFF
+                g += (c ushr 8) and 0xFF
+                b += c and 0xFF
+            }
             for (x in 0 until width) {
-                var a = 0
-                var r = 0
-                var g = 0
-                var b = 0
-                for (k in -radius..radius) {
-                    val sx: Int
-                    val sy: Int
-                    if (horizontal) {
-                        sx = (x + k).coerceIn(0, width - 1)
-                        sy = y
-                    } else {
-                        sx = x
-                        sy = (y + k).coerceIn(0, height - 1)
-                    }
-                    val c = src[sy * width + sx]
-                    a += (c ushr 24) and 0xFF
-                    r += (c ushr 16) and 0xFF
-                    g += (c ushr 8) and 0xFF
-                    b += c and 0xFF
+                dst[rowOffset + x] =
+                    ((a / window) shl 24) or ((r / window) shl 16) or ((g / window) shl 8) or (b / window)
+                if (x < maxX) {
+                    val outC = src[rowOffset + (x - radius).coerceIn(0, maxX)]
+                    val inC = src[rowOffset + (x + radius + 1).coerceIn(0, maxX)]
+                    a += ((inC ushr 24) and 0xFF) - ((outC ushr 24) and 0xFF)
+                    r += ((inC ushr 16) and 0xFF) - ((outC ushr 16) and 0xFF)
+                    g += ((inC ushr 8) and 0xFF) - ((outC ushr 8) and 0xFF)
+                    b += (inC and 0xFF) - (outC and 0xFF)
                 }
+            }
+        }
+    }
+
+    private fun blurPassVertical(
+        src: IntArray,
+        dst: IntArray,
+        width: Int,
+        height: Int,
+        radius: Int,
+    ) {
+        val window = radius * 2 + 1
+        val maxY = height - 1
+        for (x in 0 until width) {
+            var a = 0
+            var r = 0
+            var g = 0
+            var b = 0
+            for (k in -radius..radius) {
+                val c = src[k.coerceIn(0, maxY) * width + x]
+                a += (c ushr 24) and 0xFF
+                r += (c ushr 16) and 0xFF
+                g += (c ushr 8) and 0xFF
+                b += c and 0xFF
+            }
+            for (y in 0 until height) {
                 dst[y * width + x] =
                     ((a / window) shl 24) or ((r / window) shl 16) or ((g / window) shl 8) or (b / window)
+                if (y < maxY) {
+                    val outC = src[(y - radius).coerceIn(0, maxY) * width + x]
+                    val inC = src[(y + radius + 1).coerceIn(0, maxY) * width + x]
+                    a += ((inC ushr 24) and 0xFF) - ((outC ushr 24) and 0xFF)
+                    r += ((inC ushr 16) and 0xFF) - ((outC ushr 16) and 0xFF)
+                    g += ((inC ushr 8) and 0xFF) - ((outC ushr 8) and 0xFF)
+                    b += (inC and 0xFF) - (outC and 0xFF)
+                }
             }
         }
     }

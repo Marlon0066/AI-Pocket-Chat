@@ -23,6 +23,8 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import com.situ.aichat.ui.liuli.designsystem.LocalGlassTier
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputSharing
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -86,8 +88,12 @@ fun LiuliGlassHost(
             backdrop.hostCoords = coords
         },
     ) {
+        @OptIn(ExperimentalHazeApi::class)
         val capture = when (engine) {
-            LiuliGlassEngine.HAZE -> Modifier.hazeSource(state.haze)
+            LiuliGlassEngine.HAZE -> Modifier.hazeSource(
+                state = state.haze,
+                inputSharing = HazeInputSharing.Auto,
+            )
             LiuliGlassEngine.FROSTED_BLUR -> Modifier
                 // 独立渲染层：兄弟玻璃片失效时不重跑本层的录制（否则 tick 互相触发成环）。
                 .graphicsLayer()

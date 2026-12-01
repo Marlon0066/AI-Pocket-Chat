@@ -149,6 +149,23 @@ class LlmClientRequestCaptureTest {
         assertTrue("请求体本来就不含 key", bodies.none { it.contains("sk-secret-key") })
     }
 
+    @Test
+    fun `非流式completion的readTimeout与callTimeout对齐至180秒_防思考模型60秒提前腰斩`() = runBlocking {
+        var observedReadTimeoutMs = -1
+        val ok = OkHttpClient.Builder()
+            .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                observedReadTimeoutMs = chain.readTimeoutMillis()
+                Response.Builder()
+                    .request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body(completionJson("好").toResponseBody("application/json".toMediaType()))
+                    .build()
+            }.build()
+        val client = LlmClient(ok, json)
+        assertEquals("好", client.completion(messages = chat, config = deepseek))
+        assertEquals("非流式 completion 必须覆写基础 client 的 60s readTimeout 至 180s", 180_000, observedReadTimeoutMs)
+    }
+
     private fun assertNotNullAndGet(request: ChatRequestDto?): ChatRequestDto {
         assertNotNull("应捕获到首发请求", request)
         return request!!

@@ -41,9 +41,19 @@ data class PetWidgetData(
     val happiness: Int,
     val health: Int,
     val isWalking: Boolean,
+    /** 宠物 uuid（用于读取本地 3D 证件照缓存；旧调用省略默认空串回退精灵图）。 */
+    val petUuid: String = "",
+    /** 单源外观指纹（与 PetAppearanceCatalog.appearanceHash 一致，外观变更触发小组件刷新）。 */
+    val appearanceHash: String = "",
+    /** 零负罪软状态短句（如「元气满满，想贴贴」/「正在公园逛逛」）。 */
+    val statusHeadline: String = "",
+    /** 近 24h 最新 AI 共育留痕短句（非领养条），无则为空串。 */
+    val coParentSnippet: String = "",
 ) {
     val mood: PetWidgetMood get() = PetWidgetMood.of(isWalking, hunger, cleanliness, happiness)
 }
+
+private const val WIDGET_COPARENT_WINDOW_MS = 86_400_000L
 
 /**
  * 从 Room 实体组装小组件快照。
@@ -52,14 +62,29 @@ data class PetWidgetData(
  * walkStartTime 在散步完成结算前不会清空，旧的「!= null」判定会让小组件在 30 分散步早已结束后仍长期显示「散步中」
  * （App 被 HyperOS 杀后无人结算）。与 [PetWalkService.walkState] 同口径。[now] 由调用方传入便于现算/测试。
  */
-fun CharacterPetEntity.toPetWidgetData(now: Long = System.currentTimeMillis()): PetWidgetData = PetWidgetData(
-    characterUuid = characterUuid,
-    petName = name,
-    speciesRaw = speciesRaw,
-    growthStageRaw = growthStageRaw,
-    hunger = hunger,
-    cleanliness = cleanliness,
-    happiness = happiness,
-    health = health,
-    isWalking = metadata.walkStartTime?.let { now - it < PetWalkService.WALK_DURATION_MS } ?: false,
-)
+fun CharacterPetEntity.toPetWidgetData(now: Long = System.currentTimeMillis()): PetWidgetData {
+    val md = metadata
+    val walkDur = md.walkDurationMs.takeIf { it > 0L } ?: PetWalkService.WALK_DURATION_MS
+    val walking = md.walkStartTime?.let { now - it < walkDur } ?: false
+    val snippet = md.coParentNotes
+        .lastOrNull {
+            it.actionKind != "adopt" && it.summary.isNotBlank() && now - it.timestamp in 0L..WIDGET_COPARENT_WINDOW_MS
+        }
+        ?.summary
+        .orEmpty()
+    return PetWidgetData(
+        characterUuid = characterUuid,
+        petName = name,
+        speciesRaw = speciesRaw,
+        growthStageRaw = growthStageRaw,
+        hunger = hunger,
+        cleanliness = cleanliness,
+        happiness = happiness,
+        health = health,
+        isWalking = walking,
+        petUuid = uuid,
+        appearanceHash = PetAppearanceCatalog.appearanceHash(PetAppearanceCatalog.resolve(this)),
+        statusHeadline = if (walking) "" else petNeedHeadline(this).headline,
+        coParentSnippet = snippet,
+    )
+}

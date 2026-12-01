@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.local.dao.WorldBookSummary
 import com.situ.aichat.data.worldbook.WorldBookTemplate
+import com.situ.aichat.ui.components.WorldBookCoverThumb
 import com.situ.aichat.ui.components.clickableScale
 import com.situ.aichat.ui.components.contentMaxWidth
 import com.situ.aichat.ui.designsystem.AppActionIcons
@@ -319,9 +320,7 @@ private fun LiuliTemplateCard(template: WorldBookTemplate, dark: Boolean, onCopy
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(colors.surface.sunken), contentAlignment = Alignment.Center) {
-            Icon(AppFeatureIcons.Worldbook, contentDescription = null, tint = colors.accent.text, modifier = Modifier.size(22.dp))
-        }
+        WorldBookCoverThumb(template.id)
         Column(modifier = Modifier.weight(1f)) {
             Text(template.name, style = AppTypography.titleMedium, color = colors.text.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(template.description, style = AppTypography.caption, color = colors.text.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)

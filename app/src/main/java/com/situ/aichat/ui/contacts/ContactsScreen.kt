@@ -54,8 +54,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.CharacterEntity
+import com.situ.aichat.ui.components.BundledEmptyArt
 import com.situ.aichat.ui.components.CharacterAvatar
 import com.situ.aichat.ui.components.LocalAppHaptics
+import com.situ.aichat.util.EmptyArtKey
 import com.situ.aichat.ui.designsystem.AppButton
 import com.situ.aichat.ui.designsystem.AppButtonStyle
 import com.situ.aichat.ui.designsystem.AppDialog
@@ -215,11 +217,16 @@ private fun EmptyContacts(onCreateCharacter: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(horizontal = 24.dp),
         ) {
-            Icon(
-                Icons.Filled.PeopleAlt,
-                contentDescription = null,
-                modifier = Modifier.size(56.dp),
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+            BundledEmptyArt(
+                key = EmptyArtKey.CONTACTS,
+                fallback = {
+                    Icon(
+                        Icons.Filled.PeopleAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(56.dp),
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                    )
+                },
             )
             Spacer(Modifier.height(12.dp))
             Text(stringResource(R.string.contacts_empty_title), style = MaterialTheme.typography.titleMedium)

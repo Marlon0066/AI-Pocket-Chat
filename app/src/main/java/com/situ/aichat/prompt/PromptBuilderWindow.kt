@@ -28,6 +28,7 @@ internal fun prepareFilteredRecentMessages(
     unsummarizedRoundsOutsideBaseWindow: Int,
     now: Instant,
     totalChatRounds: Int? = null,
+    pinnedWindowStartTs: Long? = null,
 ): Triple<List<MessageEntity>, List<MessageEntity>, List<String>> {
     val baseTarget = calculateEffectiveMemoryLength(appSettings, unsummarizedRoundsOutsideBaseWindow)
 
@@ -54,19 +55,30 @@ internal fun prepareFilteredRecentMessages(
         }
         recentMeetingMessages = emptyList()
     }
-    val effectiveMemoryLength = if (appSettings.cacheSaverEnabled && !isCurrentlyInOfflineMode) {
-        val monotonicTotalRounds = totalChatRounds ?: countChatRounds(chatOnlyMessages)
-        calculateCacheAlignedMemoryLength(monotonicTotalRounds, baseTarget)
+    val recentChatMessages = if (appSettings.cacheSaverEnabled && !isCurrentlyInOfflineMode && pinnedWindowStartTs != null) {
+        val anchored = chatOnlyMessages.filter { it.timestamp >= pinnedWindowStartTs }
+        truncateToRecentRounds(
+            messages = anchored,
+            maxRounds = Int.MAX_VALUE,
+            policy = SpecialBlockPolicy.from(appSettings),
+            isIncluded = { it.content.isNotEmpty() && it.kind() != MessageKind.CALL_RECORD_CARD },
+            onTruncation = { note -> truncationNotes.add(note) },
+        )
     } else {
-        baseTarget
+        val effectiveMemoryLength = if (appSettings.cacheSaverEnabled && !isCurrentlyInOfflineMode) {
+            val monotonicTotalRounds = totalChatRounds ?: countChatRounds(chatOnlyMessages)
+            calculateCacheAlignedMemoryLength(monotonicTotalRounds, baseTarget)
+        } else {
+            baseTarget
+        }
+        truncateToRecentRounds(
+            messages = chatOnlyMessages,
+            maxRounds = effectiveMemoryLength,
+            policy = SpecialBlockPolicy.from(appSettings),
+            isIncluded = { it.content.isNotEmpty() && it.kind() != MessageKind.CALL_RECORD_CARD },
+            onTruncation = { note -> truncationNotes.add(note) },
+        )
     }
-    val recentChatMessages = truncateToRecentRounds(
-        messages = chatOnlyMessages,
-        maxRounds = effectiveMemoryLength,
-        policy = SpecialBlockPolicy.from(appSettings),
-        isIncluded = { it.content.isNotEmpty() && it.kind() != MessageKind.CALL_RECORD_CARD },
-        onTruncation = { note -> truncationNotes.add(note) },
-    )
 
     val recentMessages = if (recentMeetingMessages.isEmpty()) {
         recentChatMessages
@@ -89,6 +101,26 @@ internal fun prepareFilteredRecentMessages(
     }
 
     return Triple(filteredMessages, recentMessages, truncationNotes)
+}
+
+/** 热聊首次起锚（图纸 §3.4 / R1 零真空加固）：按基准轮数 + 窗外未总结轮数（上限=基准）截断在线消息，取首条时间戳作锁定起点；线下模式或空列表返回 null。 */
+internal fun computeInitialPinnedWindowStartTs(
+    sortedMessages: List<MessageEntity>,
+    appSettings: AppSettings,
+    isCurrentlyInOfflineMode: Boolean,
+    unsummarizedRoundsOutsideBaseWindow: Int = 0,
+): Long? {
+    if (isCurrentlyInOfflineMode) return null
+    val chatOnlyMessages = sortedMessages.filter {
+        !it.isOfflineMode || it.kind() == MessageKind.OFFLINE_MARKER_END
+    }
+    val initialMaxRounds = calculateEffectiveMemoryLength(appSettings, unsummarizedRoundsOutsideBaseWindow.coerceAtLeast(0))
+    return truncateToRecentRounds(
+        messages = chatOnlyMessages,
+        maxRounds = initialMaxRounds,
+        policy = SpecialBlockPolicy.from(appSettings),
+        isIncluded = { it.content.isNotEmpty() && it.kind() != MessageKind.CALL_RECORD_CARD },
+    ).firstOrNull()?.timestamp
 }
 
 /** 动态扩展短期记忆窗口：基准轮数 + 窗口外未总结轮数（上限 = 基准），确保零记忆真空。 */

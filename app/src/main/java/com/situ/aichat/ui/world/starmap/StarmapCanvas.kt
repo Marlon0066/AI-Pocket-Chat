@@ -267,7 +267,11 @@ private fun StarPendingNode(pending: PendingStar, index: Int, animated: Boolean)
             .then(dashedRing()), // 虚线描边 dash [3,3]（§4.3/§18 形状编码）
         contentAlignment = Alignment.Center,
     ) {
-        Text(pending.name.take(1), color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp)
+        if (pending.avatarPath != null) {
+            CharacterAvatar(pending.name, pending.avatarPath, 24.dp)
+        } else {
+            Text(pending.name.take(1), color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp)
+        }
     }
     NodeLabel(pending.name, pending.pos.x, pending.pos.y + 30f, alpha = 0.8f, entrance = entrance)
     // 朦胧短语第二行

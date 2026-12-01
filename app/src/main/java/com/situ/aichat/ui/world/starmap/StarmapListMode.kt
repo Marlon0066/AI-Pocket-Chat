@@ -140,7 +140,11 @@ private fun PendingRow(pending: PendingStar) {
                 .drawBehind { drawCircle(WorldSceneColors.cardStroke, size.minDimension / 2f - 1.dp.toPx(), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))) },
             contentAlignment = Alignment.Center,
         ) {
-            Text(pending.name.take(1), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            if (pending.avatarPath != null) {
+                CharacterAvatar(pending.name, pending.avatarPath, 24.dp)
+            } else {
+                Text(pending.name.take(1), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
         Column(Modifier.padding(start = 11.dp)) {
             Text(pending.name, color = WorldSceneColors.onGlass, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)

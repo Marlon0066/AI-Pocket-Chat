@@ -2,10 +2,6 @@ package com.situ.aichat.ui.liuli.chat
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.exclude
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -14,8 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -48,6 +42,7 @@ internal fun LiuliChatEffects(
     characterUuidForVoice: String?,
     typingSlot: TypingSlot?,
     messages: List<MessageEntity>,
+    offlineChrome: Boolean,
     reduceMotion: Boolean,
 ) {
     val haptics = LocalAppHaptics.current
@@ -113,8 +108,11 @@ internal fun LiuliChatEffects(
         }
     }
 
-    // 「+」面板打开时返回键先收面板（契约 PLUS_PANEL·照抄暖陶 `ChatScreen.kt:358`）。
-    BackHandler(enabled = session.inputPanel.panelOpen) { session.inputPanel.dismiss(reduceMotion) }
+    // 「+」悬浮小窗打开时返回键先收小窗（图纸 2026-11-29 §2.3 优先级 6）。
+    BackHandler(enabled = session.plusMenu.open) { session.plusMenu.dismiss() }
+    // 切入线下见面态或打开长按沉浸菜单时自动收小窗（E3 / L7）。
+    LaunchedEffect(offlineChrome) { if (offlineChrome) session.plusMenu.dismiss() }
+    LaunchedEffect(session.immersiveMenu.isOpen) { if (session.immersiveMenu.isOpen) session.plusMenu.dismiss() }
 
     // M3a ④握手超时兜底（本卷闸恒关·状态机仍在场·图纸 §0 ② 6）。
     LaunchedEffect(session.sendFlight.pending) {
@@ -140,14 +138,6 @@ internal fun LiuliChatEffects(
             session.scrollCoordinator.stickToBottom(animate = session.didInitialScroll && !reduceMotion)
             session.didInitialScroll = true
         }
-    }
-    // 审计 P4 照抄：ime 只在 snapshotFlow 里读值（组合期绝不读）——键盘升降不整屏重组。
-    val imeInsets = WindowInsets.ime
-    val navBarInsets = WindowInsets.navigationBars
-    val density = LocalDensity.current
-    LaunchedEffect(Unit) {
-        snapshotFlow { imeInsets.exclude(navBarInsets).getBottom(density) }
-            .collect { session.inputPanel.onImeHeightChanged(it) }
     }
     // 12.3 上翻加载更早消息（照抄·反转口径：接近视觉顶部 = 最大可见 index 进入最早 4 项）。
     val hasMoreOlder by viewModel.hasMoreOlderMessages.collectAsStateWithLifecycle()

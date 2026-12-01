@@ -54,14 +54,13 @@ class PetReminderPredictorTest {
         assertEquals(NOW + WARMUP, plan.fireAtMillis)
     }
 
-    @Test fun `already sick reminds in 30 min and preempts hunger`() {
+    @Test fun `legacy sick pet never emits sick reminder and falls back to hungry`() {
         val plan = PetReminderPredictor.computePlan(pet(hunger = 90, lastInteraction = NOW, phase = "sick"), settings, NOW)!!
-        assertEquals(PetReminderPredictor.CATEGORY_SICK, plan.category)
-        assertEquals(NOW + WARMUP, plan.fireAtMillis) // sick 优先，不看 hunger
+        assertEquals(PetReminderPredictor.CATEGORY_HUNGRY, plan.category)
+        assertEquals(NOW + WARMUP, plan.fireAtMillis)
     }
 
     @Test fun `upset pet still prefers earlier hunger over sick`() {
-        // 4 天没互动(upset)、hunger 30：hungry=(70-30)/2=20h；sick=lastInteraction+5d=now+1d=24h → hungry 更早。
         val plan = PetReminderPredictor.computePlan(
             pet(hunger = 30, lastInteraction = NOW - 4 * DAY, phase = "upset", lastDecayDate = NOW),
             settings, NOW,
@@ -71,19 +70,16 @@ class PetReminderPredictorTest {
     }
 
     @Test fun `ran away pet with high hunger still reminds hungry`() {
-        // 1:1 iOS：ranAway 非 sick → 命中 hunger≥70 → pet_hungry（sick 不再预测）。
         val plan = PetReminderPredictor.computePlan(pet(hunger = 80, lastInteraction = NOW, phase = "ranAway"), settings, NOW)!!
         assertEquals(PetReminderPredictor.CATEGORY_HUNGRY, plan.category)
         assertEquals(NOW + WARMUP, plan.fireAtMillis)
     }
 
-    @Test fun `zero hunger decay falls back to sick prediction`() {
-        // 速率 0 → 永不饿 → 选 sick（5 天后）。
+    @Test fun `zero hunger decay yields no reminder instead of sick prediction`() {
         val plan = PetReminderPredictor.computePlan(
             pet(hunger = 40, lastInteraction = NOW), settings.copy(petHungerDecayPerHour = 0), NOW,
-        )!!
-        assertEquals(PetReminderPredictor.CATEGORY_SICK, plan.category)
-        assertEquals(NOW + PetReminderPredictor.SICK_DAYS * DAY, plan.fireAtMillis)
+        )
+        assertNull(plan)
     }
 
     @Test fun `decay base in the past accounts for elapsed time`() {
@@ -104,11 +100,16 @@ class PetReminderPredictorTest {
         assertEquals(NOW + WARMUP, plan.fireAtMillis)
     }
 
-    // MARK: - P1-25 删角色撤已弹宠物通知的候选 key 闭集
+    // MARK: - P1-25 删角色撤已弹宠物通知的候选 key 闭集（卷三扩至 4 类：hungry/sick/walk_done/co_parent）
 
     @Test fun purgeRequestKeys_coverBothCategories() {
         assertEquals(
-            listOf("aichat_pet_c1_pet_hungry", "aichat_pet_c1_pet_sick"),
+            listOf(
+                "aichat_pet_c1_pet_hungry",
+                "aichat_pet_c1_pet_sick",
+                "aichat_pet_c1_pet_walk_done",
+                "aichat_pet_c1_pet_co_parent",
+            ),
             PetReminderScheduler.purgeRequestKeys("c1"),
         )
     }

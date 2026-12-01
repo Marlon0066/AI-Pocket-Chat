@@ -43,7 +43,10 @@ import com.situ.aichat.R
 import com.situ.aichat.ui.components.AppMotion
 import com.situ.aichat.ui.components.CharacterAvatar
 import com.situ.aichat.ui.components.clickableScale
+import com.situ.aichat.ui.pet.PetPortraitAvatar
 import com.situ.aichat.ui.world.continent.ContinentSite
+import com.situ.aichat.util.BundledArt
+import com.situ.aichat.world.stage.StagedPet
 
 /**
  * 小镇头像卡覆盖层（W9d 图纸 §4.6A·town demo:L24-31/L221-227 逐值）+ 卡→人物站点卡内容装配（§4.6C）。
@@ -67,12 +70,12 @@ internal fun TownCastCard(kind: CastCardKind, phaseIndex: Int, onClick: () -> Un
         is CastCardKind.Native -> {
             if (kind.staged.discovered) {
                 val a11y = stringResource(R.string.world_card_character_a11y, kind.staged.name, "")
-                AvatarCard(kind.staged.name, null, null, breathe = true, moon = false, phaseIndex, a11y, onClick, modifier)
+                AvatarCard(kind.staged.name, BundledArt.nativePortraitUri(kind.staged.slug), null, breathe = true, moon = false, phaseIndex, a11y, onClick, modifier)
             } else {
                 MysteryCard(onClick, modifier)
             }
         }
-        is CastCardKind.Pet -> PetCard(kind.staged.name, onClick, modifier)
+        is CastCardKind.Pet -> PetCard(kind.staged, onClick, modifier)
     }
 }
 
@@ -129,16 +132,24 @@ private fun MysteryCard(onClick: () -> Unit, modifier: Modifier) {
     }
 }
 
-/** 宠物卡（圆底 #C9A06B「🐾」·下标宠物名·town demo）。 */
+/** 宠物卡（3D 宠物圆头 + 2.5dp 白边 + 下标宠物名）。 */
 @Composable
-private fun PetCard(name: String, onClick: () -> Unit, modifier: Modifier) {
-    val a11y = stringResource(R.string.world_card_pet_a11y, name)
+private fun PetCard(staged: StagedPet, onClick: () -> Unit, modifier: Modifier) {
+    val a11y = stringResource(R.string.world_card_pet_a11y, staged.name)
     Box(modifier.clickableScale(role = Role.Button, onClick = onClick).sizeIn(minWidth = 48.dp, minHeight = 48.dp).clearAndSetSemantics { contentDescription = a11y }, contentAlignment = Alignment.BottomCenter) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(34.dp).clip(CircleShape).background(WorldSceneColors.petBadge).border(2.5.dp, WorldSceneColors.cardStroke, CircleShape), contentAlignment = Alignment.Center) {
-                Text("🐾", fontSize = 16.sp)
+                PetPortraitAvatar(
+                    petUuid = staged.petUuid,
+                    appearanceHash = staged.appearanceHash,
+                    speciesRaw = staged.speciesRaw,
+                    growthStageRaw = staged.growthStageRaw,
+                    size = 34.dp,
+                    backgroundColor = WorldSceneColors.petBadge,
+                    borderColor = null,
+                )
             }
-            Text(name, color = WorldSceneColors.onGlass, fontSize = 10.5.sp, style = TextStyle(shadow = cardLabelShadow()), modifier = Modifier.padding(top = 3.dp))
+            Text(staged.name, color = WorldSceneColors.onGlass, fontSize = 10.5.sp, style = TextStyle(shadow = cardLabelShadow()), modifier = Modifier.padding(top = 3.dp))
         }
     }
 }
@@ -213,12 +224,30 @@ internal fun BoxScope.TownCastSheet(
             }
         }
         is CastCardKind.Pet -> {
-            val body = stringResource(R.string.world_pet_body, selection.staged.name)
+            val baseBody = stringResource(R.string.world_pet_body, selection.staged.name)
+            val body = if (selection.staged.moodHeadline.isNotBlank()) "$baseBody\n${selection.staged.moodHeadline}" else baseBody
             Triple(site(selection.staged.petUuid, selection.staged.name, body), listOf(petVisit to { onOpenPet(selection.staged.ownerUuid) }), false)
         }
         null -> null
     }
-    WorldSiteSheet(model?.first, reduceMotion, onClose, Modifier.align(Alignment.BottomCenter), model?.second ?: emptyList(), model?.third ?: false)
+    val leadingAvatar: Pair<String, String?>? = when (selection) {
+        is CastCardKind.Character -> selection.staged.name to selection.staged.avatarPath
+        is CastCardKind.Native -> if (selection.staged.discovered) {
+            selection.staged.name to BundledArt.nativePortraitUri(selection.staged.slug)
+        } else {
+            null
+        }
+        is CastCardKind.Pet, null -> null
+    }
+    WorldSiteSheet(
+        site = model?.first,
+        reduceMotion = reduceMotion,
+        onClose = onClose,
+        modifier = Modifier.align(Alignment.BottomCenter),
+        actions = model?.second ?: emptyList(),
+        firstActionGhost = model?.third ?: false,
+        leadingAvatar = leadingAvatar,
+    )
 }
 
 private fun site(id: String, name: String, body: String): ContinentSite =

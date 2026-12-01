@@ -45,6 +45,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.CharacterDailyScheduleEntity
+import com.situ.aichat.ui.components.BundledEmptyArt
 import com.situ.aichat.ui.designsystem.AppActionIcons
 import com.situ.aichat.ui.designsystem.AppButton
 import com.situ.aichat.ui.designsystem.AppButtonStyle
@@ -53,6 +54,7 @@ import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTopBar
 import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.designsystem.grainSurface
+import com.situ.aichat.util.EmptyArtKey
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -316,9 +318,14 @@ internal fun ScheduleEmptyState(icon: ImageVector, text: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
-        Box(Modifier.size(64.dp).clip(CircleShape).background(colors.accent.container), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(30.dp), tint = colors.accent.text)
-        }
+        BundledEmptyArt(
+            key = EmptyArtKey.SCHEDULE,
+            fallback = {
+                Box(Modifier.size(64.dp).clip(CircleShape).background(colors.accent.container), contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(30.dp), tint = colors.accent.text)
+                }
+            },
+        )
         Text(text, style = AppTypography.secondary, color = colors.text.secondary)
     }
 }

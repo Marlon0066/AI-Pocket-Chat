@@ -2,22 +2,22 @@ package com.situ.aichat.pet
 
 import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.model.AppSettings
-import com.situ.aichat.util.DateFormatters
 import java.time.ZoneId
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
 
 /**
- * 宠物养护引擎（1:1 iOS `PetCareService`）：喂食/清洁/玩耍/聊天收益、惰性时间衰减、忽略阶段推进、
- * 治疗/寻找、信任恢复、性格加成、技能学习。
- *
- * Android 适配：iOS 的 `CharacterPet` 是可变 @Model 原地改 + SwiftData 自动存；Android 的
- * [CharacterPetEntity] 是不可变 Room 行，故所有操作是**纯函数**（entity 进 → 新 entity 出，调用方负责
- * upsert），内部用可变工作对象 [PetMut] 逐行复刻 iOS。`now` 注入便于确定性单测（替 iOS `Date()`）。
- * 金币奖励（进化/里程碑）由调用方在 P9 货币系统接入。
+ * 宠物养护引擎（卷二零负罪软养护版）：喂食/清洁/玩耍/聊天收益、温柔底线惰性衰减、
+ * 存量旧负面态自动自愈、性格加成与技能学习；保留 [treat] / [searchForPet] 兼容旧 API。
  */
 object PetCareService {
+
+    /** 零负罪软养护温柔安全底线（饱饱度≥25 对应 hunger≤75，香香≥25，心情≥25，元气≥60）。 */
+    const val SOFT_HUNGER_CEILING: Int = 75
+    const val SOFT_CLEANLINESS_FLOOR: Int = 25
+    const val SOFT_HAPPINESS_FLOOR: Int = 25
+    const val SOFT_HEALTH_FLOOR: Int = 60
 
     data class TrickResult(val pet: CharacterPetEntity, val learnedName: String?)
 
@@ -151,88 +151,121 @@ object PetCareService {
         }
     }
 
-    // MARK: - 时间衰减（启动/回前台批量调；惰性增量补算）
+    // MARK: - 老负面态自动温柔自愈
 
     /**
-     * 惰性增量衰减（1:1 iOS `applyDecay`）。增量从 lastDecayDate 算起，忽略阶段从 lastInteractionDate
-     * 绝对时长算。整数截断 + lastDecayDate=now 的写法严格照搬（不保留余数，否则与 iOS 漂移）。
+     * 存量处于旧版 `UPSET`/`SICK`/`RAN_AWAY` 或 `trustRecovery ∈ (0, 1)` 的老宠物，
+     * 升级进入零负罪模式后自动温柔康复归家，并附 1 条共育暖心小纸条（幂等，已康复不重复写）。
      */
+    fun healLegacyNeglectIfNeeded(
+        pet: CharacterPetEntity,
+        characterName: String = "",
+        now: Long = System.currentTimeMillis(),
+    ): CharacterPetEntity {
+        val phase = PetNeglectPhase.fromRaw(pet.neglectPhaseRaw)
+        val trust = pet.metadata.trustRecovery
+        val needsHeal = phase == PetNeglectPhase.SICK ||
+            phase == PetNeglectPhase.RAN_AWAY ||
+            phase == PetNeglectPhase.UPSET ||
+            (trust > 0.0 && trust < 1.0)
+        if (!needsHeal) return pet
+
+        val m = PetMut(pet)
+        val caregiver = characterName.ifBlank { "小伙伴" }
+        val summary = "${caregiver}已经把${pet.name}安顿好，现在元气满满地在等你啦"
+        m.neglectPhaseRaw = PetNeglectPhase.NONE.raw
+        m.health = max(pet.health, 80)
+        m.happiness = max(pet.happiness, 65)
+        m.hunger = min(pet.hunger, 40)
+        m.cleanliness = max(pet.cleanliness, 70)
+        val note = PetCoParentNote(
+            id = UUID.randomUUID().toString(),
+            timestamp = now,
+            characterName = caregiver,
+            actionKind = "heal",
+            summary = summary,
+        )
+        m.metadata = m.metadata.copy(
+            treatmentCount = 0,
+            searchAttempts = 0,
+            searchStartDate = null,
+            trustRecovery = 1.0,
+            coParentNotes = (m.metadata.coParentNotes + note).takeLast(PetCoParentService.MAX_CO_PARENT_NOTES),
+        )
+        m.appendLog(PetGrowthEventType.NEGLECT_RECOVER, summary, now)
+        return m.toEntity()
+    }
+
+    // MARK: - 零负罪软衰减（启动/回前台批量调；惰性增量补算）
+
+    /**
+     * 零负罪惰性软衰减：速率放缓至 0.6 倍并设温柔安全底线（饱饱/香香/心情≥25，元气≥60），
+     * 不再扣健康、不再因未散步/超散步惩罚、忽略阶段封顶 [PetNeglectPhase.UNHAPPY]。
+     * 越界存量（如老数据 hunger=90）不继续恶化也不强拉；存量旧负面态经 [healLegacyNeglectIfNeeded] 温柔自愈。
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun applyDecay(
         pet: CharacterPetEntity,
         settings: AppSettings,
         now: Long = System.currentTimeMillis(),
         zone: ZoneId = ZoneId.systemDefault(),
+        characterName: String = "",
     ): CharacterPetEntity {
-        val lastInteraction = pet.lastInteractionDate ?: return pet
-        val m = PetMut(pet)
-
-        val decayBaseDate = m.metadata.lastDecayDate ?: lastInteraction
+        val lastInteraction = pet.lastInteractionDate ?: return healLegacyNeglectIfNeeded(pet, characterName, now)
+        val decayBaseDate = pet.metadata.lastDecayDate ?: lastInteraction
         val hoursSinceDecay = (now - decayBaseDate) / 3_600_000.0
-        if (hoursSinceDecay < 1) return pet
+        if (hoursSinceDecay < 1) return healLegacyNeglectIfNeeded(pet, characterName, now)
 
+        val m = PetMut(pet)
         val hours = min(hoursSinceDecay.toInt(), 720)
         val hungerRate = settings.petHungerDecayPerHour
         val cleanRate = settings.petCleanlinessDecayPerHour
         val happyRate = settings.petHappinessDecayPerHour
 
-        m.hunger = min(100, m.hunger + hours * hungerRate)
-        m.cleanliness = max(0, m.cleanliness - hours * cleanRate)
-        val happinessLoss = hours * happyRate
-        val effectiveHappinessLoss = if (m.personality == PetPersonalityType.INDEPENDENT) max(happinessLoss / 2, 1) else happinessLoss
-        m.happiness = max(0, m.happiness - effectiveHappinessLoss)
-
-        if (m.hunger >= 80 || m.cleanliness <= 20) {
-            m.health = max(0, m.health - max(hours / 2, 1))
+        val hungerLoss = if (hungerRate > 0) max(1, (hours * hungerRate * 0.6).toInt()) else 0
+        val cleanLoss = if (cleanRate > 0) max(1, (hours * cleanRate * 0.6).toInt()) else 0
+        val rawMoodLoss = if (happyRate > 0) max(1, (hours * happyRate * 0.6).toInt()) else 0
+        val effectiveMoodLoss = if (rawMoodLoss > 0 && m.personality == PetPersonalityType.INDEPENDENT) {
+            max(1, rawMoodLoss / 2)
+        } else {
+            rawMoodLoss
         }
 
-        // 1) 未散步惩罚（calendar 整日数；24h 周期 floor，对齐 iOS Calendar.dateComponents([.day])，DST 边缘忽略）
-        val lastWalk = m.metadata.lastWalkDate ?: m.adoptedDate
-        val daysSinceWalk = max(0, ((now - lastWalk) / 86_400_000L).toInt())
-        if (daysSinceWalk >= 2) {
-            val penaltyDays = daysSinceWalk - 1
-            m.happiness = max(0, m.happiness - penaltyDays * 3)
-            m.health = max(0, m.health - penaltyDays * 2)
+        // 边界防倒拉：原值在安全区内才衰减并钳至安全底线，已在底线外则保持原值不继续恶化。
+        if (m.hunger < SOFT_HUNGER_CEILING && hungerLoss > 0) {
+            m.hunger = min(SOFT_HUNGER_CEILING, m.hunger + hungerLoss)
         }
-
-        // 2) 过度散步惩罚（当天散步 >3 次）
-        val todayWalks = m.metadata.lastWalkCountDate?.let { countDate ->
-            if (DateFormatters.startOfDayMillis(countDate, zone) == DateFormatters.startOfDayMillis(now, zone)) m.metadata.dailyWalkCount else 0
-        } ?: 0
-        if (todayWalks > 3) {
-            val extraWalks = todayWalks - 3
-            m.hunger = min(100, m.hunger + extraWalks * 3)
-            m.cleanliness = max(0, m.cleanliness - extraWalks * 2)
+        if (m.cleanliness > SOFT_CLEANLINESS_FLOOR && cleanLoss > 0) {
+            m.cleanliness = max(SOFT_CLEANLINESS_FLOOR, m.cleanliness - cleanLoss)
         }
+        if (m.happiness > SOFT_HAPPINESS_FLOOR && effectiveMoodLoss > 0) {
+            m.happiness = max(SOFT_HAPPINESS_FLOOR, m.happiness - effectiveMoodLoss)
+        }
+        // 零负罪软养护：不再因饥饿/清洁扣健康，不再做未散步或超散步惩罚。
 
         m.metadata = m.metadata.copy(lastDecayDate = now)
 
         val hoursSinceInteraction = (now - lastInteraction) / 3_600_000.0
         updateNeglectPhase(m, hoursSinceInteraction, now)
-        return m.toEntity()
+        return healLegacyNeglectIfNeeded(m.toEntity(), characterName, now)
     }
 
     // MARK: - 忽略阶段
 
-    /** 按忽略时长推进阶段（只恶化，不靠时间回退减轻）。1:1 iOS `updateNeglectPhase`。 */
+    /** 软养护忽略阶段封顶为 [PetNeglectPhase.UNHAPPY]（≥24h 轻度想念），永不进入 UPSET / SICK / RAN_AWAY。 */
     private fun updateNeglectPhase(m: PetMut, hoursSinceLastInteraction: Double, now: Long) {
         val days = hoursSinceLastInteraction / 24.0
         val oldPhase = m.neglectPhase
-        val newPhase = when {
-            days >= 7 -> PetNeglectPhase.RAN_AWAY
-            days >= 5 -> PetNeglectPhase.SICK
-            days >= 3 -> PetNeglectPhase.UPSET
-            days >= 1 -> PetNeglectPhase.UNHAPPY
-            else -> PetNeglectPhase.NONE
-        }
-        if (newPhase.severity <= oldPhase.severity) return // 只在恶化时更新
+        val newPhase = if (days >= 1.0) PetNeglectPhase.UNHAPPY else PetNeglectPhase.NONE
+        if (newPhase.severity <= oldPhase.severity) return
         m.neglectPhaseRaw = newPhase.raw
-        m.appendLog(PetGrowthEventType.NEGLECT_ADVANCE, "${m.name}${newPhase.displayName}了", now)
+        m.appendLog(PetGrowthEventType.NEGLECT_ADVANCE, "${m.name}有点想念你了", now)
     }
 
-    /** 照顾后恢复忽略状态（仅 unhappy/upset 可被普通照顾治愈；sick/ranAway 须专门流程）。 */
+    /** 照顾后即温柔恢复忽略状态（零负罪模式下任何非 NONE 状态皆可由日常照顾恢复）。 */
     private fun recoverNeglect(m: PetMut, now: Long) {
         val phase = m.neglectPhase
-        if (phase != PetNeglectPhase.NONE && phase != PetNeglectPhase.RAN_AWAY && phase != PetNeglectPhase.SICK) {
+        if (phase != PetNeglectPhase.NONE) {
             m.neglectPhaseRaw = PetNeglectPhase.NONE.raw
             m.appendLog(PetGrowthEventType.NEGLECT_RECOVER, "${m.name}从${phase.displayName}恢复了", now)
         }
@@ -253,13 +286,9 @@ object PetCareService {
 
     // MARK: - 信任恢复
 
-    /** 找回后照顾效果打折（trust∈(0,1) → 0.5+0.5t；0 或 ≥1 不打折）。1:1 iOS `applyTrustMultiplier`。 */
-    private fun applyTrustMultiplier(m: PetMut, baseAmount: Int): Int {
-        val trust = m.metadata.trustRecovery
-        if (!(trust > 0 && trust < 1.0)) return baseAmount
-        val multiplier = 0.5 + 0.5 * trust
-        return max(1, (baseAmount * multiplier).toInt())
-    }
+    /** 零负罪软养护下取消惩罚性打折，原额返回 [baseAmount]。 */
+    @Suppress("UNUSED_PARAMETER")
+    private fun applyTrustMultiplier(m: PetMut, baseAmount: Int): Int = baseAmount
 
     /** 照顾后递增信任恢复（找回后适用，每次 +0.2，达 1.0 写日志）。1:1 iOS `advanceTrustRecovery`。 */
     private fun advanceTrustRecovery(m: PetMut, now: Long) {

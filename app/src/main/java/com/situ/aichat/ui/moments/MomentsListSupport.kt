@@ -28,10 +28,12 @@ import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.MomentPostWithRelations
 import com.situ.aichat.data.model.MomentAuthorType
+import com.situ.aichat.ui.components.BundledEmptyArt
 import com.situ.aichat.ui.designsystem.AppActionIcons
 import com.situ.aichat.ui.designsystem.AppMomentIcons
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.appCardSurface
+import com.situ.aichat.util.EmptyArtKey
 import kotlinx.coroutines.delay
 
 /**
@@ -159,8 +161,12 @@ internal fun MomentsEmptyState(action: @Composable () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 空态去裸 emoji（契约 §1-3·N4 先例）：自绘评论泡大图标，tertiary 装饰档。
-        Icon(AppMomentIcons.CommentBubble, contentDescription = null, tint = colors.text.tertiary, modifier = Modifier.size(48.dp))
+        BundledEmptyArt(
+            key = EmptyArtKey.MOMENTS,
+            fallback = {
+                Icon(AppMomentIcons.CommentBubble, contentDescription = null, tint = colors.text.tertiary, modifier = Modifier.size(48.dp))
+            },
+        )
         Spacer(Modifier.height(12.dp))
         Text(stringResource(R.string.moment_empty_title), style = MaterialTheme.typography.titleMedium, color = colors.text.primary)
         Spacer(Modifier.height(6.dp))

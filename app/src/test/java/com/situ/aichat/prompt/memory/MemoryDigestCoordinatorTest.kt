@@ -58,7 +58,7 @@ class MemoryDigestCoordinatorTest {
         coEvery { promiseRepository.openByCharacter(any()) } returns emptyList()
         coEvery { contextLog.completion(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns """{"changes":[],"new":[]}"""
         coEvery {
-            summaryCoordinator.summarizeAndPersist(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            summaryCoordinator.summarizeAndPersist(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
         } returns "新记忆"
     }
 
@@ -71,7 +71,7 @@ class MemoryDigestCoordinatorTest {
         assertEquals("新记忆", result)
         coVerifyOrder {
             materialService.collect(any(), any(), any(), any(), any())
-            summaryCoordinator.summarizeAndPersist(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            summaryCoordinator.summarizeAndPersist(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
             materialService.markDigested("c1", bundle, any())
             contextLog.completion(any(), any(), any(), any(), any(), any(), any(), any(), any())
             ledger.applyReconciliation(eq("c1"), eq("conv1"), any(), any())
@@ -80,7 +80,7 @@ class MemoryDigestCoordinatorTest {
 
     @Test fun summaryThrows_noMark_noReconcile_propagates_e7() = runTest {
         coEvery {
-            summaryCoordinator.summarizeAndPersist(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            summaryCoordinator.summarizeAndPersist(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
         } throws MemorySummaryError.EmptyResponse
 
         var threw = false
@@ -119,7 +119,7 @@ class MemoryDigestCoordinatorTest {
         var active = 0
         var maxActive = 0
         coEvery {
-            summaryCoordinator.summarizeAndPersist(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            summaryCoordinator.summarizeAndPersist(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
         } coAnswers {
             active++
             maxActive = maxOf(maxActive, active)

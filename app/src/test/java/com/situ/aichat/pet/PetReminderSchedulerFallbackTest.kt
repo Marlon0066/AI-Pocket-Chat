@@ -6,6 +6,7 @@ import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.local.entity.NotificationTemplateEntity
 import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.repository.CharacterRepository
+import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.notification.NotificationAlarmScheduler
 import com.situ.aichat.notification.NotificationPayload
 import io.mockk.coEvery
@@ -35,7 +36,7 @@ import org.robolectric.annotation.Config
 class PetReminderSchedulerFallbackTest {
 
     private val now = 1_700_000_000_000L
-    private val settings = AppSettings() // petSystemEnabled = true，饥饿衰减 2/h
+    private val settings = AppSettings(quietHoursEnabled = false) // petSystemEnabled = true，饥饿衰减 2/h
 
     private val petHungryFallbacks = listOf("它一直盯着食盆看", "我觉得该喂它了", "咱家小家伙好像饿了")
     private val petSickFallbacks = listOf("它看起来不太舒服", "来看看它好不好吧")
@@ -48,7 +49,9 @@ class PetReminderSchedulerFallbackTest {
 
     private fun scheduler() = PetReminderScheduler(
         context = RuntimeEnvironment.getApplication(),
-        settingsRepo = mockk(relaxed = true),
+        settingsRepo = mockk<SettingsRepository>(relaxed = true).also {
+            coEvery { it.isCharacterNotificationEnabled(any()) } returns true
+        },
         petRepository = mockk(relaxed = true),
         characterRepository = characterRepository,
         templateDao = templateDao,
@@ -80,11 +83,12 @@ class PetReminderSchedulerFallbackTest {
     }
 
     @Test fun sick_poolMissingPetCategory_fallsBackToPetText() {
-        coEvery { templateDao.forCategory("c", "pet_sick") } returns emptyList()
+        // 卷二零负罪软养护：PetReminderPredictor 停发 CATEGORY_SICK，历史 sick 且高饥饿回退为 pet_hungry 提醒。
+        coEvery { templateDao.forCategory("c", "pet_hungry") } returns emptyList()
 
         val body = scheduledBody(pet(hunger = 90, phase = "sick"))
 
-        assertTrue("生病提醒应落宠物病保底，实际：$body", body in petSickFallbacks)
+        assertTrue("零负罪模式下历史 sick 应走饿了提醒保底，实际：$body", body in petHungryFallbacks)
     }
 
     @Test fun poolHasPetText_usesCharacterVoiceTemplate() {

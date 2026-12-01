@@ -44,8 +44,8 @@ class MemorySummaryCapTest {
 
     private fun stubGenerate(result: String) {
         coEvery {
-            // 记忆改造一期：generateMemorySummary 新增 extraMaterial 参数 → 9 个 any()。
-            memoryService.generateMemorySummary(any(), any(), any(), any(), any(), any(), any(), any(), any())
+            // 记忆改造一期 + 热聊收口：generateMemorySummary 新增 extraMaterial / preCondensedConversationText → 10 个 any()。
+            memoryService.generateMemorySummary(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
         } returns result
     }
 
@@ -130,10 +130,10 @@ class MemorySummaryCapTest {
         // 锁内重读（批3 3-4）走 characterDao.getByUuid → 必须打桩返回带旧记忆的角色，否则 relaxed mock 空记忆顶掉底稿。
         coEvery { characterDao.getByUuid("c1") } returns characterWithMemory
         coEvery {
-            memoryService.generateMemorySummary(eq(oldMemory), any(), any(), any(), any(), any(), any(), any(), any())
+            memoryService.generateMemorySummary(eq(oldMemory), any(), any(), any(), any(), any(), any(), any(), any(), any())
         } returns "新".repeat(6000)
         coEvery {
-            memoryService.generateMemorySummary(eq("瘦".repeat(2000)), any(), any(), any(), any(), any(), any(), any(), any())
+            memoryService.generateMemorySummary(eq("瘦".repeat(2000)), any(), any(), any(), any(), any(), any(), any(), any(), any())
         } returns "合".repeat(4000)
         coEvery { memoryService.compressMemory(eq("新".repeat(6000)), any(), any(), any()) } returns "新".repeat(5500)
         coEvery { memoryService.compressMemory(eq(oldMemory), any(), any(), any()) } returns "瘦".repeat(2000)
@@ -159,10 +159,10 @@ class MemorySummaryCapTest {
         // slim 落底写回 + 不 markSummarized + 抛 TooLong（下轮以瘦底稿重试，消息一条不丢）。
         coEvery { characterDao.getByUuid("c1") } returns characterWithMemory
         coEvery {
-            memoryService.generateMemorySummary(eq(oldMemory), any(), any(), any(), any(), any(), any(), any(), any())
+            memoryService.generateMemorySummary(eq(oldMemory), any(), any(), any(), any(), any(), any(), any(), any(), any())
         } returns "新".repeat(8000)
         coEvery {
-            memoryService.generateMemorySummary(eq("瘦".repeat(2000)), any(), any(), any(), any(), any(), any(), any(), any())
+            memoryService.generateMemorySummary(eq("瘦".repeat(2000)), any(), any(), any(), any(), any(), any(), any(), any(), any())
         } returns "合".repeat(7000)
         coEvery { memoryService.compressMemory(eq("新".repeat(8000)), any(), any(), any()) } returns "新".repeat(7000)
         coEvery { memoryService.compressMemory(eq(oldMemory), any(), any(), any()) } returns "瘦".repeat(2000)

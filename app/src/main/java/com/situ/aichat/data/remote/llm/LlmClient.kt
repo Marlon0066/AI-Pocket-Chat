@@ -261,8 +261,11 @@ class LlmClient(
             useMaxCompletionTokens = useMaxCompletionTokens, dropTemperature = dropTemperature,
             capture = currentCoroutineContext()[LlmRequestCapture], sessionKey = sessionKey,
         )
+        // 非流式请求含思考链（如 DeepSeek 推理/记忆总结 Map-Reduce）首字节需等整段生成完成，readTimeout 必须与 callTimeout 对齐，
+        // 否则会继承基础 OkHttpClient 的 60s readTimeout 在 60s 处提前腰斩并白烧重试。
         val client = http.get().newBuilder()
-            .callTimeout(120, TimeUnit.SECONDS)
+            .callTimeout(180, TimeUnit.SECONDS)
+            .readTimeout(180, TimeUnit.SECONDS)
             .build()
         val url = buildUrl(config.baseUrl)
 

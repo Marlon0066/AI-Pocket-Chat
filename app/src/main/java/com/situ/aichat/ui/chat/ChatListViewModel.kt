@@ -2,10 +2,12 @@ package com.situ.aichat.ui.chat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.situ.aichat.data.local.SettingsPreferences
 import com.situ.aichat.data.local.dao.ScheduleDao
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.ConversationEntity
 import com.situ.aichat.data.local.entity.MessageEntity
+import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.data.repository.CharacterRepository
 import com.situ.aichat.data.repository.ConversationDeletionService
 import com.situ.aichat.data.repository.ConversationRepository
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -33,8 +36,10 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -54,6 +59,7 @@ class ChatListViewModel @Inject constructor(
     private val quickReplyService: ListQuickReplyService,
     private val scheduleDao: ScheduleDao,
     settingsRepository: SettingsRepository,
+    settingsPreferences: SettingsPreferences,
 ) : ViewModel() {
 
     /** 一行 = 会话 + 其角色（可能为空，理论上 FK 保证非空，防御回退到 title）。 */
@@ -89,11 +95,18 @@ class ChatListViewModel @Inject constructor(
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
+    private val preheatWallpaperPaths = MutableStateFlow<List<String>>(emptyList())
+
     /** 可见行（按角色名过滤；空词=全部）。Pinned/普通 分段由屏幕侧按 isPinned 拆。 */
     val visibleRows: StateFlow<List<Row>> =
         combine(activeRows, searchTerm) { rows, term ->
             if (term.isEmpty()) rows
             else rows.filter { it.displayName.contains(term, ignoreCase = true) }
+        }.onEach { rows ->
+            preheatWallpaperPaths.value = rows
+                .mapNotNull { it.character?.chatWallpaperPath?.takeIf(String::isNotEmpty) }
+                .distinct()
+                .take(PREHEAT_WALLPAPER_LIMIT)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /**
@@ -157,6 +170,24 @@ class ChatListViewModel @Inject constructor(
             .flowOn(Dispatchers.IO)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    init {
+        // 图纸 2026-11-29 L4：仅在聊天列表被订阅产出新可见壁纸列表、稳定 250ms 后于 IO 预热前 3 个（琉璃跳过 frosted）；
+        // 不在 init 直接长期订阅 visibleRows，保持进入聊天页 5s 后 WhileSubscribed 正常释放 Room 订阅。
+        viewModelScope.launch {
+            combine(
+                preheatWallpaperPaths,
+                settingsPreferences.appSkin.distinctUntilChanged(),
+            ) { paths, skin -> paths to (skin != AppSkin.LIULI) }
+                .collectLatest { (paths, needFrosted) ->
+                    if (paths.isEmpty()) return@collectLatest
+                    delay(PREHEAT_WALLPAPER_DELAY_MS)
+                    withContext(Dispatchers.IO) {
+                        paths.forEach { loadChatWallpaper(it, needFrosted = needFrosted) }
+                    }
+                }
+        }
+    }
+
     fun setQuery(value: String) {
         _query.value = value
     }
@@ -187,6 +218,11 @@ class ChatListViewModel @Inject constructor(
         viewModelScope.launch {
             onReady(conversationRepo.getOrCreateForCharacter(character.uuid, character.name.trim()))
         }
+    }
+
+    private companion object {
+        const val PREHEAT_WALLPAPER_LIMIT = 3
+        const val PREHEAT_WALLPAPER_DELAY_MS = 250L
     }
 }
 

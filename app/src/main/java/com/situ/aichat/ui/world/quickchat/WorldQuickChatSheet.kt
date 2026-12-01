@@ -151,10 +151,14 @@ private fun QcHead(target: QuickChatTarget, firstMeet: FirstMeetState?, onClose:
     val name = target.name()
     val status = when (target) { is QuickChatTarget.Known -> target.statusLine; is QuickChatTarget.Meet -> target.placeName }
     val convUuid = (target as? QuickChatTarget.Known)?.conversationUuid
+    val avatarPath = when (target) {
+        is QuickChatTarget.Known -> target.avatarPath
+        is QuickChatTarget.Meet -> com.situ.aichat.util.BundledArt.nativePortraitUriByNativeId(target.nativeId)
+    }
     Box(Modifier.fillMaxWidth().background(QcHeadBg).padding(start = 14.dp, end = 14.dp, bottom = 11.dp)) {
         Box(Modifier.align(Alignment.TopCenter).padding(top = 6.dp).size(width = 36.dp, height = 4.dp).clip(AppShapes.full).background(QcHandle)) // 手柄距顶 6dp（§4.2）
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            CharacterAvatar(name = name, avatarPath = null, size = 38.dp)
+            CharacterAvatar(name = name, avatarPath = avatarPath, size = 38.dp)
             Column(Modifier.padding(start = 10.dp).weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(name, color = WorldSceneColors.onGlass, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)

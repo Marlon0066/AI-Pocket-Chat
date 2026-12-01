@@ -267,11 +267,11 @@ class StickerServiceTest {
     @Test fun `resolve builtin static asset uses ascii filename`() {
         // 逻辑 ID 中文，物理资源 ASCII（拼音）——中文文件名打包后查找不稳。
         val src = StickerService.resolveSource("开心_1", emptyList())
-        assertEquals(StickerSource.Asset("stickers/kaixin_1.png", false), src)
+        assertEquals(StickerSource.Asset("stickers/kaixin_1.webp", false), src)
     }
 
-    @Test fun `resolve builtin gif asset`() {
-        assertEquals(StickerSource.Asset("stickers/sheipashei_1.gif", true), StickerService.resolveSource("谁怕谁_1", emptyList()))
+    @Test fun `resolve builtin 谁怕谁 asset as static webp`() {
+        assertEquals(StickerSource.Asset("stickers/sheipashei_1.webp", false), StickerService.resolveSource("谁怕谁_1", emptyList()))
     }
 
     @Test fun `resolve custom file`() {

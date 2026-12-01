@@ -30,7 +30,13 @@ import javax.inject.Inject
 
 /** 快聊目标（§3）：Known = 已认识角色（同一条正式会话）；Meet = 初遇（C7 落地·内存缓冲）。 */
 sealed interface QuickChatTarget {
-    data class Known(val characterUuid: String, val name: String, val statusLine: String, val conversationUuid: String) : QuickChatTarget
+    data class Known(
+        val characterUuid: String,
+        val name: String,
+        val statusLine: String,
+        val conversationUuid: String,
+        val avatarPath: String? = null,
+    ) : QuickChatTarget
     data class Meet(val nativeId: String, val name: String, val placeName: String) : QuickChatTarget // C7
 }
 
@@ -103,12 +109,12 @@ class WorldQuickChatViewModel @Inject constructor(
      * 打开就地快聊（Known·§3）：`getOrCreateForCharacter`（幂等·从未聊过先建·E17）→ `markRead`（E16）→ 判忙碌 →
      * 订阅会话尾部 30 条消息流（打开时刻之前的标 [QcMessage.isHistory]）。
      */
-    fun openKnown(characterUuid: String, name: String, statusLine: String) = viewModelScope.launch(ioDispatcher) {
+    fun openKnown(characterUuid: String, name: String, statusLine: String, avatarPath: String? = null) = viewModelScope.launch(ioDispatcher) {
         val convUuid = conversationRepo.getOrCreateForCharacter(characterUuid, name)
         conversationRepo.markRead(convUuid)
         val busy = busyNow(characterUuid, System.currentTimeMillis())
         _ui.value = WorldQuickChatUiState(
-            target = QuickChatTarget.Known(characterUuid, name, statusLine, convUuid),
+            target = QuickChatTarget.Known(characterUuid, name, statusLine, convUuid, avatarPath),
             busy = busy,
         )
         subscribeMessages(convUuid, openedAtMs = System.currentTimeMillis())
@@ -219,7 +225,8 @@ class WorldQuickChatViewModel @Inject constructor(
             conversationRepo.markRead(result.conversationUuid)
             // 🔵-R2-2：转 Known 态时状态行用初遇地点（target.placeName·与 Meet 态 QcHead 状态行同源 → 头部两分支一并显示地点·
             // 无缝过渡·消除「只剩一颗金点无文字」）。placeName 恒非空（=站点 placeName）；理论空值降级由头部（QcHead）负责，不在本三文件改动范围。
-            _ui.update { it.copy(target = QuickChatTarget.Known(result.characterUuid, target.name, target.placeName, result.conversationUuid), firstMeet = it.firstMeet?.copy(met = true)) }
+            val avatarPath = com.situ.aichat.util.BundledArt.nativePortraitUriByNativeId(target.nativeId)
+            _ui.update { it.copy(target = QuickChatTarget.Known(result.characterUuid, target.name, target.placeName, result.conversationUuid, avatarPath), firstMeet = it.firstMeet?.copy(met = true)) }
             subscribeMessages(result.conversationUuid, openedAtMs = System.currentTimeMillis())
         }
     }

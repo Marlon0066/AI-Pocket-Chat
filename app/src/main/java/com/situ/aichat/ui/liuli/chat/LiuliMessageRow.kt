@@ -7,13 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
@@ -22,6 +18,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
+import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.local.entity.CustomStickerEntity
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.model.CallRecordJson
@@ -39,6 +36,7 @@ import com.situ.aichat.prompt.DirtyMessageDetector
 import com.situ.aichat.prompt.memory.MemoryService
 import com.situ.aichat.sticker.StickerTagParser
 import com.situ.aichat.ui.chat.BubbleInlineTimestamp
+import com.situ.aichat.ui.chat.MessageBoundsHolder
 import com.situ.aichat.ui.chat.MessageRowActions
 import com.situ.aichat.ui.chat.messageCanBeQuoted
 import com.situ.aichat.ui.chat.rememberBubbleMaxWidth
@@ -82,6 +80,8 @@ internal fun LiuliMessageRow(
     voiceCascadePlay: Boolean = false,
     voiceSetupNeeded: Boolean = false,
     dividerEntryAnimation: Boolean = false,
+    pet: CharacterPetEntity? = null,
+    onOpenPet: (() -> Unit)? = null,
 ) {
     val isUser = message.roleRaw == "user"
     val kind = MessageKind.fromRaw(message.messageKindRaw)
@@ -158,12 +158,12 @@ internal fun LiuliMessageRow(
         !isStickerOnly && StickerTagParser.containsStickerTag(message.content)
     }
 
-    var bubbleBounds by remember { mutableStateOf(Rect.Zero) }
+    val boundsHolder = remember { MessageBoundsHolder() }
     val rowHaptics = LocalAppHaptics.current
-    val openMenu = { rowHaptics.medium(); actions.onOpenMenu(message, bubbleBounds, canRegenerate) }
-    // 双击回应只挂 AI **文字**泡（契约 §5.3·A-11：卡片 / 语音 / 图片不挂），且只在显形后。
+    val openMenu = { rowHaptics.medium(); actions.onOpenMenu(message, boundsHolder.rect, canRegenerate) }
+    // 双击回应只挂 AI **文字**泡（契约 §5.3·A-11：卡片 / 语音 / 图片 / 宠物泡不挂），且只在显形后。
     val onDoubleReact: (() -> Unit)? =
-        if (!isUser && message.isContentRevealed) {
+        if (!isUser && !message.isPetMessage && message.isContentRevealed) {
             { reaction.play(message.messageUUID, LiuliDoubleTapEmoji) }
         } else {
             null
@@ -173,15 +173,24 @@ internal fun LiuliMessageRow(
     // 红包 / 礼物 / 邀约 / 日程卡保留各自的 Button 语义。
     val bubbleSentence: String? = if (kind == MessageKind.PLAIN_TEXT || message.isVoiceMessage) {
         val relStrings = rememberRelativeTimeStrings()
-        val roleName = if (isUser) stringResource(R.string.a11y_role_you) else characterName
-        val timeText = DateFormatters.relativeTimeString(
-            message.timestamp, System.currentTimeMillis(), relStrings, detailed = true,
-        )
+        val roleName = when {
+            isUser -> stringResource(R.string.a11y_role_you)
+            message.isPetMessage -> pet?.name?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.pet_chat_bubble_fallback_name)
+            else -> characterName
+        }
+        val timeText = remember(message.timestamp, relStrings) {
+            DateFormatters.relativeTimeString(
+                message.timestamp, System.currentTimeMillis(), relStrings, detailed = true,
+            )
+        }
         // 图片消息正文恒是内部哨兵 `[图片]`——读屏这一路走同一枚语义渲染（红线 IMAGE_MULTIMODAL §B6）。
-        val clean = if (message.imageRelativePath != null) {
-            MemoryService.renderImageSemantics(message.content, message.mediaMemorySummary)
-        } else {
-            StickerTagParser.replaceStickerTagsForDisplay(CalendarItemParser.stripCalendarRefs(message.content))
+        val clean = remember(message.content, message.imageRelativePath, message.mediaMemorySummary) {
+            if (message.imageRelativePath != null) {
+                MemoryService.renderImageSemantics(message.content, message.mediaMemorySummary)
+            } else {
+                StickerTagParser.replaceStickerTagsForDisplay(CalendarItemParser.stripCalendarRefs(message.content))
+            }
         }
         val body = if (message.isVoiceMessage) {
             stringResource(R.string.a11y_bubble_voice, roleName, timeText, clean)
@@ -220,8 +229,9 @@ internal fun LiuliMessageRow(
                 Box(
                     modifier = Modifier
                         .onGloballyPositioned {
-                            bubbleBounds = it.boundsInWindow()
-                            if (flightTracking) actions.onFlightBubblePositioned(message, bubbleBounds)
+                            val bounds = it.boundsInWindow()
+                            boundsHolder.rect = bounds
+                            if (flightTracking) actions.onFlightBubblePositioned(message, bounds)
                         }
                         .then(
                             if (a11yMenuActions.isNotEmpty()) {
@@ -248,6 +258,8 @@ internal fun LiuliMessageRow(
                         openMenu = openMenu,
                         onDoubleReact = onDoubleReact,
                         fold = fold,
+                        pet = pet,
+                        onOpenPet = onOpenPet,
                     )
                     // 徽章画在气泡那一格**之外**（不被泡的 clip 裁掉），且 matchParentSize 让它不参与定尺。
                     LiuliReactionBurst(

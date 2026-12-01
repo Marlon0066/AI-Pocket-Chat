@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.situ.aichat.R
+import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.local.entity.DiaryEntryWithComments
 import com.situ.aichat.ui.designsystem.AppActionIcons
 import com.situ.aichat.ui.designsystem.AppIconButton
@@ -58,6 +59,7 @@ fun DiaryCalendarSection(
     charactersByUuid: Map<String, com.situ.aichat.data.local.entity.CharacterEntity> = emptyMap(),
     onOpenEntry: (String) -> Unit,
     onPublish: (String) -> Unit = {},
+    pets: List<CharacterPetEntity> = emptyList(),
     onLongPress: (String) -> Unit,
 ) {
     val zone = remember { ZoneId.systemDefault() }
@@ -85,6 +87,7 @@ fun DiaryCalendarSection(
                 onPublish = { onPublish(ewc.entry.uuid) },
                 authorName = authorDisplay?.name,
                 isOrphan = authorDisplay?.isOrphan == true,
+                pets = pets,
                 modifier = Modifier
                     .padding(vertical = 6.dp)
                     .combinedClickable(

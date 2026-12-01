@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -28,14 +29,17 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
+import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.local.entity.CustomStickerEntity
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.model.MessageKind
@@ -91,9 +95,14 @@ internal fun ChatMessageList(
     wallpaper: ChatWallpaper?,
     /** VU3：当前角色仍缺可用音色 → 失败通话卡长琥珀尾巴（自愈显示门控·透传给 MessageRow）。 */
     voiceSetupNeeded: Boolean = false,
+    /** 图纸 2026-11-29 §3.2：输入法零重排 GPU 动画状态；缺省 null 保持既有调用方零改。 */
+    imeMotion: ChatImeMotionState? = null,
+    pet: CharacterPetEntity? = null,
+    onOpenPet: (() -> Unit)? = null,
 ) {
     // （审计 S7 的 actions 稳定对象自本文件上提 ChatScreen——M2 沉浸菜单覆盖层与行共用同一动作面。）
-    Box(Modifier.fillMaxSize()) {
+    // clipToBounds：键盘滑升期 LazyColumn 走 graphicsLayer.translationY 向上偏移时，严禁越过顶栏/世界状态行溢出绘制。
+    Box(Modifier.fillMaxSize().clipToBounds()) {
         // chat-ui-5：派生「已读」用户消息集合（其后存在 assistant 消息=AI 已回 → 已读 ✓✓）。1:1 iOS 语义但无需建列/迁移：
         // messages 流在 AI 消息落库时重发 → 该 user 气泡回执自动从「送达」翻「已读」。最新一条无后续 assistant=送达 ✓。
         val readUserMessageUuids = remember(messages) {
@@ -132,6 +141,8 @@ internal fun ChatMessageList(
             if (removalSpringWindow) AppMotion.messageReceiveSpring(IntOffset.VisibilityThreshold) else null
         // 卷四 §0.2-7：有壁纸时泡下时间戳换壁纸上的玻璃主字色 + 描边（无壁纸 = null = 原样）。
         val stampTone = remember(wallpaper) { wallpaper?.let(::warmBubbleStampTone) }
+        val settledImePx = imeMotion?.settledImePxState?.value ?: 0
+        val settledImeDp = with(LocalDensity.current) { settledImePx.toDp() }
         LazyColumn(
             state = listState,
             // 底部锚定（契约 REVERSE_LIST §2 ①）：index 0=最新钉在底边，视口缩放（键盘/面板）天然钉底。
@@ -143,12 +154,17 @@ internal fun ChatMessageList(
             verticalArrangement = Arrangement.Top,
             // M2 沉浸菜单：菜单开着时冻结用户滚动（Telegram stopScroll+禁滚），关闭即恢复。
             userScrollEnabled = userScrollEnabled,
-            modifier = Modifier.nestedScroll(dismissKeyboardOnDrag).fillMaxSize().padding(horizontal = 12.dp),
+            modifier = Modifier
+                .nestedScroll(dismissKeyboardOnDrag)
+                .fillMaxSize()
+                .chatImeListMotion(imeMotion, settledImePx)
+                .padding(horizontal = 12.dp),
             // chat-ui-9：iOS messageGap=0，间距全部作为每条的「上间距」逐条施加，故列表本身不留统一缝隙。
             // Fable-5 底部呼吸留白：最后一条消息/打字气泡与输入栏之间留 16dp（=spacing xl·明显宽过段间 12dp）。
             // 反转布局下 bottom padding 即 beforeContentPadding（LazyList.kt L233-239·契约 §3#2）：视觉仍在
             // 底部，snapTo(0)/animateTo(0) 落点天然停在留白之上（整体抬 16dp）；打字行同为 index 0 一并生效。
-            contentPadding = PaddingValues(bottom = 16.dp),
+            // 动画期 settledImeDp 冻结、位移由上方 graphicsLayer 接管，零逐帧重排（图纸 2026-11-29 §3.2）。
+            contentPadding = PaddingValues(bottom = 16.dp + settledImeDp),
         ) {
             items(
                 listItems,
@@ -187,6 +203,10 @@ internal fun ChatMessageList(
                         // Chunk 3：语音消息新到达时波形从左到右依次长出（只播一次·复用 entryScalePlayed 记账）。
                         val voiceCascadePlay = newArrival && msg.isVoiceMessage &&
                             msg.messageUUID !in entryScalePlayed
+                        val userEntryScalePlay = !reduceMotion && newArrival && !flightRow &&
+                            msg.roleRaw == "user" && !isGiftOrRedPacket && msg.messageUUID !in entryScalePlayed
+                        val giftArcPlay = !reduceMotion && newArrival && isGiftOrRedPacket &&
+                            msg.messageUUID !in entryScalePlayed
                         val rowModifier = if (reduceMotion) {
                             Modifier
                         } else {
@@ -205,23 +225,40 @@ internal fun ChatMessageList(
                                     // 释放、不进消失叠层，残影根除；存留消息的收拢由删除窗内的 placementSpec 平滑承担。
                                     fadeOutSpec = null,
                                 )
-                                .userBubbleEntryScale(
-                                    play = newArrival && !flightRow && msg.roleRaw == "user" && !isGiftOrRedPacket &&
-                                        msg.messageUUID !in entryScalePlayed,
-                                    onPlayed = { entryScalePlayed.add(msg.messageUUID) },
+                                .then(
+                                    if (userEntryScalePlay) {
+                                        Modifier.userBubbleEntryScale(
+                                            play = true,
+                                            onPlayed = { entryScalePlayed.add(msg.messageUUID) },
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
                                 )
-                                .giftRedPacketArcEntry(
-                                    play = newArrival && isGiftOrRedPacket && msg.messageUUID !in entryScalePlayed,
-                                    fromUser = msg.roleRaw == "user",
-                                    onPlayed = { entryScalePlayed.add(msg.messageUUID) },
+                                .then(
+                                    if (giftArcPlay) {
+                                        Modifier.giftRedPacketArcEntry(
+                                            play = true,
+                                            fromUser = msg.roleRaw == "user",
+                                            onPlayed = { entryScalePlayed.add(msg.messageUUID) },
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
                                 )
                         }
                         Box(
                             rowModifier
-                                .emotionBubbleEntry(
-                                    emotionTag = msg.emotionTag,
-                                    play = emotionPlay,
-                                    onPlayed = { emotionPlayed.add(msg.messageUUID) },
+                                .then(
+                                    if (emotionPlay) {
+                                        Modifier.emotionBubbleEntry(
+                                            emotionTag = msg.emotionTag,
+                                            play = true,
+                                            onPlayed = { emotionPlayed.add(msg.messageUUID) },
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
                                 )
                                 // M3b：飞行期整行由覆盖层代画（含时间戳·落地帧像素一致交还）；只挡绘制不挂 alpha(0f) 避免读屏隐身。
                                 .then(if (flightRow) Modifier.drawWithContent { } else Modifier),
@@ -245,6 +282,8 @@ internal fun ChatMessageList(
                                     flightTracking = flightRow,
                                     voiceSetupNeeded = voiceSetupNeeded,
                                     dividerEntryAnimation = newArrival, // 卷三 V3：离场分隔条落成只在新到达那一刻播
+                                    pet = pet,
+                                    onOpenPet = onOpenPet,
                                 )
                             }
                         }
@@ -311,7 +350,10 @@ internal fun ChatMessageList(
 
         AnimatedVisibility(
             visible = showScrollDown,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset { IntOffset(0, -(imeMotion?.imeAboveNavPx(this) ?: 0)) }
+                .padding(16.dp),
             enter = if (reduceMotion) EnterTransition.None else fadeIn() + expandIn(),
             exit = if (reduceMotion) ExitTransition.None else shrinkOut() + fadeOut(),
         ) {

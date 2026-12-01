@@ -1,6 +1,7 @@
 package com.situ.aichat.pet
 
 import com.situ.aichat.data.local.entity.CharacterPetEntity
+import com.situ.aichat.prompt.touchZoneChineseLabel
 
 /**
  * 宠物日记/状态的纯函数文案装配（1:1 iOS `PetDiaryGenerationService.buildPetDiaryPrompt`/`petMoodEmoji`
@@ -15,10 +16,11 @@ object PetDiaryPrompts {
     private const val DEFAULT_WORD_COUNT_RANGE = "100-200"
     private const val DEFAULT_TONE_STYLE = "可爱、天真，符合动物的视角（不要用太复杂的词汇）"
     private const val DEFAULT_EMOJI_POLICY = "可以用 emoji"
+    private const val RECENT_WINDOW_MS = 86_400_000L
 
     /**
      * 第一人称宠物视角日记 system prompt（1:1 iOS `buildPetDiaryPrompt`）：介绍 + 要求 + 我今天的状态
-     * （自然语言档位）+ 最近 5 条成长日志 + 已学技能 + 最近 3 个散步纪念品 + 输出约束。
+     * （自然语言档位）+ 最近 5 条成长日志 + 已学技能 + 最近 3 个散步纪念品 + 卷三共育/明信片/摸宠/多宠串门 + 输出约束。
      */
     internal fun buildPetDiaryPrompt(
         pet: CharacterPetEntity,
@@ -27,6 +29,8 @@ object PetDiaryPrompts {
         toneStyle: String = DEFAULT_TONE_STYLE,
         emojiPolicy: String = DEFAULT_EMOJI_POLICY,
         extraRules: String = "",
+        otherPets: List<CharacterPetEntity> = emptyList(),
+        nowMillis: Long = System.currentTimeMillis(),
     ): String {
         val lines = mutableListOf<String>()
         lines.add("你是一只叫${pet.name}的${pet.species.displayName}，性格${pet.personalityType.displayName}。")
@@ -74,6 +78,42 @@ object PetDiaryPrompts {
         if (recentSouvenirs.isNotEmpty()) {
             lines.add("")
             lines.add("最近散步捡到的宝贝：${recentSouvenirs.joinToString("、") { "${it.emoji}${it.name}" }}")
+        }
+
+        val md = pet.metadata
+        // 卷三 ①：近 24h 共育纸条（最多取后 2 条，排除 adopt）
+        val recentCoParentNotes = md.coParentNotes
+            .filter { it.actionKind != "adopt" && it.summary.isNotBlank() && nowMillis - it.timestamp in 0L..RECENT_WINDOW_MS }
+            .takeLast(2)
+        if (recentCoParentNotes.isNotEmpty()) {
+            lines.add("")
+            lines.add("## TA 替主人照看我的事")
+            for (note in recentCoParentNotes) lines.add("- ${note.summary}")
+        }
+
+        // 卷三 ②：近 24h 散步明信片（取最新 1 张）
+        val latestPostcard = md.walkPostcards
+            .lastOrNull { it.eventDescription.isNotBlank() && nowMillis - it.timestamp in 0L..RECENT_WINDOW_MS }
+        if (latestPostcard != null) {
+            lines.add("")
+            lines.add("## 今天散步去过的地方")
+            lines.add("- 去了${latestPostcard.landmarkRegion}的${latestPostcard.landmarkName}：${latestPostcard.eventDescription}")
+        }
+
+        // 卷三 ③：摸宠小习惯（>= 3 次）
+        val favZone = md.favoriteTouchZone
+        val favCount = md.touchCounts[favZone] ?: 0
+        val favZoneLabel = if (favZone.isNotBlank() && favCount >= 3) touchZoneChineseLabel(favZone) else null
+        if (favZoneLabel != null) {
+            lines.add("")
+            lines.add("我最喜欢被摸${favZoneLabel}，每次被摸都会开心呼噜。")
+        }
+
+        // 卷三 ④：多宠串门（最多列 3 只）
+        if (otherPets.isNotEmpty()) {
+            val mates = otherPets.take(3).joinToString("、") { "${it.name}（${it.species.displayName}）" }
+            lines.add("")
+            lines.add("家里还有其他小伙伴：${mates}，可以顺口写写和它们串门玩耍的小趣事。")
         }
 
         lines.add("")

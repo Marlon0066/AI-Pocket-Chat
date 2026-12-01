@@ -3,6 +3,12 @@ package com.situ.aichat.ui.pet
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.animation.core.EaseInOut
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -20,12 +26,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.data.local.entity.CharacterPetEntity
+import com.situ.aichat.pet.PetAppearanceCatalog
 import com.situ.aichat.pet.metadata
+import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.util.trimForMemoryLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -93,7 +104,10 @@ fun PetAnimationView(
     }
 }
 
-/** 从 [CharacterPetEntity] 直接创建（自动选动画状态 + 带当前装扮），1:1 iOS 便捷初始化。 */
+/**
+ * 从 [CharacterPetEntity] 直接创建：优先展示本地缓存的 3D `PORTRAIT` 证件照（`FilterQuality.High`，
+ * 已自带 3D 装扮故跳过 `PetCostumeOverlay` 防双叠）；未生成快照时原样回退既有精灵帧动画。
+ */
 @Composable
 fun PetAnimationView(
     pet: CharacterPetEntity,
@@ -102,6 +116,50 @@ fun PetAnimationView(
     isAnimating: Boolean = true,
     stateOverride: PetSpriteManager.AnimationState? = null,
 ) {
+    val context = LocalContext.current
+    val reduceMotion = rememberReduceMotion()
+    val snapshotRev by PetSnapshotStore.revision.collectAsStateWithLifecycle()
+    val appearanceHash = remember(pet.speciesRaw, pet.growthStageRaw, pet.petMetadataJson) {
+        PetAppearanceCatalog.appearanceHash(PetAppearanceCatalog.resolve(pet))
+    }
+    val snapshotBitmap by produceState(
+        initialValue = PetSnapshotStore.peekPortrait(pet.uuid, appearanceHash),
+        key1 = pet.uuid,
+        key2 = appearanceHash,
+        key3 = snapshotRev,
+    ) {
+        value = PetSnapshotStore.loadPortrait(context, pet.uuid, appearanceHash)
+    }
+    val portrait = snapshotBitmap
+    if (portrait != null) {
+        val breatheScale = if (isAnimating && !reduceMotion) {
+            val transition = rememberInfiniteTransition(label = "petPortraitBreathe")
+            transition.animateFloat(
+                initialValue = 1f,
+                targetValue = 1.028f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 1460, easing = EaseInOut),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "petPortraitScale",
+            ).value
+        } else {
+            1f
+        }
+        Box(modifier.size(size), contentAlignment = Alignment.Center) {
+            Image(
+                bitmap = portrait,
+                contentDescription = null,
+                modifier = Modifier.size(size).graphicsLayer {
+                    scaleX = breatheScale
+                    scaleY = breatheScale
+                },
+                contentScale = ContentScale.Fit,
+                filterQuality = FilterQuality.High,
+            )
+        }
+        return
+    }
     PetAnimationView(
         speciesRaw = pet.speciesRaw,
         stageRaw = pet.growthStageRaw,

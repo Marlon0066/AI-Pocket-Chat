@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,7 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,8 +66,8 @@ import com.situ.aichat.ui.gift.GiftColors
 import kotlinx.coroutines.launch
 
 /**
- * 宠物商店（💰 钱路 UI 壳·零业务逻辑改动）：按物种过滤 → 零食/装扮分段 →
- * 2 列暖陶卡片网格（3 态：购买/已拥有/金币不足）→ 点卡弹确认底片 → [PetShopService.purchase] → snackbar。
+ * 宠物商店（暖陶脸 · 💰 钱路原子壳零改）：
+ * 顶部常驻可折叠 3D 实时试穿舞台 + 零食/装扮/摆件 3 分段 + 2 列商品卡（装扮/摆件点卡先试穿、独立「购买」钮进原确认底片）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,12 +78,14 @@ fun PetShopScreen(
     val balance by viewModel.balance.collectAsStateWithLifecycle()
     val pet by viewModel.pet.collectAsStateWithLifecycle()
     val category by viewModel.selectedCategory.collectAsStateWithLifecycle()
+    val previewOverrides by viewModel.previewOverrides.collectAsStateWithLifecycle()
 
     val items = remember(pet, category) { viewModel.displayedItems(pet, category) }
     val inventory = pet?.metadata?.petInventory
 
     var confirmingItem by remember { mutableStateOf<PetItem?>(null) }
     var purchasing by remember { mutableStateOf(false) }
+    var stageExpanded by remember { mutableStateOf(true) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val appHaptics = LocalAppHaptics.current
@@ -100,6 +105,18 @@ fun PetShopScreen(
                 .background(colors.surface.base)
                 .grainSurface(),
         ) {
+            pet?.let { currentPet ->
+                PetTryOnStageCard(
+                    pet = currentPet,
+                    skin = "warm",
+                    expanded = stageExpanded,
+                    onToggleExpanded = { stageExpanded = !stageExpanded },
+                    overrides = previewOverrides,
+                    onResetPreview = { viewModel.resetPreview() },
+                    modifier = Modifier.padding(horizontal = AppSpacing.screenGutter, vertical = 6.dp),
+                )
+            }
+
             AppSegmentedControl(
                 options = PetItemCategory.entries,
                 selected = category,
@@ -112,7 +129,7 @@ fun PetShopScreen(
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(
                     start = AppSpacing.screenGutter,
                     end = AppSpacing.screenGutter,
@@ -124,7 +141,33 @@ fun PetShopScreen(
             ) {
                 items(items, key = { it.id }) { item ->
                     val owned = item.kind == PetItemKind.EQUIPPABLE && (inventory?.has(item.id) == true)
-                    PetShopItemCard(item = item, balance = balance, ownedEquippable = owned) { confirmingItem = item }
+                    val isPreview = previewOverrides.isPreviewing(item)
+                    PetShopItemCard(
+                        item = item,
+                        balance = balance,
+                        ownedEquippable = owned,
+                        isPreviewing = isPreview,
+                        onCardTap = {
+                            if (item.kind == PetItemKind.EQUIPPABLE) {
+                                appHaptics.selection()
+                                if (!stageExpanded) stageExpanded = true
+                                viewModel.togglePreview(item)
+                            } else {
+                                confirmingItem = item
+                            }
+                        },
+                        onBuyTap = {
+                            if (owned) {
+                                appHaptics.selection()
+                                scope.launch {
+                                    val verb = if (item.category == PetItemCategory.PROP) "摆上" else "佩戴"
+                                    snackbarHostState.showSnackbar("已拥有「${item.name}」，可去背包$verb")
+                                }
+                            } else {
+                                confirmingItem = item
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -178,7 +221,11 @@ internal fun petShopEffectDescription(item: PetItem): String = when (item.kind) 
         val parts = petBoostParts(item.statBoosts)
         if (parts.isEmpty()) "消耗品，使用一次即消耗" else "使用效果：${parts.joinToString(" · ")}"
     }
-    PetItemKind.EQUIPPABLE -> "永久拥有，可在背包页反复佩戴 / 摘下"
+    PetItemKind.EQUIPPABLE -> if (item.category == PetItemCategory.PROP) {
+        "永久拥有，可在背包页随时摆上 / 收起"
+    } else {
+        "永久拥有，可在背包页自由混搭佩戴 / 摘下"
+    }
 }
 
 @Composable
@@ -186,27 +233,46 @@ private fun PetShopItemCard(
     item: PetItem,
     balance: Int,
     ownedEquippable: Boolean,
-    onTap: () -> Unit,
+    isPreviewing: Boolean,
+    onCardTap: () -> Unit,
+    onBuyTap: () -> Unit,
 ) {
     val colors = AppTheme.colors
     val state = petBuyStateOf(item, balance, ownedEquippable)
+    val (badgeBg, badgeTint) = petItemBadgePalette(item)
+    val slotTag = petEquipSlotTag(item.equipSlot)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .appCardSurface()
-            .clickableScale(onClickLabel = item.name, onClick = onTap)
-            .padding(14.dp),
+            .then(if (isPreviewing) Modifier.border(1.5.dp, colors.accent.primary, AppShapes.large) else Modifier)
+            .clickableScale(onClickLabel = item.name, onClick = onCardTap)
+            .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            Modifier
-                .size(62.dp)
-                .clip(CircleShape)
-                .background(colors.accent.container),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(petItemIcon(item), contentDescription = null, tint = GiftColors.Gold, modifier = Modifier.size(30.dp))
+        Box(Modifier.fillMaxWidth()) {
+            Box(
+                Modifier
+                    .size(56.dp)
+                    .align(Alignment.Center)
+                    .clip(CircleShape)
+                    .background(badgeBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(petItemIcon(item), contentDescription = null, tint = badgeTint, modifier = Modifier.size(28.dp))
+            }
+            if (slotTag != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .clip(AppShapes.full)
+                        .background(colors.surface.sunken)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(slotTag, style = AppTypography.caption, color = colors.text.secondary)
+                }
+            }
         }
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -216,6 +282,7 @@ private fun PetShopItemCard(
                     fontWeight = FontWeight.SemiBold,
                     color = colors.text.primary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (item.isSignature) {
                     Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = GiftColors.Gold, modifier = Modifier.size(13.dp))
@@ -226,33 +293,40 @@ private fun PetShopItemCard(
                 style = AppTypography.caption,
                 color = colors.text.secondary,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(AppActionIcons.Coin, contentDescription = null, tint = GiftColors.Gold, modifier = Modifier.size(15.dp))
+            Icon(AppActionIcons.Coin, contentDescription = null, tint = GiftColors.Gold, modifier = Modifier.size(14.dp))
             Spacer(Modifier.size(3.dp))
             Text("${item.price}", style = AppTypography.amount, color = colors.text.primary)
             Spacer(Modifier.weight(1f))
-            BuyChip(state)
+            BuyChip(state = state, onClick = onBuyTap)
         }
     }
 }
 
 @Composable
-private fun BuyChip(state: PetBuyState) {
+private fun BuyChip(state: PetBuyState, onClick: () -> Unit) {
     val colors = AppTheme.colors
     val (bg, fg) = when (state) {
         PetBuyState.AVAILABLE -> colors.accent.primary to colors.accent.onPrimary
-        PetBuyState.ALREADY_OWNED, PetBuyState.INSUFFICIENT ->
-            colors.surface.sunken to colors.text.secondary
+        PetBuyState.ALREADY_OWNED, PetBuyState.INSUFFICIENT -> colors.surface.sunken to colors.text.secondary
     }
     Box(
         modifier = Modifier
-            .clip(AppShapes.full)
-            .background(bg)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .heightIn(min = 48.dp)
+            .clickableScale(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(state.label, style = AppTypography.caption, fontWeight = FontWeight.SemiBold, color = fg)
+        Box(
+            modifier = Modifier
+                .clip(AppShapes.full)
+                .background(bg)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+        ) {
+            Text(state.label, style = AppTypography.caption, fontWeight = FontWeight.SemiBold, color = fg)
+        }
     }
 }
 
@@ -279,10 +353,7 @@ private fun PetShopBuyConfirmSheet(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
-                    Modifier
-                        .size(54.dp)
-                        .clip(CircleShape)
-                        .background(colors.accent.container),
+                    Modifier.size(54.dp).clip(CircleShape).background(colors.accent.container),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(petItemIcon(item), contentDescription = null, tint = GiftColors.Gold, modifier = Modifier.size(28.dp))
@@ -299,11 +370,7 @@ private fun PetShopBuyConfirmSheet(
             }
 
             Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(AppShapes.medium)
-                    .background(colors.surface.sunken)
-                    .padding(14.dp),
+                Modifier.fillMaxWidth().clip(AppShapes.medium).background(colors.surface.sunken).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AmountRow("价格", item.price)
@@ -354,7 +421,6 @@ private fun AmountRow(label: String, amount: Int) {
     }
 }
 
-/** 金币胶囊（顶栏右上）。 */
 @Composable
 private fun CoinPill(balance: Int) {
     val colors = AppTheme.colors

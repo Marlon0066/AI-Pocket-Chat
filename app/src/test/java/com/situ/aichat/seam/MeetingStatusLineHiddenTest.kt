@@ -70,6 +70,7 @@ class MeetingStatusLineHiddenTest {
             deletionService = mockk(relaxed = true), messageRepo = mockk(relaxed = true),
             quickReplyService = mockk(relaxed = true), scheduleDao = scheduleDao,
             settingsRepository = settingsRepository,
+            settingsPreferences = mockk(relaxed = true),
         )
     }
 

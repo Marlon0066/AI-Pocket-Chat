@@ -25,7 +25,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.DiaryEntryWithComments
+import com.situ.aichat.ui.components.BundledEmptyArt
 import com.situ.aichat.ui.designsystem.AppTheme
+import com.situ.aichat.util.EmptyArtKey
 import java.time.YearMonth
 import java.time.ZoneId
 
@@ -77,7 +79,12 @@ internal fun DiaryEmptyState(action: @Composable () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("📖", style = AppTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {}) // 装饰压停
+        BundledEmptyArt(
+            key = EmptyArtKey.DIARY,
+            fallback = {
+                Text("📖", style = AppTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {})
+            },
+        )
         Spacer(Modifier.height(12.dp))
         Text(stringResource(R.string.diary_empty_title), style = AppTheme.typography.titleSmall, color = AppTheme.colors.text.primary)
         Spacer(Modifier.height(6.dp))

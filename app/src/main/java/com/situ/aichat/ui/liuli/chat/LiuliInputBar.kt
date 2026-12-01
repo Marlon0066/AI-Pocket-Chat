@@ -12,6 +12,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,11 +29,14 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
@@ -70,6 +75,8 @@ internal fun LiuliInputBar(
     onSend: (String) -> Boolean,
     panelOpen: Boolean,
     onTogglePanel: () -> Unit,
+    /** 图纸 2026-11-29 L7：点输入框（被动 Initial 观察）/ 发消息 / 录音时自动收起「+」悬浮小窗。 */
+    onDismissPlusMenu: () -> Unit = {},
     inputFieldModifier: Modifier,
     characterName: String,
     replyTarget: MessageEntity?,
@@ -131,7 +138,7 @@ internal fun LiuliInputBar(
         }
         when {
             offlineImmersiveInput -> Box(Modifier.liuliGlass(LiuliShapes.medium, dark = dark)) {
-                OfflineImmersiveInputView(onSend = { onSend(it) }, themeColor = offlineThemeColor)
+                OfflineImmersiveInputView(onSend = { onDismissPlusMenu(); onSend(it) }, themeColor = offlineThemeColor)
             }
             // 录好待发 → 草稿条顶替输入胶囊（录制已结束、无活动手势，可整条替换·照抄暖陶互斥）；
             // 卷二C C6c：换琉璃版 56 高玻璃胶囊，**发送球留在胶囊外**、位置与三片行同（§4.12）。
@@ -149,7 +156,7 @@ internal fun LiuliInputBar(
                     modifier = Modifier.weight(1f),
                 )
                 LiuliSendButton(
-                    onClick = onSendDraft,
+                    onClick = { onDismissPlusMenu(); onSendDraft() },
                     contentDescription = stringResource(R.string.a11y_send_voice_message),
                 )
             }
@@ -159,6 +166,7 @@ internal fun LiuliInputBar(
                 onSend = onSend,
                 panelOpen = panelOpen,
                 onTogglePanel = onTogglePanel,
+                onDismissPlusMenu = onDismissPlusMenu,
                 inputFieldModifier = inputFieldModifier,
                 replyTarget = replyTarget,
                 quoteHint = quoteHint,
@@ -186,6 +194,8 @@ private fun LiuliInputRow(
     onSend: (String) -> Boolean,
     panelOpen: Boolean,
     onTogglePanel: () -> Unit,
+    /** 图纸 2026-11-29 L7：点输入框（被动 Initial 观察）/ 发消息 / 录音时自动收起「+」悬浮小窗。 */
+    onDismissPlusMenu: () -> Unit = {},
     inputFieldModifier: Modifier,
     replyTarget: MessageEntity?,
     quoteHint: QuoteTextOnlyHintState,
@@ -202,6 +212,7 @@ private fun LiuliInputRow(
     reduceMotion: Boolean,
 ) {
     val haptics = LocalAppHaptics.current
+    val currentDismissPlusMenu by rememberUpdatedState(onDismissPlusMenu)
     val plusRotation by animateFloatAsState(
         targetValue = if (panelOpen) PLUS_OPEN_DEGREES else 0f,
         animationSpec = if (reduceMotion) snap() else tween(PLUS_ROTATE_MS),
@@ -241,7 +252,15 @@ private fun LiuliInputRow(
                 LiuliInputField(
                     value = input,
                     onValueChange = onInputChange,
-                    modifier = inputFieldModifier.weight(1f),
+                    modifier = inputFieldModifier
+                        .weight(1f)
+                        .pointerInput(panelOpen) {
+                            if (!panelOpen) return@pointerInput
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                currentDismissPlusMenu()
+                            }
+                        },
                     hidePlaceholder = hidePlaceholder,
                     blurEnabled = !voiceRecording,
                 )
@@ -284,6 +303,7 @@ private fun LiuliInputRow(
             if (showSend) {
                 LiuliSendButton(
                     onClick = {
+                        onDismissPlusMenu()
                         // A-7：受理只发触觉——清空由调用方（liuliSendHandler）在飞入握手时 commit，
                         // 否则输入框先空、飞行泡的「源文字」层就没得抄了。闸关时 commit 同帧发生。
                         if (onSend(input)) haptics.light()
@@ -294,8 +314,12 @@ private fun LiuliInputRow(
                     hasMicPermission = micPermissionGranted,
                     onRequestPermission = onRequestMicPermission,
                     blocked = replyTarget != null,
-                    onBlocked = { quoteHint.trigger() },
+                    onBlocked = {
+                        onDismissPlusMenu()
+                        quoteHint.trigger()
+                    },
                     onStartRecording = {
+                        onDismissPlusMenu()
                         haptics.medium()
                         onStartRecording()
                     },

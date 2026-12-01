@@ -78,7 +78,10 @@ internal class MemoryAnalysisTrigger(
         userName: String,
         /** 本轮日志关联（四期·图纸三·可选尾参）：launch 时带上，下游 LLM 调用的日志归到这一轮。 */
         trace: LogTrace? = null,
+        /** 热聊缓存冻结（图纸 §2.2）：为 true 时跳过中途摘要写回，留待闲时收口统一处理。 */
+        deferPrefixWrite: Boolean = false,
     ) {
+        if (deferPrefixWrite) return
         if (isSummarizing) return
         val interval = settings.autoSummarizeInterval
         if (interval <= 0) return
@@ -150,6 +153,7 @@ internal class MemoryAnalysisTrigger(
                     userName = userName,
                 )
                 conversationRepo.recordMemorySummaryResult(conversationUuid, success = true, now = System.currentTimeMillis())
+                conversationRepo.clearWindowAnchorAndDraft(conversationUuid)
                 return
             } catch (_: MemorySummaryError) {
                 // 验证失败（空/过短）是确定性的，重试结果不会变，直接跳出进入失败兜底
@@ -175,6 +179,8 @@ internal class MemoryAnalysisTrigger(
         userName: String,
         /** 本轮日志关联（四期·图纸三·可选尾参）：launch 时带上，下游 LLM 调用的日志归到这一轮。 */
         trace: LogTrace? = null,
+        /** 热聊缓存冻结（图纸 §2.2）：为 true 时计数器照常递增，仅延后 LLM 抽取写回至闲时收口。 */
+        deferPrefixWrite: Boolean = false,
     ) {
         if (!settings.growthSystemEnabled) return
         val interval = settings.structuredMemoryInterval
@@ -190,6 +196,7 @@ internal class MemoryAnalysisTrigger(
                 inc
             } ?: return@launch
 
+            if (deferPrefixWrite) return@launch
             // 触发判定
             if (isExtractingStructuredMemory) return@launch
             val rounds = incremented.roundsSinceLastExtraction

@@ -17,6 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -28,7 +30,10 @@ import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.DiaryCommentEntity
 import com.situ.aichat.data.local.entity.DiaryEntryEntity
 import com.situ.aichat.data.model.DiaryVisibility
+import com.situ.aichat.ui.components.BundledArtImage
 import com.situ.aichat.ui.designsystem.AppTheme
+import com.situ.aichat.util.BundledArt
+import com.situ.aichat.util.StampArt
 
 // 日记详情的内容件（两张脸共用；信笺材质由外面给·方向 C 升级）。
 
@@ -66,11 +71,43 @@ internal fun DiaryDetailBody(
         modifier = Modifier
             .fillMaxWidth()
             .then(letterSurface)
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        DiaryLetterTopRule()
+        // 顶部双线与晴空邮票同排成信头行，确保正文首行恒位于 36dp 邮票下方零压字。
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            DiaryLetterTopRule(modifier = Modifier.weight(1f))
+            BundledArtImage(
+                assetPath = BundledArt.stampAssetPath(StampArt.POSTAGE_SKY),
+                maxEdgeDp = 48.dp,
+                modifier = Modifier
+                    .size(36.dp)
+                    .graphicsLayer { rotationZ = 5f },
+                contentScale = ContentScale.Fit,
+                contentDescription = null,
+                alpha = 0.92f,
+            )
+        }
         body()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            BundledArtImage(
+                assetPath = BundledArt.stampAssetPath(StampArt.BOTANICAL_GOLD),
+                maxEdgeDp = 48.dp,
+                modifier = Modifier
+                    .size(36.dp)
+                    .graphicsLayer { rotationZ = -5f },
+                contentScale = ContentScale.Fit,
+                contentDescription = null,
+                alpha = 0.88f,
+            )
+        }
     }
 }
 

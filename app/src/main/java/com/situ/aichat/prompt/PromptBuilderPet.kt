@@ -1,6 +1,8 @@
 package com.situ.aichat.prompt
 
 import com.situ.aichat.data.local.entity.CharacterPetEntity
+import com.situ.aichat.pet.PetAppearanceCatalog
+import com.situ.aichat.pet.PetEquipSlot
 import com.situ.aichat.pet.PetGrowthStage
 import com.situ.aichat.pet.PetItemCatalog
 import com.situ.aichat.pet.PetNeglectPhase
@@ -13,15 +15,19 @@ import com.situ.aichat.pet.personalityType
 import com.situ.aichat.pet.species
 import com.situ.aichat.pet.growthStage
 
+private const val RECENT_WINDOW_MS = 86_400_000L
+
 /**
  * 宠物状态提示词模块（1:1 iOS `PromptBuilder+Pet.buildPetContent`）。让角色聊天时自然提到宠物、对状态做出
  * 反应、用 `[PET:内容]` 让宠物简短说话（ReplyParser 已解析 [PET:]）。宠物系统关闭或角色无宠物 → 空串。
  *
  * Android 适配：iOS 读 `ctx.character.pet`；这里调用方查好 `ctx.pet`（CharacterPetEntity?）+ `ctx.otherPets`
- * （其他角色宠物社交信息）传入。**用品/购买行（正佩戴装扮 + 最近 24h 购买）依赖 M10 货币系统 → P9 接入，
- * 现返回空**（无商店即无装扮/购买，自然降级）。
+ * （其他角色宠物社交信息）传入。卷三同步注入 4 槽装扮、近 24h 共育纸条、散步明信片与摸宠小习惯。
  */
-internal fun buildPetContent(ctx: PromptBuilder.BuildContext): String {
+internal fun buildPetContent(ctx: PromptBuilder.BuildContext): String =
+    buildPetContent(ctx, System.currentTimeMillis())
+
+internal fun buildPetContent(ctx: PromptBuilder.BuildContext, nowMillis: Long): String {
     if (!ctx.appSettings.petSystemEnabled) return ""
     val pet = ctx.pet ?: return ""
     val user = ctx.resolvedUserName
@@ -72,11 +78,18 @@ internal fun buildPetContent(ctx: PromptBuilder.BuildContext): String {
         lines.add("${pet.name} 之前离家出走，最近才被找回来。信任度正在恢复（${(trust * 100).toInt()}%）。要温柔耐心一点。")
     }
 
-    // 用品状态（正佩戴 + 最近 24h 购入）——P9.3c 接入：正佩戴从 ctx.pet 派生，最近购买由 PetInventoryPromptService 预查注入。
+    // 用品状态（正佩戴 4 槽装扮/摆件 + 最近 24h 购入）
     val inventoryLines = buildPetInventoryLines(pet, ctx)
     if (inventoryLines.isNotEmpty()) {
         lines.add("")
         lines.addAll(inventoryLines)
+    }
+
+    // 卷三灵魂注入：近 24h 共育纸条 / 散步明信片 / 摸宠小习惯（均以 "- " 开头，零触碰 DirtyMessageDetector）
+    val lifeLines = buildPetRecentLifeLines(pet, user, nowMillis)
+    if (lifeLines.isNotEmpty()) {
+        lines.add("")
+        lines.addAll(lifeLines)
     }
 
     val otherPetsInfo = buildOtherPetsInfo(ctx)
@@ -136,10 +149,7 @@ private fun buildOtherPetsInfo(ctx: PromptBuilder.BuildContext): String {
 }
 
 /**
- * 正佩戴装扮 + 最近 24h 购买（1:1 iOS `buildPetInventoryLines`）。
- * - 正佩戴：从 `pet.metadata.petInventory.equippedItemId` 查 [PetItemCatalog] 物品名（纯派生）。
- * - 最近购买：由 [com.situ.aichat.pet.PetInventoryPromptService] 预查 .petShop 流水 + 去重 isPetMessage 后注入
- *   [PromptBuilder.BuildContext.petRecentPurchaseNames]（安卓适配：iOS 在同步构建里直接查库，安卓异步预算）。
+ * 正佩戴 4 槽装扮/摆件 + 最近 24h 购买（卷三升级自单槽 `equippedItemId`）。
  */
 private fun buildPetInventoryLines(
     pet: CharacterPetEntity,
@@ -147,11 +157,23 @@ private fun buildPetInventoryLines(
 ): List<String> {
     val lines = ArrayList<String>()
     val user = ctx.resolvedUserName
+    val resolved = PetAppearanceCatalog.resolve(pet)
 
-    // 正在佩戴的装扮
-    pet.metadata.petInventory.equippedItemId
-        ?.let { PetItemCatalog.find(it) }
-        ?.let { lines.add("- 正戴着：${it.name}——$user 给 ${pet.name} 买的") }
+    val wornNames = listOfNotNull(
+        PetItemCatalog.findBySlotAndMesh(PetEquipSlot.HEAD, resolved.headAccId)?.name,
+        PetItemCatalog.findBySlotAndMesh(PetEquipSlot.NECK, resolved.neckAccId)?.name,
+        PetItemCatalog.findBySlotAndMesh(PetEquipSlot.BACK, resolved.backAccId)?.name,
+    )
+    if (wornNames.isNotEmpty()) {
+        lines.add("- 正戴着：${wornNames.joinToString("、")}——$user 给 ${pet.name} 买的")
+    }
+
+    val propName = resolved.propAccId
+        .takeIf { it != "lamp" && it != "none" }
+        ?.let { PetItemCatalog.findBySlotAndMesh(PetEquipSlot.PROP, it)?.name }
+    if (propName != null) {
+        lines.add("- 小窝里摆着：$propName")
+    }
 
     // 最近 24 小时用户给宠物买的东西（已去重 isPetMessage 提过的）
     val recentItems = ctx.petRecentPurchaseNames
@@ -159,6 +181,48 @@ private fun buildPetInventoryLines(
         lines.add("- 最近 24 小时 $user 给 ${pet.name} 买的东西：${recentItems.joinToString("、")}。你可以自然地提到，表示你注意到了。")
     }
     return lines
+}
+
+/** 卷三近期生活线索：近 24h 共育纸条（排除 adopt）+ 近 24h 散步明信片 + 摸宠小习惯（>=3 次）。 */
+private fun buildPetRecentLifeLines(
+    pet: CharacterPetEntity,
+    user: String,
+    nowMillis: Long,
+): List<String> {
+    val lines = ArrayList<String>()
+    val md = pet.metadata
+
+    md.coParentNotes
+        .lastOrNull { it.actionKind != "adopt" && nowMillis - it.timestamp in 0L..RECENT_WINDOW_MS }
+        ?.takeIf { it.summary.isNotBlank() }
+        ?.let { note ->
+            lines.add("- 最近你替${user}照看过${pet.name}：${note.summary}（聊天时可以顺口提一句）")
+        }
+
+    md.walkPostcards
+        .lastOrNull { nowMillis - it.timestamp in 0L..RECENT_WINDOW_MS }
+        ?.takeIf { it.eventDescription.isNotBlank() }
+        ?.let { pc ->
+            lines.add("- ${pet.name}最近去了${pc.landmarkRegion}·${pc.landmarkName}散步：${pc.eventDescription}")
+        }
+
+    val fav = md.favoriteTouchZone
+    val favCount = md.touchCounts[fav] ?: 0
+    if (fav.isNotBlank() && favCount >= 3) {
+        val zoneLabel = touchZoneChineseLabel(fav)
+        if (zoneLabel != null) {
+            lines.add("- ${pet.name}最喜欢被摸${zoneLabel}，一摸就呼噜撒娇")
+        }
+    }
+    return lines
+}
+
+internal fun touchZoneChineseLabel(zone: String): String? = when (zone) {
+    "head" -> "小脑袋"
+    "cheek" -> "小下巴"
+    "belly" -> "小肚皮"
+    "tail" -> "小尾巴"
+    else -> null
 }
 
 /** 性格行为描述（1:1 iOS `personalityBehaviorDescription`）。 */

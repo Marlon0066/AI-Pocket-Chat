@@ -17,7 +17,6 @@ import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
@@ -27,6 +26,7 @@ import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -35,11 +35,12 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
 import com.situ.aichat.R
 import com.situ.aichat.data.repository.PetRepository
 import com.situ.aichat.data.repository.SettingsRepository
@@ -51,14 +52,11 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import java.time.LocalTime
 
 /**
- * 宠物状态小组件（P11.3 · M19；1:1 iOS `PetWidget` 小号 + 中号）。主屏显示宠物精灵图 + 名字 + 心情，
- * 心情底色随状态变化。小号点击打开宠物详情；中号加迷你状态条 + feed/pet 快捷操作（1:1 iOS `PetWidgetMediumView`）。
- *
- * **安卓地道适配**：同进程直接读 Room（[PetRepository]，经 Hilt EntryPoint），不照搬 iOS App Group 桥；
- * 装扮 overlay 暂不在小组件渲染（Glance/RemoteViews 无法叠 Compose Canvas 矢量装扮，App 内仍展示）；
- * iOS systemSmall/systemMedium 两档 → 安卓单 provider + 响应式尺寸（用户缩放，地道做法）。
+ * 宠物状态拍立得小组件（卷三 §4.5）：带昼夜微光与暖白拍立得相纸框的高清 3D 桌宠窗，
+ * 展示软萌近况或 TA 的共育留痕，中号彻底移除生硬进度条、改精简软状态轻标与快捷互动钮。
  */
 class PetGlanceWidget : GlanceAppWidget() {
 
@@ -74,24 +72,19 @@ class PetGlanceWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val deps = EntryPointAccessors.fromApplication(context, PetWidgetDeps::class.java)
         val data = pickWidgetPet(deps.petRepository(), deps.settingsRepository())
-        val bitmap = data?.let { loadPetSpriteBitmap(context, it.speciesRaw, it.growthStageRaw) }
+        val bitmap = data?.let { loadPetWidgetBitmap(context, it) }
+        val phaseTint = dayPhaseTint(LocalTime.now().hour)
         provideContent {
             GlanceTheme {
                 when {
                     data == null -> NoPetContent(context)
-                    LocalSize.current.width >= MEDIUM_THRESHOLD -> PetMediumContent(context, data, bitmap)
-                    else -> PetSmallContent(context, data, bitmap)
+                    LocalSize.current.width >= MEDIUM_THRESHOLD -> PetMediumContent(context, data, bitmap, phaseTint)
+                    else -> PetSmallContent(context, data, bitmap, phaseTint)
                 }
             }
         }
     }
 
-    /**
-     * 选最近互动的宠物（1:1 iOS「最后同步的那只」语义；lastInteractionDate 缺则回退 adoptedDate）。
-     * C1#3：转小组件快照前先**现算时间衰减**（[PetCareService.applyDecay] 纯变换·不写库），让小组件即使在 App 被
-     * HyperOS 杀后、靠 30 分周期 worker 重渲染时也按当前时间显示新鲜的饥饿/清洁/心情，而非 DB 里的陈旧静态值。
-     * 真正的衰减写库仍由回前台维护负责（此处变换的实体丢弃，不双扣）。
-     */
     private suspend fun pickWidgetPet(repo: PetRepository, settingsRepo: SettingsRepository): PetWidgetData? {
         val pets = repo.getAll()
         if (pets.isEmpty()) return null
@@ -100,75 +93,114 @@ class PetGlanceWidget : GlanceAppWidget() {
         return PetCareService.applyDecay(pet, settings).toPetWidgetData()
     }
 
-    private companion object {
-        val SMALL_SIZE = DpSize(110.dp, 110.dp)
-        val MEDIUM_SIZE = DpSize(250.dp, 110.dp)
-        val MEDIUM_THRESHOLD = 200.dp
+    companion object {
+        private val SMALL_SIZE = DpSize(110.dp, 110.dp)
+        private val MEDIUM_SIZE = DpSize(250.dp, 110.dp)
+        private val MEDIUM_THRESHOLD = 200.dp
+
+        /** 昼夜微光底色（纯函数，单测锁定 4 时段）：清晨 / 午后 / 日落 / 深夜。 */
+        internal fun dayPhaseTint(hour: Int): Color = when (hour) {
+            in 6..10 -> Color(0x22FFD59A)
+            in 11..16 -> Color(0x1CFFE4B8)
+            in 17..20 -> Color(0x26FF9E7D)
+            else -> Color(0x2E5C6BC0)
+        }
     }
 }
 
-// MARK: - 小号布局（精灵图 + 名字 + 心情）
+// MARK: - 小号布局（拍立得相纸框 + 宠物名 + 单行软萌近况）
 
 @Composable
-private fun PetSmallContent(context: Context, data: PetWidgetData, bitmap: Bitmap?) {
-    WidgetSurface(onBodyClick = actionStartActivity(PetWidgetIntents.openPetDetail(context, data.characterUuid)), tint = data.mood.tint()) {
+private fun PetSmallContent(context: Context, data: PetWidgetData, bitmap: Bitmap?, phaseTint: Color) {
+    WidgetSurface(
+        onBodyClick = actionStartActivity(PetWidgetIntents.openPetDetail(context, data.characterUuid)),
+        tint = phaseTint,
+    ) {
         Column(
-            modifier = GlanceModifier.fillMaxSize().padding(8.dp),
+            modifier = GlanceModifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            PetSprite(bitmap, 72.dp)
-            Spacer(GlanceModifier.height(6.dp))
+            PolaroidPetFrame(bitmap, 56.dp)
+            Spacer(GlanceModifier.height(3.dp))
             Text(
                 text = data.petName,
                 maxLines = 1,
-                style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center),
+                style = TextStyle(
+                    color = GlanceTheme.colors.onSurface,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                ),
             )
             Text(
-                text = context.getString(data.mood.labelRes()),
+                text = displaySubtitle(context, data),
                 maxLines = 1,
-                style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp, textAlign = TextAlign.Center),
+                style = TextStyle(
+                    color = GlanceTheme.colors.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center,
+                ),
             )
         }
     }
 }
 
-// MARK: - 中号布局（精灵图 + 名字/心情 + 操作 + 迷你状态条）
+// MARK: - 中号布局（拍立得相纸框 + 名字/近况或共育留痕/软状态轻标 + 圆润互动钮）
 
 @Composable
-private fun PetMediumContent(context: Context, data: PetWidgetData, bitmap: Bitmap?) {
-    WidgetSurface(onBodyClick = actionStartActivity(PetWidgetIntents.openPetDetail(context, data.characterUuid)), tint = data.mood.tint()) {
-        Column(
+private fun PetMediumContent(context: Context, data: PetWidgetData, bitmap: Bitmap?, phaseTint: Color) {
+    val statSummary = buildString {
+        append(context.getString(R.string.pet_widget_stat_satiety))
+        append((100 - data.hunger).coerceIn(0, 100))
+        append(" · ")
+        append(context.getString(R.string.pet_widget_stat_clean))
+        append(data.cleanliness.coerceIn(0, 100))
+        append(" · ")
+        append(context.getString(R.string.pet_widget_stat_mood))
+        append(data.happiness.coerceIn(0, 100))
+    }
+    WidgetSurface(
+        onBodyClick = actionStartActivity(PetWidgetIntents.openPetDetail(context, data.characterUuid)),
+        tint = phaseTint,
+    ) {
+        Row(
             modifier = GlanceModifier.fillMaxSize().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                PetSprite(bitmap, 56.dp)
-                Spacer(GlanceModifier.width(10.dp))
-                Column(modifier = GlanceModifier.defaultWeight()) {
-                    Text(
-                        text = data.petName,
-                        maxLines = 1,
-                        style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold),
-                    )
-                    Text(
-                        text = context.getString(data.mood.labelRes()),
-                        maxLines = 1,
-                        style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
-                    )
-                }
-                Spacer(GlanceModifier.width(8.dp))
-                PetActionArea(context, data)
+            PolaroidPetFrame(bitmap, 74.dp)
+            Spacer(GlanceModifier.width(10.dp))
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                Text(
+                    text = data.petName,
+                    maxLines = 1,
+                    style = TextStyle(
+                        color = GlanceTheme.colors.onSurface,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+                Spacer(GlanceModifier.height(2.dp))
+                Text(
+                    text = displaySubtitle(context, data),
+                    maxLines = 2,
+                    style = TextStyle(
+                        color = GlanceTheme.colors.onSurfaceVariant,
+                        fontSize = 11.sp,
+                    ),
+                )
+                Spacer(GlanceModifier.height(6.dp))
+                Text(
+                    text = statSummary,
+                    maxLines = 1,
+                    style = TextStyle(
+                        color = GlanceTheme.colors.onSurfaceVariant,
+                        fontSize = 10.sp,
+                    ),
+                )
             }
-            Spacer(GlanceModifier.height(12.dp))
-            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // 饥饿条显示饱食度（100 - hunger），1:1 iOS。
-                MiniStatBar("🍖", 100 - data.hunger, COLOR_ORANGE, GlanceModifier.defaultWeight())
-                Spacer(GlanceModifier.width(10.dp))
-                MiniStatBar("❤️", data.happiness, COLOR_PINK, GlanceModifier.defaultWeight())
-                Spacer(GlanceModifier.width(10.dp))
-                MiniStatBar("💧", data.cleanliness, COLOR_CYAN, GlanceModifier.defaultWeight())
-            }
+            Spacer(GlanceModifier.width(8.dp))
+            PetActionArea(context, data)
         }
     }
 }
@@ -185,9 +217,17 @@ private fun PetActionArea(context: Context, data: PetWidgetData) {
         }
     } else {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            ActionButton("🍖", actionStartActivity(PetWidgetIntents.openPetAction(context, data.characterUuid, PetWidgetIntents.ACTION_FEED)))
+            ActionButton(
+                emoji = "🍖",
+                a11y = context.getString(R.string.pet_widget_action_feed_a11y),
+                onClick = actionStartActivity(PetWidgetIntents.openPetAction(context, data.characterUuid, PetWidgetIntents.ACTION_FEED)),
+            )
             Spacer(GlanceModifier.height(6.dp))
-            ActionButton("🤚", actionStartActivity(PetWidgetIntents.openPetAction(context, data.characterUuid, PetWidgetIntents.ACTION_PET)))
+            ActionButton(
+                emoji = "🤚",
+                a11y = context.getString(R.string.pet_widget_action_pet_a11y),
+                onClick = actionStartActivity(PetWidgetIntents.openPetAction(context, data.characterUuid, PetWidgetIntents.ACTION_PET)),
+            )
         }
     }
 }
@@ -213,7 +253,7 @@ private fun NoPetContent(context: Context) {
 
 // MARK: - 复用片段
 
-/** 主题底色 + 半透明心情色调层 + 整块点击区（深浅皆可读）。 */
+/** 主题底色 + 昼夜微光层 + 整块点击区（深浅皆可读）。 */
 @Composable
 private fun WidgetSurface(onBodyClick: Action, tint: Color, content: @Composable () -> Unit) {
     Box(
@@ -225,52 +265,57 @@ private fun WidgetSurface(onBodyClick: Action, tint: Color, content: @Composable
     }
 }
 
+/** 暖白拍立得相纸框（下白边略厚模拟真实相纸），内置 3D 证件照或回退爪印。 */
 @Composable
-private fun PetSprite(bitmap: Bitmap?, size: Dp) {
-    if (bitmap != null) {
-        Image(provider = ImageProvider(bitmap), contentDescription = null, modifier = GlanceModifier.size(size))
-    } else {
-        Text("🐾", style = TextStyle(fontSize = 30.sp, textAlign = TextAlign.Center))
-    }
-}
-
-@Composable
-private fun ActionButton(emoji: String, onClick: Action) {
+private fun PolaroidPetFrame(bitmap: Bitmap?, frameSize: Dp) {
     Box(
-        modifier = GlanceModifier.size(32.dp).cornerRadius(16.dp).background(GlanceTheme.colors.secondaryContainer).clickable(onClick),
+        modifier = GlanceModifier
+            .size(frameSize)
+            .cornerRadius(12.dp)
+            .background(POLAROID_PAPER)
+            .padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(emoji, style = TextStyle(fontSize = 15.sp))
+        if (bitmap != null) {
+            Image(
+                provider = ImageProvider(bitmap),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = GlanceModifier.fillMaxSize().cornerRadius(8.dp),
+            )
+        } else {
+            Text("🐾", style = TextStyle(fontSize = 26.sp, textAlign = TextAlign.Center))
+        }
     }
 }
 
 @Composable
-private fun MiniStatBar(emoji: String, value: Int, color: Color, modifier: GlanceModifier) {
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(emoji, style = TextStyle(fontSize = 9.sp))
-        Spacer(GlanceModifier.width(3.dp))
-        LinearProgressIndicator(
-            progress = value.coerceIn(0, 100) / 100f,
-            modifier = GlanceModifier.defaultWeight().height(5.dp),
-            color = ColorProvider(color),
-            backgroundColor = ColorProvider(color.copy(alpha = 0.2f)),
-        )
+private fun ActionButton(emoji: String, a11y: String, onClick: Action) {
+    Box(
+        modifier = GlanceModifier
+            .size(36.dp)
+            .cornerRadius(18.dp)
+            .background(GlanceTheme.colors.secondaryContainer)
+            .semantics { contentDescription = a11y }
+            .clickable(onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(emoji, style = TextStyle(fontSize = 16.sp))
     }
 }
 
-private val COLOR_ORANGE = Color(0xFFFF9500)
-private val COLOR_PINK = Color(0xFFFF2D55)
-private val COLOR_CYAN = Color(0xFF00C7BE)
+/** 近况副标优先级：散步中优先 → 近 24h 共育纸条 → 软状态短句 → 心情兜底。 */
+internal fun displaySubtitle(context: Context, data: PetWidgetData): String =
+    if (data.isWalking) {
+        context.getString(R.string.pet_widget_mood_walking)
+    } else {
+        data.coParentSnippet.takeIf { it.isNotBlank() }
+            ?: data.statusHeadline.takeIf { it.isNotBlank() }
+            ?: context.getString(data.mood.labelRes())
+    }
 
-/** 心情半透明色调（叠主题底色上）。色相对齐 iOS moodGradientColors：散步/开心暖桃、饿/脏琥珀、不开心灰蓝、安静蓝。 */
-private fun PetWidgetMood.tint(): Color = when (this) {
-    PetWidgetMood.WALKING, PetWidgetMood.HAPPY -> Color(0x33FF8A65)
-    PetWidgetMood.HUNGRY, PetWidgetMood.DIRTY -> Color(0x33FFB300)
-    PetWidgetMood.SAD -> Color(0x335C6BC0)
-    PetWidgetMood.CALM -> Color(0x334F9BFF)
-}
+private val POLAROID_PAPER = Color(0xFFFDFBF7)
 
-/** 心情文案资源（1:1 iOS moodText 六态）。 */
 private fun PetWidgetMood.labelRes(): Int = when (this) {
     PetWidgetMood.WALKING -> R.string.pet_widget_mood_walking
     PetWidgetMood.HUNGRY -> R.string.pet_widget_mood_hungry

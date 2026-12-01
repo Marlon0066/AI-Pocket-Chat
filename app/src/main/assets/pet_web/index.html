@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>3D Pet Collectible Stage</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #EFE1CE;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* D-9: inset 4px on all edges to prevent Android WebView full-viewport WebGL black-screen & touch loss */
+  canvas#gl {
+    display: block;
+    position: fixed !important;
+    left: 4px !important;
+    top: 4px !important;
+    width: calc(100% - 8px) !important;
+    height: calc(100% - 8px) !important;
+  }
+</style>
+<script>
+  (function () {
+    try {
+      var q = new URLSearchParams(window.location.search || '');
+      var skin = q.get('skin') === 'liuli' ? 'liuli' : 'warm';
+      var dark = q.get('dark') === '1';
+      var bg = skin === 'liuli'
+        ? (dark ? '#101628' : '#E1EBF8')
+        : (dark ? '#191516' : '#EFE1CE');
+      document.documentElement.style.background = bg;
+      window.__PET_INIT_BG__ = bg;
+    } catch (_) {}
+    window.onerror = function (msg) {
+      try {
+        if (window.AndroidBridge && window.AndroidBridge.onError) {
+          window.AndroidBridge.onError(String(msg || 'js_error'));
+        }
+      } catch (_) {}
+      return false;
+    };
+    window.addEventListener('unhandledrejection', function () {
+      try {
+        if (window.AndroidBridge && window.AndroidBridge.onError) {
+          window.AndroidBridge.onError('promise_rejection');
+        }
+      } catch (_) {}
+    });
+  })();
+</script>
+</head>
+<body>
+<script>
+  if (window.__PET_INIT_BG__) {
+    document.body.style.background = window.__PET_INIT_BG__;
+  }
+</script>
+<canvas id="gl"></canvas>
+<script src="../world_web/three.min.js"></script>
+<script src="pet_textures.js"></script>
+<script src="pet_species.js"></script>
+<script src="pet_accessories.js"></script>
+<script src="pet_engine.js"></script>
+</body>
+</html>

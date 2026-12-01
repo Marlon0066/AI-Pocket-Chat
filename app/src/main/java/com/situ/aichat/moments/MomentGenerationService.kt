@@ -27,7 +27,9 @@ import com.situ.aichat.diagnostics.LogSource
 import com.situ.aichat.gift.GiftMomentQueueService
 import com.situ.aichat.pet.PetNeglectPhase
 import com.situ.aichat.pet.PetShopMomentQueueService
+import com.situ.aichat.pet.PetWarmMomentQueueService
 import com.situ.aichat.pet.growthStage
+import com.situ.aichat.pet.metadata
 import com.situ.aichat.pet.neglectPhase
 import com.situ.aichat.pet.species
 import com.situ.aichat.prompt.GeneratedContentValidator
@@ -89,10 +91,16 @@ class MomentGenerationService @Inject constructor(
     private val conversationDao: ConversationDao,
 ) {
     private var worldBookAmbient: com.situ.aichat.worldbook.WorldBookAmbientInjector? = null
+    private var petWarmMomentQueue: PetWarmMomentQueueService? = null
 
     @Inject
     fun bindWorldBookAmbient(injector: com.situ.aichat.worldbook.WorldBookAmbientInjector) {
         worldBookAmbient = injector
+    }
+
+    @Inject
+    fun bindPetWarmMomentQueue(queue: PetWarmMomentQueueService) {
+        petWarmMomentQueue = queue
     }
 
     private data class GateState(val running: Boolean, val startedAt: Long)
@@ -186,7 +194,12 @@ class MomentGenerationService @Inject constructor(
         // → 注入英文灵感段 + triggerType=pet_shop_purchase（代表物品**不**存 relatedGiftId，仅 hint 入 prompt=iOS）。
         val giftBranch = giftQueue.resolveGiftBranch(character, nowMillis)
         val petShopBranch = if (giftBranch == null) petShopQueue.resolveMomentBranch(character, nowMillis) else null
-        val inspiration = giftBranch?.promptHint ?: petShopBranch?.promptHint
+        val petWarmBranch = if (giftBranch == null && petShopBranch == null && petSystemEnabled) {
+            petWarmMomentQueue?.resolveWarmBranch(character, nowMillis)
+        } else {
+            null
+        }
+        val inspiration = giftBranch?.promptHint ?: petShopBranch?.promptHint ?: petWarmBranch?.promptHint
         val content = generatePostContent(
             character, config, scheduleSystemEnabled, petSystemEnabled, strings, nowMillis, zone, inspiration,
         ) ?: return null
@@ -206,6 +219,7 @@ class MomentGenerationService @Inject constructor(
             relatedGiftId = giftBranch?.representativeGiftId,
         )
         momentRepo.upsert(post)
+        petWarmBranch?.let { petWarmMomentQueue?.markPosted(it.petUuid, nowMillis) }
         Log.d(TAG, "朋友圈已生成：${character.name} -> ${post.uuid}（${triggerType.raw}）")
         interactionService.scheduleGeneratedPostInteraction(post.uuid)
         return post
@@ -288,6 +302,20 @@ class MomentGenerationService @Inject constructor(
         // 宠物状态注入（moments-logic-1·1:1 iOS MomentGenerationActor+Content）：宠物系统开 + 角色有宠物 + 未离家出走
         // → 注入「你和朋友一起养了一只宠物：名（物种，阶段）」+「可偶尔在动态里提到宠物」。离家出走/无宠物/系统关 → 省略。
         val pet = petRepository.getForCharacter(character.uuid)
+        val petExtraSnippet = pet?.let { p ->
+            val md = p.metadata
+            val note = md.coParentNotes.lastOrNull {
+                it.actionKind != "adopt" && it.summary.isNotBlank() && nowMillis - it.timestamp in 0L..PET_RECENT_WINDOW_MS
+            }
+            val postcard = md.walkPostcards.lastOrNull {
+                it.eventDescription.isNotBlank() && nowMillis - it.timestamp in 0L..PET_RECENT_WINDOW_MS
+            }
+            when {
+                note != null -> "最近照看${p.name}的小事：${note.summary}"
+                postcard != null -> "${p.name}最近去了${postcard.landmarkName}散步：${postcard.eventDescription}"
+                else -> null
+            }
+        }
         val petStatus = MomentPostPromptBuilder.petStatusBlock(
             strings = strings,
             petEnabled = petSystemEnabled,
@@ -295,6 +323,7 @@ class MomentGenerationService @Inject constructor(
             speciesDisplay = pet?.species?.displayName,
             stageDisplay = pet?.growthStage?.displayName,
             isRanAway = pet?.neglectPhase == PetNeglectPhase.RAN_AWAY,
+            extraSnippet = petExtraSnippet,
         )
         val ambientContext = listOfNotNull(
             schedulePrompt.takeIf { it.isNotBlank() },
@@ -452,5 +481,6 @@ class MomentGenerationService @Inject constructor(
         /** 欠帖补发延迟 40~80s（iOS `catchUpPost` random(40...80)，安卓由 worker initialDelay 实现）。 */
         const val CATCH_UP_DELAY_MIN_S = 40L
         const val CATCH_UP_DELAY_MAX_S = 80L
+        const val PET_RECENT_WINDOW_MS = 86_400_000L
     }
 }

@@ -28,11 +28,13 @@ import androidx.compose.ui.unit.sp
 import com.situ.aichat.R
 import com.situ.aichat.ourdays.OurDayCoordinator.BackfillProgress
 import com.situ.aichat.ui.components.AppMotion
+import com.situ.aichat.ui.components.BundledEmptyArt
 import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.ui.designsystem.AppFeatureIcons
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.designsystem.appCardSurface
+import com.situ.aichat.util.EmptyArtKey
 
 /**
  * 状态族（卷三图纸 §4.8·提案 D-10）：回填横幅 / 补写这个月横幅 / 无 key 横幅（W-11）+ 空日卡 + 角色空态 / 无角色空态。
@@ -117,7 +119,12 @@ internal fun OurDaysEmptyState(title: String, body: String, modifier: Modifier =
         modifier = modifier.fillMaxWidth().padding(top = 48.dp, start = 40.dp, end = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(AppFeatureIcons.Days, contentDescription = null, modifier = Modifier.size(44.dp), tint = colors.text.secondary.copy(alpha = 0.45f))
+        BundledEmptyArt(
+            key = EmptyArtKey.OUR_DAYS,
+            fallback = {
+                Icon(AppFeatureIcons.Days, contentDescription = null, modifier = Modifier.size(44.dp), tint = colors.text.secondary.copy(alpha = 0.45f))
+            },
+        )
         Spacer(Modifier.height(14.dp))
         Text(title, style = AppTypography.titleSmall, color = colors.text.secondary)
         Spacer(Modifier.height(6.dp))

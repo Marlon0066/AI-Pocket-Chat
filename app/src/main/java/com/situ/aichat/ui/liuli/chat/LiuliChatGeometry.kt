@@ -74,15 +74,16 @@ internal object LiuliChatGeometry {
 
     // ── 卷二B 增补（图纸 2026-09-05 卷二B §4.10 表·孤值即打回） ──────────────────────────────
 
-    /** 「+」变形面板圆角（契约 §5.2）。 */
+    /** 「+」悬浮玻璃小窗圆角（图纸 2026-11-29 §4.3 锁定 24dp）。 */
     val panelCorner: Dp = 24.dp
-    /** 面板顶缘距三片行（= [stackGap]·同一坐标系）。 */
-    val panelTop: Dp = stackGap
-    /** 面板底缘距导航栏顶（= [inputBottom]·同一坐标系）。 */
-    val panelBottom: Dp = inputBottom
-    /** 面板瓦片视觉边长与圆角（契约 §5.2·卷四 §4.7 改 60 / 18）。 */
-    val panelTileSize: Dp = 60.dp
-    val panelTileCorner: Dp = 18.dp
+    /** 悬浮玻璃小窗几何落值（图纸 2026-11-29 §4.2 / §9 ②·严格 4dp 网格）。 */
+    val popoverWidth: Dp = 208.dp
+    val popoverRowHeight: Dp = 48.dp
+    val popoverAnchorGap: Dp = 8.dp
+    val popoverVerticalPadding: Dp = 8.dp
+    val popoverIconBadgeSize: Dp = 36.dp
+    val popoverIconSize: Dp = 20.dp
+    val popoverRowGap: Dp = 12.dp
     /** 沉浸菜单：卡宽恒定、屏边距、泡下间隙（契约 §5.7·暖陶屏边距 6 → 琉璃 12）。 */
     val menuWidth: Dp = 200.dp
     val menuMargin: Dp = 12.dp

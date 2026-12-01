@@ -45,6 +45,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.StoryEntity
+import com.situ.aichat.ui.components.BundledEmptyArt
 import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.ui.designsystem.AppActionIcons
@@ -57,6 +58,7 @@ import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTopBar
 import com.situ.aichat.ui.designsystem.AppTopBarAction
 import com.situ.aichat.ui.designsystem.AppTopBarIcons
+import com.situ.aichat.util.EmptyArtKey
 
 /**
  * 书架主界面（ST7a 换装·1:1 iOS `StoryBookshelfView`）：在读大卡平铺 + 「开新故事」入场卡 + 「档案」已完结横排分组；
@@ -287,7 +289,10 @@ internal fun StoryEmptyState(modifier: Modifier = Modifier, action: @Composable 
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        StoryEmptyBookIllustration()
+        BundledEmptyArt(
+            key = EmptyArtKey.STORY,
+            fallback = { StoryEmptyBookIllustration() },
+        )
         Spacer(Modifier.height(14.dp))
         Text(stringResource(R.string.story_empty_title), style = AppTheme.typography.titleSmall, color = AppTheme.colors.text.primary)
         Spacer(Modifier.height(6.dp))

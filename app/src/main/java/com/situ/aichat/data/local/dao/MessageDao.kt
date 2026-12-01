@@ -36,8 +36,13 @@ interface MessageDao {
      *    模型上下文（getRecent）与记忆链路里。
      * 在 LIMIT 之前过滤 → 窗口始终装满 [limit] 条可见行，分页 hasMore 计数才正确。
      */
+    @SuppressWarnings(androidx.room.RoomWarnings.QUERY_MISMATCH)
     @Query(
-        "SELECT * FROM messages WHERE conversationUuid = :conversationUuid AND isHeldForDelivery = 0 " +
+        "SELECT messageUUID, conversationUuid, roleRaw, content, timestamp, isVoiceMessage, isPartOfVoiceCall, " +
+            "audioRelativePath, audioDuration, imageRelativePath, imageThumbnailRelativePath, mediaMemorySummary, " +
+            "isContentRevealed, isHeldForDelivery, scheduledDeliveryDate, quotedMessageUUID, quotedContent, " +
+            "quotedSenderRole, emotionTag, isPetMessage, isOfflineMode, offlineSessionId, messageKindRaw " +
+            "FROM messages WHERE conversationUuid = :conversationUuid AND isHeldForDelivery = 0 " +
             "AND messageKindRaw != 'system_hint' " +
             "AND (isOfflineMode = 0 OR messageKindRaw = 'offline_marker_end') " +
             "AND isPartOfVoiceCall = 0 " +
@@ -538,4 +543,32 @@ interface MessageDao {
     /** 日志页（同上）：某会话 [fromMillis]..[toMillis]（闭区间）的消息轻投影，时间升序。 */
     @Query("SELECT messageUUID, conversationUuid, roleRaw, content, timestamp, imageRelativePath, isVoiceMessage, messageKindRaw FROM messages WHERE conversationUuid = :conversationUuid AND timestamp BETWEEN :fromMillis AND :toMillis ORDER BY timestamp ASC")
     suspend fun logBriefsInRange(conversationUuid: String, fromMillis: Long, toMillis: Long): List<LogMessageBrief>
+
+    // MARK: - 热聊缓存冻结与闲时无损收口（图纸 §3.1）
+    @SuppressWarnings(androidx.room.RoomWarnings.QUERY_MISMATCH)
+    @Query(
+        "SELECT messageUUID, conversationUuid, roleRaw, content, timestamp, isVoiceMessage, isPartOfVoiceCall, " +
+            "audioRelativePath, audioDuration, imageRelativePath, imageThumbnailRelativePath, mediaMemorySummary, " +
+            "isContentRevealed, isHeldForDelivery, scheduledDeliveryDate, quotedMessageUUID, quotedContent, " +
+            "quotedSenderRole, emotionTag, isPetMessage, isOfflineMode, offlineSessionId, messageKindRaw " +
+            "FROM messages WHERE conversationUuid = :conversationUuid AND timestamp >= :sinceTimestamp " +
+            "ORDER BY timestamp DESC, messageUUID DESC LIMIT :limit",
+    )
+    suspend fun getRecentSince(conversationUuid: String, sinceTimestamp: Long, limit: Int): List<MessageEntity>
+
+    @Query(
+        "SELECT * FROM messages WHERE conversationUuid = :conversationUuid AND content != '' AND roleRaw != 'system' " +
+            "AND isHeldForDelivery = 0 AND isOfflineMode = 0 " +
+            "AND (:afterCursor IS NULL OR timestamp > :afterCursor) " +
+            "AND (:beforeCutoffExclusive IS NULL OR timestamp < :beforeCutoffExclusive) " +
+            "ORDER BY timestamp ASC LIMIT :limit",
+    )
+    suspend fun summarizableMessagesRange(conversationUuid: String, afterCursor: Long?, beforeCutoffExclusive: Long?, limit: Int): List<MessageEntity>
+
+    @Query(
+        "SELECT * FROM messages WHERE conversationUuid = :conversationUuid AND content != '' AND roleRaw != 'system' " +
+            "AND isHeldForDelivery = 0 AND isOfflineMode = 0 AND timestamp >= :cutoffInclusive " +
+            "ORDER BY timestamp ASC LIMIT :limit",
+    )
+    suspend fun recentOnlineMessagesAfterCutoff(conversationUuid: String, cutoffInclusive: Long, limit: Int): List<MessageEntity>
 }

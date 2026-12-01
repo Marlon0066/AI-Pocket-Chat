@@ -71,29 +71,31 @@ class ManualMemoryOrganizeServiceTest {
     }
 
     @Test
-    fun `成功路_班车恰一次且遇阻与锚点会话全记success`() = runBlocking {
+    fun `成功路_班车恰一次且遇阻与锚点会话全记success_并清空热聊锚点与草稿`() = runBlocking {
         stubHappyDeps()
-        coEvery { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any()) } returns "新记忆"
+        coEvery { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns "新记忆"
 
         assertTrue(service.organizeNow("c1"))
 
-        coVerify(exactly = 1) { digestCoordinator.digestAndReconcile(character, "convC", messages, config, any(), "") }
+        coVerify(exactly = 1) { digestCoordinator.digestAndReconcile(character, "convC", messages, config, any(), "", any(), any(), any()) }
         coVerify(exactly = 1) { conversationRepo.recordMemorySummaryResult("convA", true, any()) }
         coVerify(exactly = 1) { conversationRepo.recordMemorySummaryResult("convB", true, any()) }
         coVerify(exactly = 1) { conversationRepo.recordMemorySummaryResult("convC", true, any()) }
+        coVerify(exactly = 1) { conversationRepo.clearWindowAnchorAndDraft("convC") }
         assertTrue("收尾必撤忙态", service.organizing.value.isEmpty())
     }
 
     @Test
     fun `失败路_遇阻会话记failure返false`() = runBlocking {
         stubHappyDeps()
-        coEvery { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any()) } throws MemorySummaryError.TooLong
+        coEvery { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws MemorySummaryError.TooLong
 
         assertFalse(service.organizeNow("c1"))
 
         coVerify(exactly = 1) { conversationRepo.recordMemorySummaryResult("convA", false, any()) }
         coVerify(exactly = 1) { conversationRepo.recordMemorySummaryResult("convB", false, any()) }
         coVerify(exactly = 0) { conversationRepo.recordMemorySummaryResult(any(), true, any()) }
+        coVerify(exactly = 0) { conversationRepo.clearWindowAnchorAndDraft(any()) }
         assertTrue(service.organizing.value.isEmpty())
     }
 
@@ -103,7 +105,7 @@ class ManualMemoryOrganizeServiceTest {
 
         assertTrue(service.organizeNow("c1"))
 
-        coVerify(exactly = 0) { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 1) { conversationRepo.recordMemorySummaryResult("convA", true, any()) }
         coVerify(exactly = 1) { conversationRepo.recordMemorySummaryResult("convB", true, any()) }
     }
@@ -112,7 +114,7 @@ class ManualMemoryOrganizeServiceTest {
     fun `busy守卫_进行中重入直接返false`() = runBlocking {
         stubHappyDeps()
         val gate = CompletableDeferred<Unit>()
-        coEvery { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any()) } coAnswers {
+        coEvery { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
             gate.await()
             "新记忆"
         }
@@ -122,6 +124,6 @@ class ManualMemoryOrganizeServiceTest {
         assertFalse("进行中重入必须被拒", service.organizeNow("c1"))
         gate.complete(Unit)
         assertTrue(first.await())
-        coVerify(exactly = 1) { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 }

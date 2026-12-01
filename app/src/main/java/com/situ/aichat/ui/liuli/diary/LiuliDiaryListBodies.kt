@@ -23,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.CharacterEntity
+import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.local.entity.DiaryEntryWithComments
 import com.situ.aichat.ui.components.AppMotion
 import com.situ.aichat.ui.components.contentMaxWidth
@@ -139,6 +140,7 @@ internal fun LiuliDiaryTimelineList(
                         .then(if (reduceMotion) Modifier else Modifier.animateItem(placementSpec = AppMotion.gentleSpring()))
                         .celebrateUnlockEntrance(enabled = ewc.entry.uuid == data.justUnlockedUuid)
                         .padding(horizontal = DIARY_CARD_GUTTER, vertical = DIARY_CARD_GAP_V),
+                    pets = data.pets,
                 )
             }
         }
@@ -206,6 +208,7 @@ internal fun LiuliDiaryCalendarList(
                 data.charactersByUuid,
                 callbacks,
                 Modifier.padding(horizontal = LiuliPageGeometry.gutter, vertical = DIARY_CARD_GAP_V),
+                pets = data.pets,
             )
         }
     }
@@ -219,6 +222,7 @@ internal fun LiuliDiaryEntryCard(
     charactersByUuid: Map<String, CharacterEntity>,
     callbacks: LiuliDiaryListCallbacks,
     modifier: Modifier = Modifier,
+    pets: List<CharacterPetEntity> = emptyList(),
 ) {
     val dark = LocalIsDarkTheme.current
     val uuid = ewc.entry.uuid
@@ -239,6 +243,7 @@ internal fun LiuliDiaryEntryCard(
             onLongClickLabel = stringResource(R.string.a11y_diary_delete),
             onLongClick = { callbacks.onLongPress(uuid) },
         ),
+        pets = pets,
         modifier = modifier,
     )
 }

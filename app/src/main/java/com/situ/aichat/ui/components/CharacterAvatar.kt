@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,8 +41,16 @@ fun CharacterAvatar(
     modifier: Modifier = Modifier,
 ) {
     val isDark = AppTheme.colors.isDark
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, avatarPath) {
-        value = AvatarStore.load(avatarPath)?.asImageBitmap()
+    val peeked = remember(avatarPath) { AvatarStore.peek(avatarPath)?.asImageBitmap() }
+    val loaded by produceState<Pair<String?, ImageBitmap?>>(
+        initialValue = avatarPath to peeked,
+        avatarPath,
+    ) {
+        if (peeked != null) {
+            value = avatarPath to peeked
+            return@produceState
+        }
+        value = avatarPath to AvatarStore.load(avatarPath)?.asImageBitmap()
     }
     Box(
         modifier = modifier
@@ -50,7 +59,7 @@ fun CharacterAvatar(
             .background(AvatarColor.brush(name, dark = isDark)),
         contentAlignment = Alignment.Center,
     ) {
-        val image = bitmap
+        val image = peeked ?: loaded.second.takeIf { loaded.first == avatarPath }
         when {
             image != null -> Image(
                 bitmap = image,

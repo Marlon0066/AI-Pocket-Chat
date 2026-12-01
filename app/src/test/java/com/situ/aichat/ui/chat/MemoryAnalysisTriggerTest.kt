@@ -87,7 +87,7 @@ class MemoryAnalysisTriggerTest {
     fun 摘要_间隔为0_不触发总结() {
         trigger.checkAndTriggerMemorySummary("c1", config, AppSettings(autoSummarizeInterval = 0), "用户")
         coVerify(exactly = 0) {
-            digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any())
+            digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any(), any(), any(), any())
         }
     }
 
@@ -110,17 +110,17 @@ class MemoryAnalysisTriggerTest {
     fun T2_1摘要_攒够10轮且从未成功_总结一次并记成功() {
         stubSummaryPath(outsideUserRounds = 10)
         trigger.checkAndTriggerMemorySummary("c1", config, AppSettings(autoSummarizeInterval = 10), "用户")
-        coVerify(exactly = 1) { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 1) { conversationRepo.recordMemorySummaryResult("conv-1", success = true, now = any()) }
     }
 
     @Test
     fun T2_2摘要_确定性失败SuspiciouslyShort_不重试且记失败() {
         stubSummaryPath(outsideUserRounds = 10)
-        coEvery { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any()) } throws
+        coEvery { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws
             MemorySummaryError.SuspiciouslyShort
         trigger.checkAndTriggerMemorySummary("c1", config, AppSettings(autoSummarizeInterval = 10), "用户")
-        coVerify(exactly = 1) { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 1) { conversationRepo.recordMemorySummaryResult("conv-1", success = false, now = any()) }
         coVerify(exactly = 0) { conversationRepo.recordMemorySummaryResult("conv-1", success = true, now = any()) }
     }
@@ -131,11 +131,11 @@ class MemoryAnalysisTriggerTest {
         // 瞬态失败之间有 delay(2_000)：换 StandardTestDispatcher 让虚拟时钟跳过等待。
         val scopedTrigger = newTrigger(CoroutineScope(StandardTestDispatcher(testScheduler)))
         stubSummaryPath(outsideUserRounds = 10)
-        coEvery { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any()) } throws
+        coEvery { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws
             RuntimeException("网络抖动")
         scopedTrigger.checkAndTriggerMemorySummary("c1", config, AppSettings(autoSummarizeInterval = 10), "用户")
         advanceUntilIdle()
-        coVerify(exactly = 2) { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 2) { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 1) { conversationRepo.recordMemorySummaryResult("conv-1", success = false, now = any()) }
     }
 
@@ -146,13 +146,13 @@ class MemoryAnalysisTriggerTest {
         trigger.checkAndTriggerMemorySummary(
             "c1", config, AppSettings(autoSummarizeInterval = 10, memorySummaryCooldownMinutes = 0), "用户",
         )
-        coVerify(exactly = 1) { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
 
         val waiting = newTrigger(CoroutineScope(Dispatchers.Unconfined))
         waiting.checkAndTriggerMemorySummary(
             "c1", config, AppSettings(autoSummarizeInterval = 10, memorySummaryCooldownMinutes = 30), "用户",
         )
-        coVerify(exactly = 1) { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     // ---- 结构化记忆守卫 ----
@@ -163,7 +163,7 @@ class MemoryAnalysisTriggerTest {
             "c1", config, AppSettings(growthSystemEnabled = false), "用户",
         )
         coVerify(exactly = 0) { characterWriteLock.withCharacterLock<StructuredMemoryMetadata?>(any(), any()) }
-        coVerify(exactly = 0) { structuredCoordinator.extractAndPersist(any(), any(), any()) }
+        coVerify(exactly = 0) { structuredCoordinator.extractAndPersist(any(), any(), any(), any()) }
     }
 
     @Test
@@ -171,7 +171,7 @@ class MemoryAnalysisTriggerTest {
         trigger.incrementStructuredMemoryRoundAndCheck(
             "c1", config, AppSettings(growthSystemEnabled = true, structuredMemoryInterval = 0), "用户",
         )
-        coVerify(exactly = 0) { structuredCoordinator.extractAndPersist(any(), any(), any()) }
+        coVerify(exactly = 0) { structuredCoordinator.extractAndPersist(any(), any(), any(), any()) }
     }
 
     // ---- 结构化记忆真触发路径 ----
@@ -195,7 +195,7 @@ class MemoryAnalysisTriggerTest {
             "c1", config, AppSettings(growthSystemEnabled = true, structuredMemoryInterval = 10), "用户",
         )
         coVerify { characterRepo.updateStructuredMemoryMetadata("c1", any()) }
-        coVerify(exactly = 0) { structuredCoordinator.extractAndPersist(any(), any(), any()) }
+        coVerify(exactly = 0) { structuredCoordinator.extractAndPersist(any(), any(), any(), any()) }
     }
 
     // ---- 活人感一期 P3 · T2-6：结构化记忆首次门槛 min(10, interval)、之后回 interval（默认 30，E13）----
@@ -228,7 +228,7 @@ class MemoryAnalysisTriggerTest {
         trigger.incrementStructuredMemoryRoundAndCheck(
             "c1", config, AppSettings(growthSystemEnabled = true, structuredMemoryInterval = 30), "用户",
         )
-        coVerify(exactly = 0) { structuredCoordinator.extractAndPersist(any(), any(), any()) }
+        coVerify(exactly = 0) { structuredCoordinator.extractAndPersist(any(), any(), any(), any()) }
     }
 
     @Test
@@ -239,7 +239,7 @@ class MemoryAnalysisTriggerTest {
         trigger.incrementStructuredMemoryRoundAndCheck(
             "c1", config, AppSettings(growthSystemEnabled = true, structuredMemoryInterval = 30), "用户",
         )
-        coVerify(exactly = 0) { structuredCoordinator.extractAndPersist(any(), any(), any()) }
+        coVerify(exactly = 0) { structuredCoordinator.extractAndPersist(any(), any(), any(), any()) }
     }
 
     @Test
@@ -259,7 +259,7 @@ class MemoryAnalysisTriggerTest {
     fun 二期M3_抽取成功_重烤回调触发一次() {
         // rounds=0 + interval=1 → 触发抽取；extractAndPersist 返回 true（真写回了新记忆）→ 回调一次。
         coEvery { characterRepo.get("c1") } returns CharacterEntity(uuid = "c1", name = "测试", creationDate = 0L)
-        coEvery { structuredCoordinator.extractAndPersist(any(), any(), any()) } returns true
+        coEvery { structuredCoordinator.extractAndPersist(any(), any(), any(), any()) } returns true
         trigger.incrementStructuredMemoryRoundAndCheck(
             "c1", config, AppSettings(growthSystemEnabled = true, structuredMemoryInterval = 1), "用户",
         )
@@ -271,7 +271,7 @@ class MemoryAnalysisTriggerTest {
     fun 零字段丢弃_抽取照跑但记忆没变_不触发重烤回调() {
         // 2026-09-18 提示词册核对 E 条：0 字段丢弃路径 extractAndPersist 正常返回 false（不抛）→ 不回调（E10）。
         coEvery { characterRepo.get("c1") } returns CharacterEntity(uuid = "c1", name = "测试", creationDate = 0L)
-        coEvery { structuredCoordinator.extractAndPersist(any(), any(), any()) } returns false
+        coEvery { structuredCoordinator.extractAndPersist(any(), any(), any(), any()) } returns false
         trigger.incrementStructuredMemoryRoundAndCheck(
             "c1", config, AppSettings(growthSystemEnabled = true, structuredMemoryInterval = 1), "用户",
         )
@@ -284,7 +284,7 @@ class MemoryAnalysisTriggerTest {
     fun 二期M3_抽取确定性失败_不触发重烤回调() {
         // extractAndPersist 抛 StructuredMemoryError（确定性·无消息/解析失败）→ 不重试、不回调（E10）。
         coEvery { characterRepo.get("c1") } returns CharacterEntity(uuid = "c1", name = "测试", creationDate = 0L)
-        coEvery { structuredCoordinator.extractAndPersist(any(), any(), any()) } throws StructuredMemoryError.NoMessages
+        coEvery { structuredCoordinator.extractAndPersist(any(), any(), any(), any()) } throws StructuredMemoryError.NoMessages
         trigger.incrementStructuredMemoryRoundAndCheck(
             "c1", config, AppSettings(growthSystemEnabled = true, structuredMemoryInterval = 1), "用户",
         )
@@ -300,7 +300,7 @@ class MemoryAnalysisTriggerTest {
     fun 图纸三_摘要带trace_总结在trace上下文里跑() {
         stubSummaryPath(outsideUserRounds = 10)
         var seen: LogTrace? = null
-        coEvery { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any()) } coAnswers { seen = currentCoroutineContext()[LogTrace]; "新摘要" }
+        coEvery { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers { seen = currentCoroutineContext()[LogTrace]; "新摘要" }
         trigger.checkAndTriggerMemorySummary("c1", config, AppSettings(autoSummarizeInterval = 10), "用户", trace = logTrace)
         assertSame(logTrace, seen)
     }
@@ -309,7 +309,7 @@ class MemoryAnalysisTriggerTest {
     fun 图纸三_结构化带trace_抽取在trace上下文里跑_不带则无() {
         coEvery { characterRepo.get("c1") } returns CharacterEntity(uuid = "c1", name = "测试", creationDate = 0L)
         val seen = mutableListOf<LogTrace?>()
-        coEvery { structuredCoordinator.extractAndPersist(any(), any(), any()) } coAnswers { seen += currentCoroutineContext()[LogTrace]; false }
+        coEvery { structuredCoordinator.extractAndPersist(any(), any(), any(), any()) } coAnswers { seen += currentCoroutineContext()[LogTrace]; false }
         val settings = AppSettings(growthSystemEnabled = true, structuredMemoryInterval = 1)
         trigger.incrementStructuredMemoryRoundAndCheck("c1", config, settings, "用户", trace = logTrace)
         trigger.incrementStructuredMemoryRoundAndCheck("c1", config, settings, "用户")

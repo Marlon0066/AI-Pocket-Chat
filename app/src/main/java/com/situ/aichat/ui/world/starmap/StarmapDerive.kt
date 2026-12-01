@@ -82,6 +82,7 @@ internal object StarmapDerive {
                 oneLiner = def.oneLiner,
                 // 引荐提示：该 slug 的出厂边邻居 ∩ 已招募（声明序取第一个）·只展示不消费（W12）。
                 referrerName = WorldNativeRoster.factoryNeighborsOf(def.slug).firstNotNullOfOrNull { recruitedSlugToName[it.slug] },
+                avatarPath = com.situ.aichat.util.BundledArt.nativePortraitUri(def.slug),
             )
         }
 

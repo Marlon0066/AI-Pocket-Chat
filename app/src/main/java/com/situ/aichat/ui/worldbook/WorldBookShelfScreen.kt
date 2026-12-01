@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.local.dao.WorldBookSummary
 import com.situ.aichat.data.worldbook.WorldBookTemplate
+import com.situ.aichat.ui.components.WorldBookCoverThumb
 import com.situ.aichat.ui.components.clickableScale
 import com.situ.aichat.ui.components.contentMaxWidth
 import com.situ.aichat.ui.designsystem.AppActionIcons
@@ -447,12 +448,7 @@ private fun TemplateCard(template: WorldBookTemplate, onCopy: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(colors.surface.sunken),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(AppFeatureIcons.Worldbook, contentDescription = null, tint = colors.accent.text, modifier = Modifier.size(22.dp))
-            }
+            WorldBookCoverThumb(template.id)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     template.name,

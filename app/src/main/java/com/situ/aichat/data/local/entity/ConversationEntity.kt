@@ -108,4 +108,14 @@ data class ConversationEntity(
     val inSceneRecapSessionKey: String = "",
     /** 已覆盖到的消息 timestamp 水位（下一场次覆盖从此续起）；0=未覆盖。 */
     val inSceneRecapUntilMillis: Long = 0,
+
+    // 热聊缓存冻结与闲时无损收口（运行期瞬态，有意不进跨设备备份）：
+    /** 当前热聊会话锁定的窗口起点时间戳（毫秒）；null = 未锚定（冷启或已收口）。 */
+    val pinnedWindowStartTs: Long? = null,
+    /** 闲时 Map-Reduce 阶段 1 已提炼的分块笔记草稿（支持断点续传，绝不覆盖线上 memorySummary）。 */
+    val compactionDraftNotes: String = "",
+    /** 阶段 1 草稿已覆盖到的最后一条消息时间戳水位（毫秒）；0 = 无草稿。 */
+    val compactionDraftUntilMillis: Long = 0L,
+    /** 本趟草稿对应的目标窗口切点（毫秒），用于校验草稿与当前待收口区间的连贯性。 */
+    val compactionDraftAnchorTs: Long? = null,
 )

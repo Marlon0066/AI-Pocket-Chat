@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.local.entity.CustomStickerEntity
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.local.entity.MeetingAppointmentEntity
@@ -132,6 +133,8 @@ internal fun MessageRow(
     voiceSetupNeeded: Boolean = false,
     /** 卷三 V3：true=离场分隔条「新到达」一刻，走落成动画（历史回看恒 false·门控见 ChatMessageList 的 newArrival）。 */
     dividerEntryAnimation: Boolean = false,
+    pet: CharacterPetEntity? = null,
+    onOpenPet: (() -> Unit)? = null,
 ) {
     val isUser = message.roleRaw == "user"
     val kind = MessageKind.fromRaw(message.messageKindRaw)
@@ -213,9 +216,9 @@ internal fun MessageRow(
     }
     // C3-haptics 根因修（契约 §3.5）：长按触觉内联进 onLongClick 即时触发；medium=长按弹菜单（契约 §2），
     // 一个 lambda 覆盖所有气泡类型。M2 沉浸菜单：开合状态外移 ChatScreen 覆盖层，行只上报消息+气泡窗口边界。
-    var bubbleBounds by remember { mutableStateOf(Rect.Zero) }
+    val boundsHolder = remember { MessageBoundsHolder() }
     val rowHaptics = LocalAppHaptics.current
-    val openMenu = { rowHaptics.medium(); actions.onOpenMenu(message, bubbleBounds, canRegenerate) }
+    val openMenu = { rowHaptics.medium(); actions.onOpenMenu(message, boundsHolder.rect, canRegenerate) }
 
     // P1-1（批1·14.7e 登记⑥的分流再设计）：气泡合并朗读句（=iOS MessageBubbleView.swift:315-331
     // accessibilityDescription）——「{你|角色名}在{相对时间.detailed}说：{清洗正文}」/ 语音变体；只对
@@ -223,16 +226,25 @@ internal fun MessageRow(
     // iOS role 用字面「角色」，安卓用角色名=多会话 TalkBack 可辨（有据超越）；用户消息回执态追加句尾。
     val bubbleSentence: String? = if (kind == MessageKind.PLAIN_TEXT || message.isVoiceMessage) {
         val relStrings = rememberRelativeTimeStrings()
-        val roleName = if (isUser) stringResource(R.string.a11y_role_you) else characterName
-        val timeText = DateFormatters.relativeTimeString(
-            message.timestamp, System.currentTimeMillis(), relStrings, detailed = true,
-        )
+        val roleName = when {
+            isUser -> stringResource(R.string.a11y_role_you)
+            message.isPetMessage -> pet?.name?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.pet_chat_bubble_fallback_name)
+            else -> characterName
+        }
+        val timeText = remember(message.timestamp, relStrings) {
+            DateFormatters.relativeTimeString(
+                message.timestamp, System.currentTimeMillis(), relStrings, detailed = true,
+            )
+        }
         // 图片消息的正文是内部哨兵 `[图片]`——直接念出来读屏用户只会听到三个字符。IM5 把哨兵在五条
         // 提示词旁路上都堵了，这里是漏掉的第六条（读屏）。有图片理解摘要就一并念出来。
-        val clean = if (message.imageRelativePath != null) {
-            MemoryService.renderImageSemantics(message.content, message.mediaMemorySummary)
-        } else {
-            StickerTagParser.replaceStickerTagsForDisplay(CalendarItemParser.stripCalendarRefs(message.content))
+        val clean = remember(message.content, message.imageRelativePath, message.mediaMemorySummary) {
+            if (message.imageRelativePath != null) {
+                MemoryService.renderImageSemantics(message.content, message.mediaMemorySummary)
+            } else {
+                StickerTagParser.replaceStickerTagsForDisplay(CalendarItemParser.stripCalendarRefs(message.content))
+            }
         }
         val body = if (message.isVoiceMessage) {
             stringResource(R.string.a11y_bubble_voice, roleName, timeText, clean)
@@ -289,9 +301,10 @@ internal fun MessageRow(
         Box(
             modifier = Modifier
                 .onGloballyPositioned {
-                    bubbleBounds = it.boundsInWindow()
+                    val bounds = it.boundsInWindow()
+                    boundsHolder.rect = bounds
                     // M3b ④：目标行每次布局上报（就位帧=清空+起飞同帧；飞行期=移动靶随列表位移逐帧更新）。
-                    if (flightTracking) actions.onFlightBubblePositioned(message, bubbleBounds)
+                    if (flightTracking) actions.onFlightBubblePositioned(message, bounds)
                 }
                 .then(
                     if (a11yMenuActions.isNotEmpty()) {
@@ -394,7 +407,8 @@ internal fun MessageRow(
                     horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val textPart = StickerTagParser.stripStickerTags(message.content)
+                    val textPart = remember(message.content) { StickerTagParser.stripStickerTags(message.content) }
+                    val stickerIds = remember(message.content) { StickerTagParser.extractStickerIds(message.content) }
                     if (textPart.isNotEmpty()) {
                         Bubble(
                             isUser = isUser,
@@ -407,10 +421,18 @@ internal fun MessageRow(
                             a11yDescription = bubbleSentence,
                         )
                     }
-                    StickerTagParser.extractStickerIds(message.content).forEach { id ->
+                    stickerIds.forEach { id ->
                         StickerImage(stickerId = id, customStickers = customStickers, size = 120.dp)
                     }
                 }
+                message.isPetMessage && !isUser -> PetChatBubble(
+                    text = message.content,
+                    pet = pet,
+                    maxWidth = bubbleMaxWidth,
+                    onOpenPet = onOpenPet,
+                    onLongClick = openMenu,
+                    a11yDescription = bubbleSentence,
+                )
                 // B1/B4：AI 文本气泡 = 会变身的气泡（占位未显形显三点 · 内容到达点↔字交叉淡入 + 随内容长高 · 仿 iOS
                 // AssistantTransitionContent）；占位与真实消息同 composable 子树 → 动画状态延续、原地变身不跳。
                 // 用户气泡恒已显形、无变身，走普通 Bubble。

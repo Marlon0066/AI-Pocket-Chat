@@ -4,10 +4,12 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.situ.aichat.data.local.entity.CharacterEntity
+import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.local.entity.DiaryEntryWithComments
 import com.situ.aichat.data.model.DiaryVisibility
 import com.situ.aichat.data.repository.CharacterRepository
 import com.situ.aichat.data.repository.DiaryRepository
+import com.situ.aichat.data.repository.PetRepository
 import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.prompt.diary.DiaryApiMissingFlag
 import com.situ.aichat.prompt.diary.DiaryCommentService
@@ -38,6 +40,7 @@ class DiaryViewModel @Inject constructor(
     private val exchangeService: DiaryExchangeService,
     private val monthlyReviewService: MonthlyReviewService,
     characterRepository: CharacterRepository,
+    petRepository: PetRepository,
 ) : ViewModel() {
 
     val entries: StateFlow<List<DiaryEntryWithComments>> =
@@ -49,6 +52,11 @@ class DiaryViewModel @Inject constructor(
         characterRepository.observeAll()
             .map { list -> list.associateBy { it.uuid } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** 全部宠物（供双脸日记卡匹配宠物日记作者与渲染 3D 宠物圆头）。 */
+    val pets: StateFlow<List<CharacterPetEntity>> =
+        petRepository.observeAll()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** 回顾与统计（R5·纯本地推导：streak/篇数/字数/心情分布·O4 发布才算）。 */
     internal val insights: StateFlow<DiaryInsights.Stats> =

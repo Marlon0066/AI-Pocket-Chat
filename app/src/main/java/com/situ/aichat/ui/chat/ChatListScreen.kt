@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
+import com.situ.aichat.ui.components.BundledEmptyArt
 import com.situ.aichat.ui.components.CharacterAvatar
 import com.situ.aichat.ui.designsystem.AppButton
 import com.situ.aichat.ui.designsystem.AppButtonStyle
@@ -52,6 +53,7 @@ import com.situ.aichat.ui.designsystem.AppSpacing
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTopBarIcons
 import com.situ.aichat.util.DateFormatters
+import com.situ.aichat.util.EmptyArtKey
 import com.situ.aichat.util.rememberTimeTick
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -361,11 +363,16 @@ private fun EmptyChatList(onStartConversation: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(horizontal = 24.dp),
         ) {
-            Icon(
-                Icons.AutoMirrored.Filled.Chat,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-                modifier = Modifier.width(56.dp).height(56.dp),
+            BundledEmptyArt(
+                key = EmptyArtKey.CHAT,
+                fallback = {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Chat,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                        modifier = Modifier.width(56.dp).height(56.dp),
+                    )
+                },
             )
             Spacer(Modifier.height(12.dp))
             Text(stringResource(R.string.chat_list_empty_title), style = MaterialTheme.typography.titleMedium)

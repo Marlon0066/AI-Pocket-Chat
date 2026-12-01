@@ -5,27 +5,29 @@ import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.util.DateFormatters
 import java.time.ZoneId
 import java.util.UUID
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.random.Random
 
+/** 宠物散步两档时长枚举（15 分钟散心 / 30 分钟探索）。 */
+enum class PetWalkDuration(val minutes: Int, val durationMs: Long, val label: String) {
+    SHORT(15, 15L * 60L * 1000L, "15 分钟散心"),
+    EXPLORE(30, 30L * 60L * 1000L, "30 分钟探索"),
+}
+
 /**
- * 宠物散步服务（1:1 iOS `PetWalkService`）：开始散步、完成检查、随机事件结算、纪念品收集。
- * 散步时长 30 分钟（真实时间），**不限每日次数**（但当天 >3 次触发过度散步衰减惩罚，见
- * [PetCareService.applyDecay]）。
- *
- * Android 适配：同 [PetCareService]——iOS `CharacterPet` 是可变 @Model 原地改 + SwiftData 自动存；
- * Android 的 [CharacterPetEntity] 是不可变 Room 行，故 [startWalk]/[checkAndSettle] 是**纯函数**
- * （entity 进 → 新 entity 出，调用方负责 upsert）。`now` 注入替 iOS `Date()`、`random` 注入替
- * iOS `randomElement()`/`Int.random` 便于确定性单测。散步拾到的金币（3~15）由调用方在 P9 货币系统入账。
+ * 宠物散步服务（卷二游记明信片版）：支持 15/30 分钟两档、伴侣同行、携带行囊零食、
+ * 关联世界 12 处真实地标生成游记明信片；每日第 4 次起转为零惩罚「悠闲散步」。
  */
 object PetWalkService {
 
-    /** 散步时长（毫秒）= iOS `walkDuration = 30 * 60` 秒。 */
+    /** 默认散步时长（毫秒）= 30 分钟探索档。 */
     const val WALK_DURATION_MS: Long = 30L * 60L * 1000L
+    const val MAX_WALK_POSTCARDS: Int = 20
 
     // MARK: - 散步状态
 
-    /** 宠物当前散步状态（1:1 iOS `WalkState`）。 */
+    /** 宠物当前散步状态。 */
     sealed interface WalkState {
         /** 没在散步。 */
         data object Idle : WalkState
@@ -35,18 +37,19 @@ object PetWalkService {
         data class Completed(val startTime: Long) : WalkState
     }
 
-    /** 查询宠物散步状态（1:1 iOS `walkState`）。 */
+    /** 查询宠物散步状态（按 metadata.walkDurationMs 现算，缺省回退 30 分钟）。 */
     fun walkState(pet: CharacterPetEntity, now: Long = System.currentTimeMillis()): WalkState {
         val startTime = pet.metadata.walkStartTime ?: return WalkState.Idle
+        val durationMs = pet.metadata.walkDurationMs.takeIf { it > 0L } ?: WALK_DURATION_MS
         val elapsed = now - startTime
-        return if (elapsed >= WALK_DURATION_MS) {
+        return if (elapsed >= durationMs) {
             WalkState.Completed(startTime)
         } else {
-            WalkState.Walking(startTime, WALK_DURATION_MS - elapsed)
+            WalkState.Walking(startTime, durationMs - elapsed)
         }
     }
 
-    /** 是否可以开始散步（忽略阶段 ∈ {none, unhappy} 且未在散步中；不限每日次数）。1:1 iOS `canStartWalk`。 */
+    /** 是否可以开始散步（忽略阶段 ∈ {none, unhappy} 且未在散步中；不限每日次数）。 */
     fun canStartWalk(pet: CharacterPetEntity): Boolean {
         val phase = pet.neglectPhase
         if (phase != PetNeglectPhase.NONE && phase != PetNeglectPhase.UNHAPPY) return false
@@ -57,17 +60,37 @@ object PetWalkService {
     // MARK: - 开始散步
 
     /**
-     * 开始散步（设 walkStartTime/lastWalkDate，累加当天散步次数，跨天自动重置）。1:1 iOS `startWalk`。
-     * @return 新 entity；不可开始（健康不足/已在散步）返回 null（对应 iOS 返回 false）。
+     * 开始散步（设 walkStartTime/lastWalkDate/时长/伴侣/行囊零食，累加当天散步次数）。
+     * 若传入合法且已拥有的消耗品 [snackItemId]，原子扣减 1 份库存并记录。
      */
     fun startWalk(
         pet: CharacterPetEntity,
         now: Long = System.currentTimeMillis(),
         zone: ZoneId = ZoneId.systemDefault(),
+        duration: PetWalkDuration = PetWalkDuration.EXPLORE,
+        companionName: String? = null,
+        snackItemId: String? = null,
     ): CharacterPetEntity? {
         if (!canStartWalk(pet)) return null
-        var metadata = pet.metadata.copy(walkStartTime = now, lastWalkDate = now)
-        // 当天散步计数（跨天自动重置；isDateInToday 用 startOfDay 比对，同 PetCareService）
+        var metadata = pet.metadata
+        val validSnackId = snackItemId?.takeIf { id ->
+            val item = PetItemCatalog.find(id)
+            item != null && item.kind == PetItemKind.CONSUMABLE && metadata.petInventory.has(id)
+        }
+        val updatedInventory = if (validSnackId != null) {
+            metadata.petInventory.removing(validSnackId, 1)
+        } else {
+            metadata.petInventory
+        }
+
+        metadata = metadata.copy(
+            walkStartTime = now,
+            lastWalkDate = now,
+            walkDurationMs = duration.durationMs,
+            walkCompanionName = companionName?.takeIf { it.isNotBlank() },
+            walkSnackItemId = validSnackId,
+            petInventory = updatedInventory,
+        )
         val isToday = metadata.lastWalkCountDate?.let { countDate ->
             DateFormatters.startOfDayMillis(countDate, zone) == DateFormatters.startOfDayMillis(now, zone)
         } ?: false
@@ -84,7 +107,7 @@ object PetWalkService {
 
     // MARK: - 散步结算
 
-    /** 散步结算结果（1:1 iOS `WalkSettlement` + 新 entity）。 */
+    /** 散步结算结果（保留前 6 字段兼容既有调用方 + 尾参明信片与悠闲散步标记）。 */
     data class WalkSettlement(
         /** 结算后的新 entity（调用方负责 upsert）。 */
         val pet: CharacterPetEntity,
@@ -92,12 +115,14 @@ object PetWalkService {
         val souvenir: PetSouvenir?,
         val moodBonus: Int,
         val growthBonus: Int,
-        /** 拾到的金币（3~15 随机），调用方负责实际入账（P9 货币系统）。 */
+        /** 拾到的金币（探索 3~15 / 散心 2~8 / 第 4 次起悠闲散步为 0）。 */
         val coinsReward: Int,
+        val postcard: PetWalkPostcard? = null,
+        val isLeisureWalk: Boolean = false,
     )
 
     /**
-     * 检查散步是否完成并结算（仅 completed 时）。1:1 iOS `checkAndSettle`。
+     * 检查散步是否完成并结算（仅 completed 时）。
      * @return 结算结果；散步未完成返回 null。
      */
     fun checkAndSettle(
@@ -108,39 +133,91 @@ object PetWalkService {
     ): WalkSettlement? {
         if (walkState(pet, now) !is WalkState.Completed) return null
 
-        // 选择随机事件（按物种过滤）
         val candidates = candidatesFor(pet.species)
         val event = candidates.randomOrNull(random) ?: walkEvents[0]
+        val landmark = PetWalkLandmarks.pick(random)
 
-        // 应用奖励
-        val growthGain = event.growthBonus + (settings?.petGrowthPointsPerPlay ?: 8)
-        val newHappiness = min(100, pet.happiness + event.moodBonus)
+        val effectiveDurationMs = pet.metadata.walkDurationMs.takeIf { it > 0L } ?: WALK_DURATION_MS
+        val durationMinutes = (effectiveDurationMs / 60_000L).toInt().coerceAtLeast(1)
+        val isLeisure = pet.metadata.dailyWalkCount > 3
+        val isShort = effectiveDurationMs <= PetWalkDuration.SHORT.durationMs
 
-        // 收集纪念品（已收集的跳过，避免数据无限增长）
-        val newSouvenir: PetSouvenir? = event.souvenir?.let { s ->
-            val alreadyCollected = pet.metadata.souvenirs.any { it.name == s.name }
-            if (alreadyCollected) {
-                null
+        val snackItem = pet.metadata.walkSnackItemId?.let { PetItemCatalog.find(it) }
+        val companionName = pet.metadata.walkCompanionName?.takeIf { it.isNotBlank() }
+        val snackMoodBonus = if (snackItem != null) 8 else 0
+        val companionMoodBonus = if (companionName != null) 4 else 0
+
+        val moodBonus: Int
+        val growthGain: Int
+        val coinsReward: Int
+        val newSouvenir: PetSouvenir?
+
+        if (isLeisure) {
+            moodBonus = 5 + snackMoodBonus + companionMoodBonus
+            growthGain = 2
+            coinsReward = 0
+            newSouvenir = null
+        } else {
+            newSouvenir = event.souvenir?.let { s ->
+                val alreadyCollected = pet.metadata.souvenirs.any { it.name == s.name }
+                if (alreadyCollected) {
+                    null
+                } else {
+                    PetSouvenir(
+                        id = UUID.randomUUID().toString(),
+                        name = s.name,
+                        emoji = s.emoji,
+                        obtainedDate = now,
+                        eventDescription = event.description,
+                    )
+                }
+            }
+            if (isShort) {
+                moodBonus = max(6, (event.moodBonus * 0.7).toInt()) + snackMoodBonus + companionMoodBonus
+                growthGain = max(4, (event.growthBonus * 0.6).toInt()) + (settings?.petGrowthPointsPerPlay ?: 8) / 2
+                coinsReward = (2..8).random(random)
             } else {
-                PetSouvenir(
-                    id = UUID.randomUUID().toString(),
-                    name = s.name,
-                    emoji = s.emoji,
-                    obtainedDate = now,
-                    eventDescription = event.description,
-                )
+                moodBonus = event.moodBonus + snackMoodBonus + companionMoodBonus
+                growthGain = event.growthBonus + (settings?.petGrowthPointsPerPlay ?: 8)
+                coinsReward = (3..15).random(random)
             }
         }
+
+        val newHappiness = min(100, pet.happiness + moodBonus)
+        val postcardBody = PetWalkLandmarks.formatPostcardBody(
+            landmark = landmark,
+            eventDescription = event.description,
+            companionName = companionName,
+            snackName = snackItem?.name,
+        )
+        val postcard = PetWalkPostcard(
+            id = UUID.randomUUID().toString(),
+            timestamp = now,
+            landmarkId = landmark.id,
+            landmarkName = landmark.name,
+            landmarkRegion = landmark.region,
+            durationMinutes = durationMinutes,
+            companionName = companionName,
+            snackName = snackItem?.name,
+            eventDescription = postcardBody,
+            souvenirName = newSouvenir?.name,
+            souvenirEmoji = newSouvenir?.emoji,
+        )
+
         var metadata = pet.metadata
         if (newSouvenir != null) metadata = metadata.copy(souvenirs = metadata.souvenirs + newSouvenir)
-        // 清除散步状态
-        metadata = metadata.copy(walkStartTime = null)
+        metadata = metadata.copy(
+            walkStartTime = null,
+            walkDurationMs = WALK_DURATION_MS,
+            walkCompanionName = null,
+            walkSnackItemId = null,
+            walkPostcards = (metadata.walkPostcards + postcard).takeLast(MAX_WALK_POSTCARDS),
+        )
 
-        // 记录成长日志
         val summary = if (newSouvenir != null) {
-            "${pet.name}散步回来了！带回了${newSouvenir.emoji}${newSouvenir.name}"
+            "${pet.name}从${landmark.name}散步回来了！带回了${newSouvenir.emoji}${newSouvenir.name}"
         } else {
-            "${pet.name}散步回来了！${event.description}"
+            "${pet.name}从${landmark.name}散步回来了！${event.description}"
         }
         val entry = PetGrowthLogEntry(
             id = UUID.randomUUID().toString(),
@@ -162,9 +239,11 @@ object PetWalkService {
             pet = updated,
             eventDescription = event.description,
             souvenir = newSouvenir,
-            moodBonus = event.moodBonus,
+            moodBonus = moodBonus,
             growthBonus = growthGain,
-            coinsReward = (3..15).random(random),
+            coinsReward = coinsReward,
+            postcard = postcard,
+            isLeisureWalk = isLeisure,
         )
     }
 

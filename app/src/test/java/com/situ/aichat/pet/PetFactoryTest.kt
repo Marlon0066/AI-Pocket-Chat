@@ -45,16 +45,39 @@ class PetFactoryTest {
         assertEquals("球球被领养了！", log[0].summary)
     }
 
-    @Test fun `roll at 3 yields hidden species`() {
-        val p = PetFactory.createAdoptedPet("阿宝", PetSpecies.DOG, "c", NOW, ForcedRollRandom(3))
-        assertEquals("dragon", p.speciesRaw) // 隐藏池 [dragon,unicorn,spirit] 首项
-        assertTrue(p.isHiddenSpecies)
-    }
-
-    @Test fun `roll at 4 stays selected species`() {
-        val p = PetFactory.createAdoptedPet("阿宝", PetSpecies.DOG, "c", NOW, ForcedRollRandom(4))
+    @Test fun `never overrides selected species even when random roll is low`() {
+        val p = PetFactory.createAdoptedPet("阿宝", PetSpecies.DOG, "c", NOW, ForcedRollRandom(1))
         assertEquals("dog", p.speciesRaw)
         assertFalse(p.isHiddenSpecies)
+    }
+
+    @Test fun `explicit fantasy species sets isHiddenSpecies true and validates selectedCoatId`() {
+        val dragon = PetFactory.createAdoptedPet(
+            name = "青芽",
+            selectedSpecies = PetSpecies.DRAGON,
+            characterUuid = "c",
+            now = NOW,
+            random = ForcedRollRandom(1),
+            selectedCoatId = "matcha",
+            characterName = "林晚",
+        )
+        assertEquals("dragon", dragon.speciesRaw)
+        assertTrue(dragon.isHiddenSpecies)
+        assertEquals("matcha", dragon.metadata.coatId)
+        assertEquals("flocked", dragon.metadata.finishId)
+        assertEquals(1, dragon.metadata.coParentNotes.size)
+        assertEquals("adopt", dragon.metadata.coParentNotes.first().actionKind)
+        assertEquals(NOW, dragon.metadata.lastReadCoParentAt)
+
+        // 非法跨物种毛色回退空串（默认毛色）
+        val invalidCoat = PetFactory.createAdoptedPet(
+            name = "团子",
+            selectedSpecies = PetSpecies.CAT,
+            characterUuid = "c",
+            now = NOW,
+            selectedCoatId = "shiba",
+        )
+        assertEquals("", invalidCoat.metadata.coatId)
     }
 
     @Test fun `personality always one of five valid`() {

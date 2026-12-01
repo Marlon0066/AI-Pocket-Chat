@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * 角色聊天壁纸的文件存储（仿 [AvatarStore]）。壁纸是全屏大图，独立目录 `filesDir/wallpapers`，长边 cap [MAX_EDGE]；
@@ -109,11 +110,24 @@ object WallpaperStore {
     /** 同步读已缓存的磨砂壁纸（同 [peekSharp]）。 */
     fun peekFrosted(path: String?): Bitmap? = if (path.isNullOrEmpty()) null else frostCache.get(path)
 
+    private val deleteListeners = CopyOnWriteArrayList<(String) -> Unit>()
+    private val trimMemoryListeners = CopyOnWriteArrayList<(Int) -> Unit>()
+
+    /** 注册派生壁纸缓存失效钩子（如组装态缓存），同步响应删除与系统内存收缩且保持 util 不反向依赖 ui。 */
+    internal fun registerCacheLifecycle(
+        onDelete: (String) -> Unit,
+        onTrimMemory: (Int) -> Unit,
+    ) {
+        deleteListeners.add(onDelete)
+        trimMemoryListeners.add(onTrimMemory)
+    }
+
     /** 删壁纸文件（best-effort）+ 清两层缓存。换图/移除壁纸/删角色时调。 */
     fun delete(path: String?) {
         if (path.isNullOrEmpty()) return
         sharpCache.remove(path)
         frostCache.remove(path)
+        deleteListeners.forEach { it(path) }
         runCatching { File(path).takeIf { it.exists() }?.delete() }
     }
 
@@ -150,5 +164,6 @@ object WallpaperStore {
     fun onTrimMemory(level: Int) {
         sharpCache.trimForMemoryLevel(level)
         frostCache.trimForMemoryLevel(level)
+        trimMemoryListeners.forEach { it(level) }
     }
 }

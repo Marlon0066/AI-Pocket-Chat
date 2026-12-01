@@ -100,6 +100,11 @@ class StarmapDeriveTest {
         assertEquals(WorldNativeRoster.byNativeId("native:yan_zhen")!!.name, p.name)
         assertEquals("眼缘 0 → 打过照面档", "你们还只是打过照面", p.stagePhrase)
         assertEquals("引荐 = 已招募的出厂边邻居苏晚", "苏晚", p.referrerName)
+        assertEquals(
+            "官方原住民待相识须带内嵌水彩肖像 URI",
+            com.situ.aichat.util.BundledArt.nativePortraitUri("yan_zhen"),
+            p.avatarPath,
+        )
     }
 
     // MARK: - E7 实时（数据变 → 显示边线型语义随之变·T2-4 主证的图侧）

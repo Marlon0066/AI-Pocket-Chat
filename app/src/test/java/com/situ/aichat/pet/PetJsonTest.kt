@@ -69,4 +69,88 @@ class PetJsonTest {
         assertEquals("", PetJson.encodeGrowthLog(emptyList()))
         assertTrue(PetJson.decodeGrowthLog("").isEmpty())
     }
+
+    @Test fun `vol1 3d appearance fields round-trip preserves all 7 fields`() {
+        val md = PetMetadata(
+            coatId = "calico",
+            finishId = "porcelain",
+            equippedHeadId = "beret",
+            equippedNeckId = "bell",
+            equippedBackId = "pack",
+            equippedPropId = "starPillow",
+            auraEnabled = false,
+        )
+        val encoded = PetJson.encodeMetadata(md)
+        val decoded = PetJson.decodeMetadata(encoded)
+        assertEquals(md, decoded)
+        assertEquals("calico", decoded.coatId)
+        assertEquals("porcelain", decoded.finishId)
+        assertEquals("beret", decoded.equippedHeadId)
+        assertEquals("bell", decoded.equippedNeckId)
+        assertEquals("pack", decoded.equippedBackId)
+        assertEquals("starPillow", decoded.equippedPropId)
+        assertEquals(false, decoded.auraEnabled)
+    }
+
+    @Test fun `vol1 legacy json without 7 appearance fields falls back to defaults`() {
+        val legacyJson = """{"playCount":5,"unknownFutureKey":123}"""
+        val decoded = PetJson.decodeMetadata(legacyJson)
+        assertEquals(5, decoded.playCount)
+        assertEquals("", decoded.coatId)
+        assertEquals("flocked", decoded.finishId)
+        assertEquals(null, decoded.equippedHeadId)
+        assertEquals(null, decoded.equippedNeckId)
+        assertEquals(null, decoded.equippedBackId)
+        assertEquals(null, decoded.equippedPropId)
+        assertEquals(true, decoded.auraEnabled)
+    }
+
+    @Test fun `vol2 9 fields and coParentNotes walkPostcards round-trip cleanly`() {
+        val note = PetCoParentNote(
+            id = "note-1",
+            timestamp = 1_700_000_500_000L,
+            characterName = "林晚",
+            actionKind = "feed",
+            summary = "清晨，林晚给奶球添了一碗粮",
+        )
+        val postcard = PetWalkPostcard(
+            id = "pc-1",
+            timestamp = 1_700_000_600_000L,
+            landmarkId = "yunye_cafe",
+            landmarkName = "拾光咖啡馆",
+            landmarkRegion = "云野镇",
+            durationMinutes = 15,
+            companionName = "林晚",
+            snackName = "小饼干",
+            eventDescription = "在露台晒了太阳",
+            souvenirName = "四叶草",
+            souvenirEmoji = "🍀",
+        )
+        val md = PetMetadata(
+            coParentNotes = listOf(note),
+            lastCoParentAt = 1_700_000_500_000L,
+            lastReadCoParentAt = 1_700_000_550_000L,
+            walkDurationMs = 15L * 60L * 1000L,
+            walkCompanionName = "林晚",
+            walkSnackItemId = "pet_food_biscuit",
+            walkPostcards = listOf(postcard),
+            favoriteTouchZone = "cheek",
+            touchCounts = mapOf("head" to 3, "cheek" to 7),
+        )
+        val decoded = PetJson.decodeMetadata(PetJson.encodeMetadata(md))
+        assertEquals(md, decoded)
+    }
+
+    @Test fun `vol2 legacy json missing 9 fields falls back safely`() {
+        val decoded = PetJson.decodeMetadata("""{"playCount":2}""")
+        assertTrue(decoded.coParentNotes.isEmpty())
+        assertEquals(null, decoded.lastCoParentAt)
+        assertEquals(null, decoded.lastReadCoParentAt)
+        assertEquals(PetWalkService.WALK_DURATION_MS, decoded.walkDurationMs)
+        assertEquals(null, decoded.walkCompanionName)
+        assertEquals(null, decoded.walkSnackItemId)
+        assertTrue(decoded.walkPostcards.isEmpty())
+        assertEquals("", decoded.favoriteTouchZone)
+        assertTrue(decoded.touchCounts.isEmpty())
+    }
 }
