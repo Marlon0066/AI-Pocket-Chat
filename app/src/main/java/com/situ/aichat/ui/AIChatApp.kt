@@ -35,6 +35,7 @@ import com.situ.aichat.ui.chat.ChatScreen
 import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.ui.liuli.chat.LiuliChatScreen
 import com.situ.aichat.ui.liuli.designsystem.LocalAppSkin
+import com.situ.aichat.ui.liuli.glass.ProvideLiuliGlassMotion
 import com.situ.aichat.ui.liuli.home.LiuliHomeHost
 import com.situ.aichat.ui.liuli.home.SkinnedChatListScreen
 import com.situ.aichat.ui.liuli.home.SkinnedContactsScreen
@@ -280,10 +281,11 @@ fun AIChatApp(
 
     Scaffold { innerPadding ->
         val backMotion = rememberPredictiveBackMotion(navController, topRoutes)
-        val homeBarActive = backMotion.isHomeBarActive(currentRoute, topRoutes)
+        val homeGlassActive = backMotion.isHomeGlassCaptureActive(currentRoute, topRoutes)
+        val navGlassInMotion = backMotion.isGlassMotionActive(currentRoute, topRoutes)
         LiuliHomeHost(
             modifier = Modifier.fillMaxSize(),
-            active = homeBarActive,
+            active = homeGlassActive,
             bottomBar = {
                 SyncedHomeBottomBar(
                     motion = backMotion,
@@ -314,6 +316,7 @@ fun AIChatApp(
             },
         ) {
         CompositionLocalProvider(LocalPredictiveBackMotion provides backMotion) {
+        ProvideLiuliGlassMotion(inMotion = navGlassInMotion) {
         NavHost(
             navController = navController,
             startDestination = TopDest.Chats.route,
@@ -1152,6 +1155,7 @@ fun AIChatApp(
                 )
             }
         }
+        } // end ProvideLiuliGlassMotion（导航转场降载）
         } // end CompositionLocalProvider（预测返回卡片）
         } // end LiuliHomeHost（NavHost + 悬浮底栏叠加层）
     }

@@ -1,21 +1,13 @@
 package com.situ.aichat.ui.liuli.designsystem
 
-import android.graphics.BlurMaskFilter
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.translate
-import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.unit.dp
 
 /** 懒列表里一组行拼成的半透明卡片，本行是哪一段（卷三 §3.3）。整组只有一行 = [Single]。 */
@@ -49,13 +41,18 @@ fun Modifier.liuliCardSegment(position: LiuliSegmentPosition, dark: Boolean): Mo
     val reach = offsetY + blur * 2f
     val groupTop = if (top) 0f else -(reach + r)
     val groupBottom = if (bottom) size.height else size.height + reach + r
-    val group = RoundRect(0f, groupTop, size.width, groupBottom, CornerRadius(r))
-    val groupPath = Path().apply { addRoundRect(group) }
-    val shadowPath = Path().apply { addRoundRect(group.translate(Offset(0f, offsetY))) }
-    val shadowPaint = Paint().apply {
-        color = LiuliMaterials.cardShadow(dark)
-        nativePaint.maskFilter = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL)
-    }
+    val shadowCache = LiuliOuterShadowCache.build(
+        size = size,
+        rTL = if (top) r else 0f,
+        rTR = if (top) r else 0f,
+        rBR = if (bottom) r else 0f,
+        rBL = if (bottom) r else 0f,
+        color = LiuliMaterials.cardShadow(dark),
+        offsetYPx = offsetY,
+        blurPx = blur,
+        drawTop = top,
+        drawBottom = bottom,
+    )
     val topCorner = if (top) CornerRadius(r) else CornerRadius.Zero
     val bottomCorner = if (bottom) CornerRadius(r) else CornerRadius.Zero
     val segmentPath = Path().apply {
@@ -70,16 +67,7 @@ fun Modifier.liuliCardSegment(position: LiuliSegmentPosition, dark: Boolean): Mo
     val highlight = LiuliMaterials.highlight(dark)
     val rim = LiuliMaterials.cardRim(dark)
     onDrawWithContent {
-        clipRect(
-            left = -reach,
-            top = if (top) -reach else 0f,
-            right = size.width + reach,
-            bottom = if (bottom) size.height + reach else size.height,
-        ) {
-            clipPath(groupPath, ClipOp.Difference) {
-                drawIntoCanvas { it.drawPath(shadowPath, shadowPaint) }
-            }
-        }
+        drawLiuliSegmentOuterShadow(shadowCache)
         clipPath(segmentPath) {
             drawRect(fill)
             this@onDrawWithContent.drawContent()

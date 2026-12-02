@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -38,9 +40,34 @@ class BackdropState internal constructor(internal val layer: GraphicsLayer) {
     /** 宿主自身的布局坐标（切片偏移用 `hostCoords.localPositionOf(自身)`·不受整页缩放影响）。 */
     internal var hostCoords: LayoutCoordinates? = null
 
+    private var rawTick: Int = 0
+
     /** content 每画一帧 +1；毛玻璃片在 draw 里读它 → 身后有新帧时重画。 */
     internal var tick by mutableIntStateOf(0)
+        private set
+
+    /** 只写不读 Snapshot 状态，阻断 `drawWithContent` 内的读→写自激重绘环（复核 R1 🟡-1）。 */
+    internal fun bumpTick() {
+        tick = ++rawTick
+    }
+
+    /** 毛玻璃档是否已完成至少 1 帧首录（首帧未录时即便运动期也必先录 1 帧防止玻璃空白）。 */
+    internal var hasRecorded: Boolean = false
+
+    /** 运动落定时递增 1，驱动毛玻璃宿主补录 1 帧静止高清底图。 */
+    internal var refreshTrigger by mutableIntStateOf(0)
 }
+
+/** 纯函数（锁定·T2）：毛玻璃运动期且已有首帧录层时跳过全屏重录，避免键盘/转场每帧录制。 */
+internal fun shouldSkipFrostedRecord(inMotion: Boolean, hasRecorded: Boolean): Boolean =
+    inMotion && hasRecorded
+
+/** 纯函数（锁定·T2）：毛玻璃档在运动结束且曾录过底图时触发单次高清补录。 */
+internal fun shouldRefreshFrostedOnMotionEnd(
+    engine: LiuliGlassEngine,
+    inMotion: Boolean,
+    hasRecorded: Boolean,
+): Boolean = engine == LiuliGlassEngine.FROSTED_BLUR && !inMotion && hasRecorded
 
 /** 琉璃玻璃宿主状态：自研录层 + Haze 取景各一份，按生效档只启用其一（两者绝不同时取景）。 */
 @Stable
@@ -82,6 +109,18 @@ fun LiuliGlassHost(
         LiuliGlassEngine.TINT_ONLY
     }
     val backdrop = state.backdrop
+    val inMotion = LocalLiuliGlassInMotion.current
+    val inMotionRef = rememberUpdatedState(inMotion)
+    LaunchedEffect(engine, inMotion) {
+        if (shouldRefreshFrostedOnMotionEnd(engine, inMotion, backdrop.hasRecorded)) {
+            backdrop.refreshTrigger++
+        }
+    }
+    LaunchedEffect(engine) {
+        if (engine != LiuliGlassEngine.FROSTED_BLUR) {
+            backdrop.hasRecorded = false
+        }
+    }
     Box(
         modifier.onGloballyPositioned { coords ->
             backdrop.hostOrigin = coords.positionInRoot()
@@ -98,10 +137,17 @@ fun LiuliGlassHost(
                 // 独立渲染层：兄弟玻璃片失效时不重跑本层的录制（否则 tick 互相触发成环）。
                 .graphicsLayer()
                 .drawWithContent {
-                    backdrop.layer.record { this@drawWithContent.drawContent() }
-                    drawLayer(backdrop.layer)
-                    // 写在画完之后；本 lambda 不读 tick，不成环。
-                    backdrop.tick++
+                    @Suppress("UNUSED_VARIABLE")
+                    val refresh = backdrop.refreshTrigger
+                    if (shouldSkipFrostedRecord(inMotionRef.value, backdrop.hasRecorded)) {
+                        drawContent()
+                    } else {
+                        backdrop.layer.record { this@drawWithContent.drawContent() }
+                        drawLayer(backdrop.layer)
+                        backdrop.hasRecorded = true
+                        // 只写不读 Snapshot 状态，杜绝 `tick++` 在 draw 观察域内自激重绘成环。
+                        backdrop.bumpTick()
+                    }
                 }
             LiuliGlassEngine.TINT_ONLY -> Modifier
         }

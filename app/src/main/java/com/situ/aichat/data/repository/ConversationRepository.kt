@@ -132,8 +132,16 @@ class ConversationRepository @Inject constructor(
         dao.updateLastMessageSnapshot(conversationUuid, "", "", null)
     }
 
+    /** 纯函数（锁定·T1）：仅在存在未读、从未标读、或末条消息新于已读时间时才需写库，避免已读会话触发 Room 表失效。 */
+    internal fun shouldWriteMarkRead(
+        cachedUnreadCount: Int,
+        lastReadDate: Long?,
+        lastMessageDate: Long?,
+    ): Boolean = cachedUnreadCount > 0 || lastReadDate == null || (lastMessageDate != null && lastMessageDate > lastReadDate)
+
     suspend fun markRead(conversationUuid: String) {
         val c = dao.getByUuid(conversationUuid) ?: return
+        if (!shouldWriteMarkRead(c.cachedUnreadCount, c.lastReadDate, c.lastMessageDate)) return
         dao.upsert(c.copy(lastReadDate = System.currentTimeMillis(), cachedUnreadCount = 0))
     }
 

@@ -61,6 +61,8 @@ class ChatViewModelMessagesSingleQueryTest {
         every { stickerRepo.observeAll() } returns emptyFlow()
         val notificationNavigator: com.situ.aichat.notification.NotificationNavigator = mockk(relaxed = true)
         every { notificationNavigator.pendingMeetupArrival } returns MutableStateFlow(null)
+        val voiceRecorder: com.situ.aichat.stt.VoiceMessageRecorder = mockk(relaxed = true)
+        every { voiceRecorder.isRecording } returns MutableStateFlow(false)
 
         return ChatViewModel(
             appContext = mockk(relaxed = true),
@@ -127,7 +129,7 @@ class ChatViewModelMessagesSingleQueryTest {
             ttsConfigRepo = mockk(relaxed = true),
             ttsAudioPlayer = mockk(relaxed = true),
             sttEngine = mockk(relaxed = true),
-            voiceRecorder = mockk(relaxed = true),
+            voiceRecorder = voiceRecorder,
             llmForegroundController = mockk(relaxed = true),
             networkMonitor = networkMonitor,
             contextLog = mockk(relaxed = true),
@@ -173,6 +175,32 @@ class ChatViewModelMessagesSingleQueryTest {
         } finally {
             msgJob.cancel()
             loadedJob.cancel()
+            vm.viewModelScope.cancel()
+            turnScope.cancel()
+        }
+    }
+
+    @Test
+    fun onClearedBeforeAnyTurn_doesNotInitializeLazyAssistantTurnController() {
+        val convUuid = "conv-quick-exit"
+        val messageRepo: MessageRepository = mockk(relaxed = true)
+        every { messageRepo.observeVisibleWindowed(convUuid, any()) } returns emptyFlow()
+        val turnScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = buildViewModel(convUuid, messageRepo, turnScope)
+        try {
+            val lazyField = ChatViewModel::class.java.getDeclaredField("assistantTurnControllerLazy").apply {
+                isAccessible = true
+            }
+            val lazyHolder = lazyField.get(vm) as Lazy<*>
+            assertFalse("构造后未发生发送/恢复，assistantTurnController 不得急切初始化", lazyHolder.isInitialized())
+
+            // 模拟 300ms 内快速返回触发 onCleared：不崩且仍不触发惰性协作者构造
+            val onClearedMethod = ChatViewModel::class.java.getDeclaredMethod("onCleared").apply {
+                isAccessible = true
+            }
+            onClearedMethod.invoke(vm)
+            assertFalse("onCleared 不得误初始化 assistantTurnController", lazyHolder.isInitialized())
+        } finally {
             vm.viewModelScope.cancel()
             turnScope.cancel()
         }

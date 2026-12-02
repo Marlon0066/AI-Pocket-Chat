@@ -58,6 +58,7 @@ import com.situ.aichat.ui.chat.rememberChatImeMotionState
 import com.situ.aichat.ui.components.AppMotion
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.liuli.glass.LiuliGlassHost
+import com.situ.aichat.ui.liuli.glass.ProvideLiuliGlassMotion
 import com.situ.aichat.ui.offline.OfflineBackgroundView
 import com.situ.aichat.ui.offline.OfflineModeView
 import kotlinx.coroutines.delay
@@ -153,6 +154,7 @@ internal fun LiuliChatLayout(
     val topChromeClearancePx = with(density) { LiuliChatGeometry.chromeBottom(statusBarTop, hasWorldPill).roundToPx() }
 
     Box(Modifier.fillMaxSize()) {
+        ProvideLiuliGlassMotion(inMotion = imeMotion.isAnimatingState.value) {
         LiuliGlassHost(
             modifier = Modifier.fillMaxSize(),
             state = session.glassHost,
@@ -361,6 +363,7 @@ internal fun LiuliChatLayout(
                 }
             },
         )
+        }
 
         CompositionLocalProvider(
             com.situ.aichat.ui.liuli.glass.LocalLiuliWindowGlassSource provides session.glassHost, // 卷三 O-1

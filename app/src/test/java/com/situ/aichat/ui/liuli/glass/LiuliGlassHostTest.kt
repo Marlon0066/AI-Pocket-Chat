@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import com.situ.aichat.data.model.GlassTier
 import com.situ.aichat.ui.liuli.designsystem.LiuliShapes
 import com.situ.aichat.ui.liuli.designsystem.LocalGlassTier
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -195,5 +197,73 @@ class LiuliGlassHostTest {
         assertNull("关门后 overlay 拿到 null 宿主（玻璃退着色）", seen)
         compose.onNodeWithText("内容").assertIsDisplayed()
         compose.onNodeWithText("钮").assertIsDisplayed()
+    }
+
+    @Test fun frostedMotionHelpers_coverFullTruthTable() {
+        // shouldSkipFrostedRecord：仅当 inMotion=true 且已完成首录 hasRecorded=true 时跳过
+        assertFalse(shouldSkipFrostedRecord(inMotion = false, hasRecorded = false))
+        assertFalse(shouldSkipFrostedRecord(inMotion = false, hasRecorded = true))
+        assertFalse("首帧未录时即便运动中也不得跳过（防玻璃空白）", shouldSkipFrostedRecord(inMotion = true, hasRecorded = false))
+        assertTrue(shouldSkipFrostedRecord(inMotion = true, hasRecorded = true))
+
+        // shouldRefreshFrostedOnMotionEnd：仅 FROSTED_BLUR + 运动结束 + 曾录过首帧才补录
+        assertTrue(shouldRefreshFrostedOnMotionEnd(LiuliGlassEngine.FROSTED_BLUR, inMotion = false, hasRecorded = true))
+        assertFalse(shouldRefreshFrostedOnMotionEnd(LiuliGlassEngine.FROSTED_BLUR, inMotion = true, hasRecorded = true))
+        assertFalse(shouldRefreshFrostedOnMotionEnd(LiuliGlassEngine.FROSTED_BLUR, inMotion = false, hasRecorded = false))
+        assertFalse(shouldRefreshFrostedOnMotionEnd(LiuliGlassEngine.HAZE, inMotion = false, hasRecorded = true))
+        assertFalse(shouldRefreshFrostedOnMotionEnd(LiuliGlassEngine.TINT_ONLY, inMotion = false, hasRecorded = true))
+    }
+
+    @Test fun frostedHost_motionEndIncrementsRefreshTrigger_andClosingGateResetsHasRecorded() {
+        var inMotion by mutableStateOf(true)
+        var active by mutableStateOf(true)
+        lateinit var hostState: LiuliGlassHostState
+
+        compose.setContent {
+            CompositionLocalProvider(LocalGlassTier provides GlassTier.FROSTED) {
+                val state = rememberLiuliGlassHostState()
+                hostState = state
+                ProvideLiuliGlassMotion(inMotion = inMotion) {
+                    LiuliGlassHost(
+                        modifier = Modifier.fillMaxSize(),
+                        active = active,
+                        state = state,
+                        content = { Text("毛玻璃内容") },
+                        overlay = { Text("毛玻璃浮层") },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        val initialRefresh = hostState.backdrop.refreshTrigger
+
+        // 模拟首帧已录完后运动结束 → refreshTrigger 恰好递增 1
+        compose.runOnIdle {
+            hostState.backdrop.hasRecorded = true
+            inMotion = false
+        }
+        compose.waitForIdle()
+        assertEquals("运动落定必须触发单次高清补录", initialRefresh + 1, hostState.backdrop.refreshTrigger)
+
+        // 宿主关门（engine 切回 TINT_ONLY）→ hasRecorded 复位为 false
+        compose.runOnIdle { active = false }
+        compose.waitForIdle()
+        assertFalse("宿主关门后 hasRecorded 必须复位为 false", hostState.backdrop.hasRecorded)
+    }
+
+    /** R1 🟡-1 回归锁：`BackdropState.bumpTick()` 只写不读 Snapshot，杜绝 `drawWithContent` 内 `tick++` 自激重绘环。 */
+    @Test fun backdropBumpTick_incrementsWithoutSnapshotRead() {
+        lateinit var hostState: LiuliGlassHostState
+        compose.setContent {
+            hostState = rememberLiuliGlassHostState()
+        }
+        compose.waitForIdle()
+        var readCount = 0
+        androidx.compose.runtime.snapshots.Snapshot.observe(readObserver = { readCount++ }) {
+            hostState.backdrop.bumpTick()
+            hostState.backdrop.bumpTick()
+        }
+        assertEquals("bumpTick 绝不能触发任何 Snapshot 状态读订阅", 0, readCount)
+        assertEquals("连续 bumpTick 两次应精确递增至 2", 2, hostState.backdrop.tick)
     }
 }

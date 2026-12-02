@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import com.situ.aichat.prompt.growth.AffectMoodTone
 import com.situ.aichat.ui.components.CharacterAvatar
 import com.situ.aichat.ui.components.LocalAppHaptics
-import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.liuli.designsystem.LiuliShapes
@@ -32,8 +31,7 @@ import com.situ.aichat.ui.liuli.designsystem.liuliPressable
 import com.situ.aichat.ui.liuli.page.liuliTouchHeight
 
 /** 引导落值（图纸 §3.2「C6 锁定项」+ §4.13·孤值即打回）。 */
-// 心情圈 = 顶栏同一枚 `LiuliMoodRing`（环 2 / scale 1→1.5·只搬不改），图纸曾写的 2.5 / 1.45 是对版稿
-// 示意值，R2 裁 D-C6-4 以「顶栏同参」为准、图纸 §3.2 / §4.13 已改写。
+// 心情圈 = 顶栏同一枚静态 `LiuliMoodRing`（环 2dp·2026-12-02 拍板去呼吸扩散动画）。
 private val RING = 96.dp
 private val AVATAR = 86.dp
 private val GAP_RING_NAME = 10.dp
@@ -70,7 +68,6 @@ internal fun LiuliEmptyHint(
     affectTone: AffectMoodTone? = null,
 ) {
     val colors = AppTheme.colors
-    val reduceMotion = rememberReduceMotion()
     val displayName = characterName.ifEmpty { "?" }
 
     Column(
@@ -78,7 +75,7 @@ internal fun LiuliEmptyHint(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        LiuliMoodRing(ringColor = liuliMoodRingColor(affectTone, moodEmoji), size = RING, breathing = !reduceMotion) {
+        LiuliMoodRing(ringColor = liuliMoodRingColor(affectTone, moodEmoji), size = RING) {
             CharacterAvatar(displayName, avatarPath, AVATAR)
         }
         Spacer(Modifier.height(GAP_RING_NAME))

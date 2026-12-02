@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 
 /**
@@ -61,6 +62,11 @@ internal fun Modifier.liuliFrostedGlass(
     val satFilter = remember {
         ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(LiuliGlassSpec.SATURATION) })
     }
+    val density = LocalDensity.current
+    val blurEffect = remember(density) {
+        val radiusPx = with(density) { LiuliGlassSpec.blurRadius.toPx() }
+        BlurEffect(radiusPx, radiusPx, TileMode.Clamp)
+    }
     return this
         .shadow(liuliGlassElevation(role, softFloating = softFloatingShadow), shape, clip = false)
         .onGloballyPositioned { if (backdrop != null) sliceOffset = liuliSliceOffset(it, backdrop) }
@@ -74,9 +80,8 @@ internal fun Modifier.liuliFrostedGlass(
                 @Suppress("UNUSED_VARIABLE")
                 val frame = backdrop.tick
                 val off = sliceOffset
-                val radiusPx = LiuliGlassSpec.blurRadius.toPx()
-                blurLayer.renderEffect = BlurEffect(radiusPx, radiusPx, TileMode.Clamp)
-                blurLayer.colorFilter = satFilter
+                if (blurLayer.renderEffect !== blurEffect) blurLayer.renderEffect = blurEffect
+                if (blurLayer.colorFilter !== satFilter) blurLayer.colorFilter = satFilter
                 blurLayer.record(IntSize(size.width.toInt(), size.height.toInt())) {
                     translate(-off.x, -off.y) { drawLayer(backdrop.layer) }
                 }

@@ -203,7 +203,7 @@ class ChatViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
-        assistantTurnController.disposeOnCleared()
+        if (assistantTurnControllerLazy.isInitialized()) assistantTurnController.disposeOnCleared()
         if (activeConversationStore.activeConversationUuid == conversationUuid) {
             activeConversationStore.activeConversationUuid = null
         }
@@ -456,21 +456,23 @@ class ChatViewModel @Inject constructor(
     val calendarToast: StateFlow<CalendarToast?> = calendarHandler.calendarToast
 
     // MARK: - AI 回复投递层（刀7·已抽到 ChatReplyDeliverer，VM 持有并委托；打字/递送/视图可见/错误态注入，公开 API 不变）
-    private val replyDeliverer = ChatReplyDeliverer(
-        appContext = appContext,
-        conversationUuid = conversationUuid,
-        messageRepo = messageRepo,
-        conversationRepo = conversationRepo,
-        characterRepo = characterRepo,
-        stickerRepo = stickerRepo,
-        ttsService = ttsService,
-        offlineMeetingService = offlineMeetingService,
-        calendarHandler = calendarHandler,
-        errorFlow = _error,
-        isDelivering = _isDelivering,
-        pendingAssistantSlot = _pendingAssistantSlot,
-        isViewVisible = _isViewVisible,
-    )
+    private val replyDeliverer by lazy(LazyThreadSafetyMode.NONE) {
+        ChatReplyDeliverer(
+            appContext = appContext,
+            conversationUuid = conversationUuid,
+            messageRepo = messageRepo,
+            conversationRepo = conversationRepo,
+            characterRepo = characterRepo,
+            stickerRepo = stickerRepo,
+            ttsService = ttsService,
+            offlineMeetingService = offlineMeetingService,
+            calendarHandler = calendarHandler,
+            errorFlow = _error,
+            isDelivering = _isDelivering,
+            pendingAssistantSlot = _pendingAssistantSlot,
+            isViewVisible = _isViewVisible,
+        )
+    }
 
     fun clearError() {
         _error.value = null
@@ -645,47 +647,52 @@ class ChatViewModel @Inject constructor(
     }
 
     // MARK: - 后台分析触发·记忆簇（已抽到 MemoryAnalysisTrigger，VM 持有并委托；行为不变）
-    private val memoryAnalysisTrigger = MemoryAnalysisTrigger(
-        scope = chatTurnScope, // 2-5b：回合系=应用级作用域，退出会话不取消
-        conversationUuid = conversationUuid,
-        characterRepo = characterRepo,
-        conversationRepo = conversationRepo,
-        characterWriteLock = characterWriteLock,
-        memoryService = memoryService,
-        digestCoordinator = digestCoordinator,
-        structuredCoordinator = structuredCoordinator,
-        apiConfigRepo = apiConfigRepo,
-        settingsRepo = settingsRepo,
-        userProfileDao = userProfileDao,
-        // 活人感二期 M3（§3.3）：结构化记忆抽取成功后重烤通知文案——既有 unique work `notif_template_<id>` + REPLACE
-        // 天然去重（抽取节奏 30 轮/30min 亦天然节流），离线不强制联网、无 key 时 generateAndSave 自存默认文案。
-        onStructuredMemoryExtracted = { NotificationTemplateWorker.enqueueForCharacter(appContext, it) },
-    )
-
+    private val memoryAnalysisTrigger by lazy(LazyThreadSafetyMode.NONE) {
+        MemoryAnalysisTrigger(
+            scope = chatTurnScope, // 2-5b：回合系=应用级作用域，退出会话不取消
+            conversationUuid = conversationUuid,
+            characterRepo = characterRepo,
+            conversationRepo = conversationRepo,
+            characterWriteLock = characterWriteLock,
+            memoryService = memoryService,
+            digestCoordinator = digestCoordinator,
+            structuredCoordinator = structuredCoordinator,
+            apiConfigRepo = apiConfigRepo,
+            settingsRepo = settingsRepo,
+            userProfileDao = userProfileDao,
+            // 活人感二期 M3（§3.3）：结构化记忆抽取成功后重烤通知文案——既有 unique work `notif_template_<id>` + REPLACE
+            // 天然去重（抽取节奏 30 轮/30min 亦天然节流），离线不强制联网、无 key 时 generateAndSave 自存默认文案。
+            onStructuredMemoryExtracted = { NotificationTemplateWorker.enqueueForCharacter(appContext, it) },
+        )
+    }
 
     // MARK: - 后台分析触发·成长+关系簇（已抽到 RelationshipAnalysisTrigger，VM 持有并委托；成长命脉，行为不变）
-    private val relationshipAnalysisTrigger = RelationshipAnalysisTrigger(
-        scope = chatTurnScope, // 2-5b：回合系=应用级作用域，退出会话不取消
-        characterRepo = characterRepo,
-        characterWriteLock = characterWriteLock,
-        apiConfigRepo = apiConfigRepo,
-        growthCoordinator = growthCoordinator,
-        relationshipCoordinator = relationshipCoordinator,
-        affectKernel = affectKernel,
-        intentKernel = intentKernel,
-    )
+    private val relationshipAnalysisTrigger by lazy(LazyThreadSafetyMode.NONE) {
+        RelationshipAnalysisTrigger(
+            scope = chatTurnScope, // 2-5b：回合系=应用级作用域，退出会话不取消
+            characterRepo = characterRepo,
+            characterWriteLock = characterWriteLock,
+            apiConfigRepo = apiConfigRepo,
+            growthCoordinator = growthCoordinator,
+            relationshipCoordinator = relationshipCoordinator,
+            affectKernel = affectKernel,
+            intentKernel = intentKernel,
+        )
+    }
 
     // MARK: - 后台分析触发·惦记的事簇（活人感一期 P2·VM 持有并接线引擎；与 MeetingDetectionTrigger 并排）
-    private val openLoopDetectionTrigger = OpenLoopDetectionTrigger(
-        scope = chatTurnScope, // 2-5b：回合系=应用级作用域，退出会话不取消
-        conversationUuid = conversationUuid,
-        conversationRepo = conversationRepo,
-        messageRepo = messageRepo,
-        openLoopRepository = openLoopRepository,
-        promiseRepository = promiseRepository, // 记忆改造四期·§3.6-③：源头治理（:118 已注入·零新 DI）
-        contextLog = contextLog,
-        backgroundScheduler = backgroundScheduler,
-    )
+    private val openLoopDetectionTrigger by lazy(LazyThreadSafetyMode.NONE) {
+        OpenLoopDetectionTrigger(
+            scope = chatTurnScope, // 2-5b：回合系=应用级作用域，退出会话不取消
+            conversationUuid = conversationUuid,
+            conversationRepo = conversationRepo,
+            messageRepo = messageRepo,
+            openLoopRepository = openLoopRepository,
+            promiseRepository = promiseRepository, // 记忆改造四期·§3.6-③：源头治理（:118 已注入·零新 DI）
+            contextLog = contextLog,
+            backgroundScheduler = backgroundScheduler,
+        )
+    }
 
     // MARK: - 助手回合编排引擎（刀8·已抽到 AssistantTurnEngine，VM 持有并委托；引擎管线[assistantTurnJob/串行/打断]留 VM）
     // MARK: - 约定记账当场提示（图纸 2026-09-06 约定工具调用化 §3.5）：闸门 / 落库 / 提示全在协作者里，VM 只接线。
@@ -707,53 +714,55 @@ class ChatViewModel @Inject constructor(
     fun undoPromiseHint(uuid: String) = promiseToolHandler.undoRecorded(uuid)
     fun dismissPromiseHint() = promiseToolHandler.dismiss()
 
-    private val assistantTurnEngine = AssistantTurnEngine(
-        scope = chatTurnScope, // 2-5b：回合系=应用级作用域，退出会话不取消
-        appContext = appContext,
-        conversationUuid = conversationUuid,
-        messageRepo = messageRepo,
-        conversationRepo = conversationRepo,
-        characterRepo = characterRepo,
-        offlineMeetingMemoryRepository = offlineMeetingMemoryRepository,
-        scheduleDao = scheduleDao,
-        giftDao = giftDao,
-        apiConfigRepo = apiConfigRepo,
-        stickerRepo = stickerRepo,
-        petRepo = petRepo,
-        petWriteLock = petWriteLock,
-        petInventoryPromptService = petInventoryPromptService,
-        calendarReader = calendarReader,
-        llmClient = llmClient,
-        vectorMemory = vectorMemory,
-        worldBookPromptService = worldBookPromptService,
-        worldChatContextProvider = worldChatContextProvider,
-        memoryService = memoryService,
-        momentChatContextService = momentChatContextService,
-        economicStateService = economicStateService,
-        ttsConfigRepo = ttsConfigRepo,
-        llmForegroundController = llmForegroundController,
-        networkMonitor = networkMonitor,
-        contextLog = contextLog,
-        notificationScheduler = notificationScheduler,
-        momentGenerationService = momentGenerationService,
-        replyDeliverer = replyDeliverer,
-        calendarHandler = calendarHandler,
-        memoryAnalysisTrigger = memoryAnalysisTrigger,
-        inSceneRecapCoordinator = inSceneRecapCoordinator,
-        relationshipAnalysisTrigger = relationshipAnalysisTrigger,
-        meetingDetectionTrigger = meetingController.detectionTrigger,
-        openLoopDetectionTrigger = openLoopDetectionTrigger,
-        openLoopRepository = openLoopRepository,
-        promiseRepository = promiseRepository,
-        promiseToolHandler = promiseToolHandler,
-        ourDayRepository = ourDayRepository,
-        meetingAppointmentStore = meetingAppointmentStore,
-        errorFlow = _error,
-        infoToastFlow = _infoToast,
-        isDelivering = _isDelivering,
-        hotSessionTurnLoader = hotSessionTurnLoader,
-        hotSessionCoordinator = hotSessionCoordinator,
-    )
+    private val assistantTurnEngine by lazy(LazyThreadSafetyMode.NONE) {
+        AssistantTurnEngine(
+            scope = chatTurnScope, // 2-5b：回合系=应用级作用域，退出会话不取消
+            appContext = appContext,
+            conversationUuid = conversationUuid,
+            messageRepo = messageRepo,
+            conversationRepo = conversationRepo,
+            characterRepo = characterRepo,
+            offlineMeetingMemoryRepository = offlineMeetingMemoryRepository,
+            scheduleDao = scheduleDao,
+            giftDao = giftDao,
+            apiConfigRepo = apiConfigRepo,
+            stickerRepo = stickerRepo,
+            petRepo = petRepo,
+            petWriteLock = petWriteLock,
+            petInventoryPromptService = petInventoryPromptService,
+            calendarReader = calendarReader,
+            llmClient = llmClient,
+            vectorMemory = vectorMemory,
+            worldBookPromptService = worldBookPromptService,
+            worldChatContextProvider = worldChatContextProvider,
+            memoryService = memoryService,
+            momentChatContextService = momentChatContextService,
+            economicStateService = economicStateService,
+            ttsConfigRepo = ttsConfigRepo,
+            llmForegroundController = llmForegroundController,
+            networkMonitor = networkMonitor,
+            contextLog = contextLog,
+            notificationScheduler = notificationScheduler,
+            momentGenerationService = momentGenerationService,
+            replyDeliverer = replyDeliverer,
+            calendarHandler = calendarHandler,
+            memoryAnalysisTrigger = memoryAnalysisTrigger,
+            inSceneRecapCoordinator = inSceneRecapCoordinator,
+            relationshipAnalysisTrigger = relationshipAnalysisTrigger,
+            meetingDetectionTrigger = meetingController.detectionTrigger,
+            openLoopDetectionTrigger = openLoopDetectionTrigger,
+            openLoopRepository = openLoopRepository,
+            promiseRepository = promiseRepository,
+            promiseToolHandler = promiseToolHandler,
+            ourDayRepository = ourDayRepository,
+            meetingAppointmentStore = meetingAppointmentStore,
+            errorFlow = _error,
+            infoToastFlow = _infoToast,
+            isDelivering = _isDelivering,
+            hotSessionTurnLoader = hotSessionTurnLoader,
+            hotSessionCoordinator = hotSessionCoordinator,
+        )
+    }
 
     /** 聊天内礼物 / 红包钱路协作者（刀9 抽出）。送礼后的 AI 回复经 [AssistantTurnController.enqueueExternalTurn] 入合并等待窗（C1）。 */
     private val giftRedPacketController = InChatGiftRedPacketController(
@@ -775,49 +784,50 @@ class ChatViewModel @Inject constructor(
     )
 
     // C1 合并等待窗调度器（输入排契约 §3.2-1）：持久层桥 SettingsRepository；默认值/钳位/自适应单源在 dispatcher。
-    private val sendDispatcher = ChatMessageDispatcher(
-        scope = viewModelScope,
-        persistence = object : ChatMessageDispatcher.Persistence {
-            override suspend fun loadWaitSeconds(): Float? = settingsRepo.getChatSendWaitSeconds()
-            override suspend fun saveWaitSeconds(value: Float) {
-                settingsRepo.setChatSendWaitSeconds(value)
-            }
-            override suspend fun loadSendTimestamps(): List<Long> = settingsRepo.getChatSendTimestamps()
-            override suspend fun saveSendTimestamps(values: List<Long>) {
-                settingsRepo.setChatSendTimestamps(values)
-            }
-        },
-    )
+    private val sendDispatcher by lazy(LazyThreadSafetyMode.NONE) {
+        ChatMessageDispatcher(
+            scope = viewModelScope,
+            persistence = object : ChatMessageDispatcher.Persistence {
+                override suspend fun loadWaitSeconds(): Float? = settingsRepo.getChatSendWaitSeconds()
+                override suspend fun saveWaitSeconds(value: Float) { settingsRepo.setChatSendWaitSeconds(value) }
+                override suspend fun loadSendTimestamps(): List<Long> = settingsRepo.getChatSendTimestamps()
+                override suspend fun saveSendTimestamps(values: List<Long>) { settingsRepo.setChatSendTimestamps(values) }
+            },
+        )
+    }
 
     // MARK: - 助手回合生命周期 + 发送入口（刀10·已抽到 AssistantTurnController，VM 持有并委托）。
     // 须置于 [assistantTurnEngine]/[replyDeliverer]/[voiceController] 之后——发送/打断/串行/恢复经引擎与投递层协作。
-    private val assistantTurnController = AssistantTurnController(
-        scope = chatTurnScope, // 2-5b：回合系=应用级作用域，退出会话不取消
-        appContext = appContext,
-        conversationUuid = conversationUuid,
-        db = db,
-        messageRepo = messageRepo,
-        conversationRepo = conversationRepo,
-        characterRepo = characterRepo,
-        apiConfigRepo = apiConfigRepo,
-        settingsRepo = settingsRepo,
-        userProfileDao = userProfileDao,
-        notificationLearningService = notificationLearningService,
-        offlineMeetingService = offlineMeetingService,
-        recoveryClaimTracker = recoveryClaimTracker,
-        assistantTurnEngine = assistantTurnEngine,
-        replyDeliverer = replyDeliverer,
-        voiceController = voiceController,
-        vectorMemory = vectorMemory,
-        imageMemorySummaryService = imageMemorySummaryService,
-        dispatcher = sendDispatcher,
-        typingSlot = pendingAssistantSlot,
-        conversationFlow = conversation,
-        isSending = _isSending,
-        errorFlow = _error,
-        isDelivering = _isDelivering,
-        replyTarget = _replyTarget,
-    )
+    private val assistantTurnControllerLazy = lazy(LazyThreadSafetyMode.NONE) {
+        AssistantTurnController(
+            scope = chatTurnScope, // 2-5b：回合系=应用级作用域，退出会话不取消
+            appContext = appContext,
+            conversationUuid = conversationUuid,
+            db = db,
+            messageRepo = messageRepo,
+            conversationRepo = conversationRepo,
+            characterRepo = characterRepo,
+            apiConfigRepo = apiConfigRepo,
+            settingsRepo = settingsRepo,
+            userProfileDao = userProfileDao,
+            notificationLearningService = notificationLearningService,
+            offlineMeetingService = offlineMeetingService,
+            recoveryClaimTracker = recoveryClaimTracker,
+            assistantTurnEngine = assistantTurnEngine,
+            replyDeliverer = replyDeliverer,
+            voiceController = voiceController,
+            vectorMemory = vectorMemory,
+            imageMemorySummaryService = imageMemorySummaryService,
+            dispatcher = sendDispatcher,
+            typingSlot = pendingAssistantSlot,
+            conversationFlow = conversation,
+            isSending = _isSending,
+            errorFlow = _error,
+            isDelivering = _isDelivering,
+            replyTarget = _replyTarget,
+        )
+    }
+    private val assistantTurnController: AssistantTurnController get() = assistantTurnControllerLazy.value
 
     // 公开发送入口薄委托（ChatScreen 直接调；公开 API 不变）。
     fun send(text: String): Boolean = assistantTurnController.send(text)

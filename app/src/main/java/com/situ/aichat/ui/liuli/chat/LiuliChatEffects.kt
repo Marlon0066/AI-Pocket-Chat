@@ -20,6 +20,7 @@ import com.situ.aichat.ui.chat.ChatWallpaper
 import com.situ.aichat.ui.chat.ChatWorldStatusViewModel
 import com.situ.aichat.ui.chat.HANDSHAKE_TIMEOUT_MS
 import com.situ.aichat.ui.chat.TypingSlot
+import com.situ.aichat.ui.chat.chatEntrySettleDelayMs
 import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.navigation.ChatSystemBarsEffect
 import com.situ.aichat.ui.voicecall.VoiceCallPreflightViewModel
@@ -71,8 +72,12 @@ internal fun LiuliChatEffects(
             viewModel.clearInfoToast()
         }
     }
-    LaunchedEffect(Unit) { viewModel.markRead() }
-    LaunchedEffect(Unit) { viewModel.onChatAppear() }
+    LaunchedEffect(Unit) {
+        val settleDelay = chatEntrySettleDelayMs(reduceMotion)
+        if (settleDelay > 0L) delay(settleDelay)
+        viewModel.markRead()
+        viewModel.onChatAppear()
+    }
 
     // P1-13 / P1-4 / P0-27 / 审计 R6 照抄：入场可见窗口 + 视图可见性 + 退后台停录音 + 情绪不可见区间表。
     val lifecycleOwner = LocalLifecycleOwner.current

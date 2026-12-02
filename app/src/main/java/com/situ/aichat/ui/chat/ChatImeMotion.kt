@@ -125,6 +125,18 @@ internal class ChatImeMotionState internal constructor(
         }
     }
 
+    /**
+     * 输入法是否处于升降动画中（`source != target`，均已减导航栏且 ≥ 0）。
+     * 绝不读取 [imeBottomPx]：上升/下降中段 25–30 帧发射 0 次，仅起止各翻转 1 次。
+     * API 29 或 Robolectric 离散态下 `src == dst` 恒返回 `false`。
+     */
+    val isAnimatingState: State<Boolean> = derivedStateOf {
+        val nav = navBarBottomPx(settledDensity)
+        val src = (imeSourceBottomPx(settledDensity) - nav).coerceAtLeast(0)
+        val dst = (imeTargetBottomPx(settledDensity) - nav).coerceAtLeast(0)
+        src != dst
+    }
+
     /** 在 `LazyColumn` 测量完成、绘制开始前的同帧布局阶段记录实际生效的 `settledImePx`（动画中段值不变 = 0 写）。 */
     fun recordAppliedSettledImePx(px: Int) {
         val clamped = px.coerceAtLeast(0)

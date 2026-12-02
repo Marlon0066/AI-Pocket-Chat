@@ -11,11 +11,13 @@ import com.situ.aichat.ui.chat.ChatPetViewModel
 import com.situ.aichat.ui.chat.ChatViewModel
 import com.situ.aichat.ui.chat.ChatWallpaper
 import com.situ.aichat.ui.chat.ChatWorldStatusViewModel
+import com.situ.aichat.ui.chat.chatEntrySettleDelayMs
 import com.situ.aichat.ui.chat.loadChatWallpaper
 import com.situ.aichat.ui.chat.peekChatWallpaper
 import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.ui.voicecall.VoiceCallPreflightViewModel
 import com.situ.aichat.ui.voicecall.rememberPreflightVoiceCallStarter
+import kotlinx.coroutines.delay
 
 /**
  * 琉璃聊天屏根（第二张脸·图纸 2026-09-05 卷二A §2.1）。签名与暖陶 `ChatScreen` **逐字相同**——
@@ -52,9 +54,15 @@ fun LiuliChatScreen(
     LaunchedEffect(characterUuid) { characterUuid?.let(worldStatusVm::refresh) }
 
     // VU1 门 + VU3 尾巴自愈判定单源（同 owner 单实例·照抄）。
+    val reduceMotion = rememberReduceMotion()
     val preflightVm: VoiceCallPreflightViewModel = hiltViewModel()
     val voiceSetupNeed by preflightVm.setupNeed.collectAsStateWithLifecycle()
-    LaunchedEffect(character?.uuid) { character?.uuid?.let(preflightVm::refresh) }
+    LaunchedEffect(character?.uuid) {
+        val uuid = character?.uuid ?: return@LaunchedEffect
+        val settleDelay = chatEntrySettleDelayMs(reduceMotion)
+        if (settleDelay > 0L) delay(settleDelay)
+        preflightVm.refresh(uuid)
+    }
     val chatPetVm: ChatPetViewModel = hiltViewModel()
     val chatPet by chatPetVm.pet.collectAsStateWithLifecycle()
     LaunchedEffect(characterUuid) { chatPetVm.bindCharacter(characterUuid) }
@@ -79,7 +87,6 @@ fun LiuliChatScreen(
     }
     val chatWallpaper = if (chatWallpaperPath == null) null else (peekedWallpaper ?: loadedWallpaper)
 
-    val reduceMotion = rememberReduceMotion()
     val session = rememberLiuliChatSession(
         viewModel = viewModel,
         preflightVm = preflightVm,

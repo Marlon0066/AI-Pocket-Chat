@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import com.situ.aichat.ui.liuli.designsystem.LiuliShapes
@@ -106,6 +107,11 @@ private fun Modifier.hazeEdgeBlur(haze: HazeState, fadeFromPx: Float, fadeToPx: 
 private fun Modifier.frostedEdgeBlur(backdrop: BackdropState): Modifier {
     val blurLayer = rememberGraphicsLayer()
     var sliceOffset by remember { mutableStateOf(Offset.Zero) }
+    val density = LocalDensity.current
+    val blurEffect = remember(density) {
+        val radiusPx = with(density) { EDGE_BLUR_RADIUS.toPx() }
+        BlurEffect(radiusPx, radiusPx, TileMode.Clamp)
+    }
     return this
         .onGloballyPositioned { sliceOffset = liuliSliceOffset(it, backdrop) }
         .drawBehind {
@@ -113,8 +119,7 @@ private fun Modifier.frostedEdgeBlur(backdrop: BackdropState): Modifier {
             @Suppress("UNUSED_VARIABLE")
             val frame = backdrop.tick
             val off = sliceOffset
-            val radiusPx = EDGE_BLUR_RADIUS.toPx()
-            blurLayer.renderEffect = BlurEffect(radiusPx, radiusPx, TileMode.Clamp)
+            if (blurLayer.renderEffect !== blurEffect) blurLayer.renderEffect = blurEffect
             blurLayer.record(IntSize(size.width.toInt(), size.height.toInt())) {
                 translate(-off.x, -off.y) { drawLayer(backdrop.layer) }
             }

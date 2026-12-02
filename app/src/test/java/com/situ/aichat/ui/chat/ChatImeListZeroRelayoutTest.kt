@@ -22,6 +22,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -286,5 +287,65 @@ class ChatImeListZeroRelayoutTest {
         assertEquals("落定重排完成后 translationY 须归零", 0f, motionRef.listTranslationY(densityRef), 0.5f)
         val settledBottom = compose.onNodeWithTag("r0").getUnclippedBoundsInRoot().bottom.value
         assertEquals("落定前后视觉 Y 坐标必须连续无跳变", lastRisingBottom, settledBottom, 0.5f)
+    }
+
+    @Test
+    fun isAnimatingState_emitsOnceOnStartAndEnd_zeroRecomposeDuringFiveRisingFrames() {
+        var imePx by mutableIntStateOf(0)
+        var sourcePx by mutableIntStateOf(0)
+        var targetPx by mutableIntStateOf(0)
+        var observerRecomposeCount = 0
+        var latestAnimating = false
+
+        compose.setContent {
+            val density = LocalDensity.current
+            val listState = rememberLazyListState()
+            val imeMotion = remember(listState, density) {
+                ChatImeMotionState(
+                    listState = listState,
+                    imeBottomPx = { imePx },
+                    imeSourceBottomPx = { sourcePx },
+                    imeTargetBottomPx = { targetPx },
+                    navBarBottomPx = { 0 },
+                    settledDensity = density,
+                )
+            }
+            // 仅观察 isAnimatingState，验证上升中段不随 imePx 逐帧触发重组
+            latestAnimating = imeMotion.isAnimatingState.value
+            observerRecomposeCount++
+        }
+
+        compose.waitForIdle()
+        assertFalse("初始定态 isAnimatingState 必须为 false", latestAnimating)
+        val baselineRecomposes = observerRecomposeCount
+
+        // 上升首帧：false -> true 触发 1 次重组
+        compose.runOnUiThread {
+            sourcePx = 0
+            targetPx = 300
+            imePx = 60
+        }
+        compose.waitForIdle()
+        assertTrue("上升首帧 isAnimatingState 翻 true", latestAnimating)
+        val afterStartRecomposes = observerRecomposeCount
+        assertEquals("启动仅增量 1 次重组", baselineRecomposes + 1, afterStartRecomposes)
+
+        // 中段其余 4 帧仅改变 imePx：重组计数严格 0 递增
+        listOf(120, 180, 240, 300).forEach { frameIme ->
+            compose.runOnUiThread { imePx = frameIme }
+            compose.waitForIdle()
+            assertTrue("上升帧 ime=$frameIme 期间 isAnimatingState 恒 true", latestAnimating)
+            assertEquals("上升帧 ime=$frameIme 不得触发 isAnimatingState 重组", afterStartRecomposes, observerRecomposeCount)
+        }
+
+        // 落定帧：true -> false 仅再触发 1 次重组
+        compose.runOnUiThread {
+            sourcePx = 300
+            targetPx = 300
+            imePx = 300
+        }
+        compose.waitForIdle()
+        assertFalse("落定帧 isAnimatingState 翻 false", latestAnimating)
+        assertEquals("落定仅再增量 1 次重组", afterStartRecomposes + 1, observerRecomposeCount)
     }
 }

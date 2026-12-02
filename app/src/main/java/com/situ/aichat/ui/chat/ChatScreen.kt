@@ -148,9 +148,13 @@ fun ChatScreen(
     LaunchedEffect(characterUuid) { characterUuid?.let(worldStatusVm::refresh) }
 
     // VU1 门 + VU3 尾巴自愈的判定单源（同 owner 单实例·绝不进 ChatViewModel·J5）；setupNeed=首刷+ON_START 复刷。
+    val reduceMotion = rememberReduceMotion()
     val preflightVm: VoiceCallPreflightViewModel = hiltViewModel()
     val voiceSetupNeed by preflightVm.setupNeed.collectAsStateWithLifecycle()
-    LaunchedEffect(character?.uuid) { character?.uuid?.let(preflightVm::refresh) }
+    LaunchedEffect(character?.uuid) {
+        val uuid = character?.uuid ?: return@LaunchedEffect
+        val settleDelay = chatEntrySettleDelayMs(reduceMotion); if (settleDelay > 0L) delay(settleDelay); preflightVm.refresh(uuid)
+    }
     val chatPetVm: ChatPetViewModel = hiltViewModel()
     val chatPet by chatPetVm.pet.collectAsStateWithLifecycle()
     LaunchedEffect(characterUuid) { chatPetVm.bindCharacter(characterUuid) }
@@ -182,7 +186,6 @@ fun ChatScreen(
     val snackbarHost = remember { SnackbarHostState() }
     // C3-haptics（契约 §2 触觉口径）：聊天屏全链路改经 LocalAppHaptics 分级语义，不再直调 LocalHapticFeedback。
     val haptics = LocalAppHaptics.current
-    val reduceMotion = rememberReduceMotion()
     // 删除消息（问题①）：仅给「轻一声 + 轻触觉」反馈；删除走**数据驱动**——删库 → Flow 回灌 → 列表项即时移除，
     // 下方消息由 animateItem 的 placementSpec 平滑上收。本表里 animateItem 的「消失淡出」会把已移除项留在叠层按
     // alpha=1 画着不释放=残影，故在 item 处显式 fadeOutSpec=null（见那里注释）。不手搓退出动画。
@@ -212,9 +215,9 @@ fun ChatScreen(
             viewModel.clearInfoToast()
         }
     }
-    LaunchedEffect(Unit) { viewModel.markRead() }
-    // M16：进入会话即幂等修复线下脏状态 + 判定异常恢复提示（对齐 iOS onAppear）。
-    LaunchedEffect(Unit) { viewModel.onChatAppear() }
+    LaunchedEffect(Unit) {
+        val settleDelay = chatEntrySettleDelayMs(reduceMotion); if (settleDelay > 0L) delay(settleDelay); viewModel.markRead(); viewModel.onChatAppear()
+    }
 
     // P1-13：入场动效「可见窗口」——只有可见期间到达的消息播放入场动画（=iOS 仅实时到达的消息有 transition）；
     // 进入会话的历史消息与不可见期一次性插入的段都不动画（防回屏爆一串入场）。ON_STOP 关窗、ON_START 重开。

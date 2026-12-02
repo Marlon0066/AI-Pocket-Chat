@@ -1,26 +1,16 @@
 package com.situ.aichat.ui.liuli.designsystem
 
-import android.graphics.BlurMaskFilter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.addOutline
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.ui.designsystem.Palette
@@ -109,27 +99,10 @@ object LiuliMaterials {
 
 /**
  * 只画在形状**外面**的柔影（设计稿 CSS `box-shadow` 口径）。卷一复核 R1 教训：Compose `shadow()` 画在形状
- * **下面**，半透明面会把它透出来成一块暗斑 —— 半透明面一律用本件。[blur] 为 `BlurMaskFilter` 半径。
- * （取平台画笔用 `nativePaint`：图纸原文的 `asFrameworkPaint()` 在 Compose 1.12 已弃用、编译报警，二者返回同一个
- * 底层 `android.graphics.Paint`·卷二图纸 §11 D-3。）
+ * **下面**，半透明面会把它透出来成一块暗斑 —— 半透明面一律用本件。实现委托纯 GPU 外轮廓渐变 [liuliGpuOuterShadow]。
  */
-fun Modifier.liuliSoftShadow(shape: Shape, color: Color, offsetY: Dp, blur: Dp): Modifier = drawWithCache {
-    val outline = shape.createOutline(size, layoutDirection, this)
-    val inside = Path().apply { addOutline(outline) }
-    val shadow = Path().apply {
-        addOutline(outline)
-        translate(Offset(0f, offsetY.toPx()))
-    }
-    val paint = Paint().apply {
-        this.color = color
-        nativePaint.maskFilter = BlurMaskFilter(blur.toPx(), BlurMaskFilter.Blur.NORMAL)
-    }
-    onDrawBehind {
-        clipPath(inside, ClipOp.Difference) {
-            drawIntoCanvas { it.drawPath(shadow, paint) }
-        }
-    }
-}
+fun Modifier.liuliSoftShadow(shape: Shape, color: Color, offsetY: Dp, blur: Dp): Modifier =
+    liuliGpuOuterShadow(shape, color, offsetY, blur)
 
 /**
  * 琉璃半透明卡片（设计稿「内容卡片是半透明卡片、不是真玻璃」）：形状外柔影 → 裁形状 → 半透明底 → 内容

@@ -247,6 +247,47 @@ internal class PredictiveBackMotion(
         val active by remember(this, currentRoute, routes) { derivedStateOf { homeBarFrame(currentRoute, routes).visible } }
         return active
     }
+
+    /**
+     * 当前是否处于「非 Tab 互切」的活跃导航转场中（含手势返回、非手势 Push/Pop 及首帧未决过渡帧）。
+     * - `TabCrossfade` 恒返回 `false`；
+     * - `reduceMotion = true` 且无活跃会话时恒返回 `false`（绝不滞留真值）。
+     */
+    fun isNonTabTransitionActive(currentRoute: String?, routes: Set<String> = topRoutes): Boolean {
+        if (session != null || regularSession != null) return true
+        if (reduceMotion) return false
+        val curEntry = navController.currentBackStackEntry ?: return false
+        val prevSettledId = settledEntryId ?: return false
+        if (curEntry.id == prevSettledId) return false
+        val isPop = navController.previousBackStackEntry?.id != prevSettledId
+        val from = settledRoute
+        val to = curEntry.destination.route
+        val family = resolveTransitionFamily(from, to, isPop = isPop, isGesture = false, topRoutes = routes)
+        return family != NavTransitionFamily.TabCrossfade
+    }
+
+    /**
+     * 外层主页玻璃宿主（[com.situ.aichat.ui.liuli.home.LiuliHomeHost]）的取景门控：
+     * 仅在底栏可见且非 Tab↔Detail 转场期开启（Tab 静止 / Tab 互切 = true；Push Frame 0 即关、Pop 落定才开，单次翻转）。
+     */
+    @Composable
+    fun isHomeGlassCaptureActive(currentRoute: String?, routes: Set<String> = topRoutes): Boolean {
+        val active by remember(this, currentRoute, routes) {
+            derivedStateOf {
+                homeBarFrame(currentRoute, routes).visible && !isNonTabTransitionActive(currentRoute, routes)
+            }
+        }
+        return active
+    }
+
+    /** 全局导航转场期玻璃降载信号（喂 `ProvideLiuliGlassMotion`）。 */
+    @Composable
+    fun isGlassMotionActive(currentRoute: String?, routes: Set<String> = topRoutes): Boolean {
+        val active by remember(this, currentRoute, routes) {
+            derivedStateOf { isNonTabTransitionActive(currentRoute, routes) }
+        }
+        return active
+    }
 }
 
 @Composable

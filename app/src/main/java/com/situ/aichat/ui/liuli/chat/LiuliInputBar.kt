@@ -48,7 +48,6 @@ import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.liuli.designsystem.LiuliCircleButton
 import com.situ.aichat.ui.liuli.designsystem.LiuliShapes
 import com.situ.aichat.ui.liuli.glass.liuliGlass
-import com.situ.aichat.ui.liuli.glass.liuliGlassContainer
 import com.situ.aichat.ui.liuli.page.liuliFootprint
 import com.situ.aichat.ui.offline.OfflineImmersiveInputView
 import com.situ.aichat.ui.theme.LocalIsDarkTheme
@@ -219,9 +218,7 @@ private fun LiuliInputRow(
         label = "liuliPlusRotation",
     )
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .liuliGlassContainer(mergeDistance = INPUT_GLASS_MERGE_DISTANCE, reduceMotion = reduceMotion),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(LiuliChatGeometry.inputPieceGap),
     ) {
@@ -339,6 +336,3 @@ private const val PRIMARY_MORPH_MS = 140
 private const val MORPH_SCALE = 0.7f
 private const val PLUS_OPEN_DEGREES = 45f
 private const val PLUS_ROTATE_MS = 220
-
-/** 液态玻璃融合距离（Haze 2.1 卷一 §4.1 锁定 5dp，严格小于静止片间距 6dp 零粘连）。 */
-private val INPUT_GLASS_MERGE_DISTANCE = 5.dp

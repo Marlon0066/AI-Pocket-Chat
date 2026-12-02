@@ -1,6 +1,12 @@
 package com.situ.aichat.ui.chat
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.unit.Density
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -232,5 +238,57 @@ class ChatImeMotionTest {
         // 下降竞态帧（cur=850, applied=900）：满屏态平滑下移 +50f，极短列表贴顶保持 0f
         assertEquals(50f, resolveChatImeTranslationForApplied(850, appliedSettledImePx = 900, blankBelowNewestPx = 0), 0f)
         assertEquals(0f, resolveChatImeTranslationForApplied(850, appliedSettledImePx = 900, blankBelowNewestPx = 300), 0f)
+    }
+
+    @Test
+    fun isAnimatingState_reflectsSourceTargetDifference_acrossAllPhases() {
+        val ime = mutableIntStateOf(0)
+        val src = mutableIntStateOf(0)
+        val dst = mutableIntStateOf(0)
+        val nav = mutableIntStateOf(48)
+        var imeReads = 0
+        val state = ChatImeMotionState(
+            listState = LazyListState(),
+            imeBottomPx = { imeReads++; ime.intValue },
+            imeSourceBottomPx = { src.intValue },
+            imeTargetBottomPx = { dst.intValue },
+            navBarBottomPx = { nav.intValue },
+            settledDensity = Density(1f),
+        )
+
+        // 定态 0 -> 0
+        assertFalse(state.isAnimatingState.value)
+
+        // 上升：src=0 (减 nav 钳 0), dst=900
+        src.intValue = 0; dst.intValue = 900; ime.intValue = 300
+        Snapshot.sendApplyNotifications()
+        assertTrue("上升期 src != dst 必须为 true", state.isAnimatingState.value)
+
+        // 折返：src=900, dst=0
+        src.intValue = 900; dst.intValue = 0; ime.intValue = 450
+        Snapshot.sendApplyNotifications()
+        assertTrue("折返/下降期 src != dst 必须为 true", state.isAnimatingState.value)
+
+        // 切高键盘：src=700, dst=950
+        src.intValue = 700; dst.intValue = 950; ime.intValue = 820
+        Snapshot.sendApplyNotifications()
+        assertTrue("切高键盘期 src != dst 必须为 true", state.isAnimatingState.value)
+
+        // 落定与 API 29 离散态（src == dst）
+        src.intValue = 950; dst.intValue = 950; ime.intValue = 950
+        Snapshot.sendApplyNotifications()
+        assertFalse("落定态 src == dst 必须为 false", state.isAnimatingState.value)
+
+        // API 29 离散跳变：source 与 target 均为 0，仅 ime 跳至 820
+        src.intValue = 0; dst.intValue = 0; ime.intValue = 820
+        Snapshot.sendApplyNotifications()
+        assertFalse("API 29 离散态 src == dst 恒为 false", state.isAnimatingState.value)
+
+        // 负值/小于 navBar 钳位后均归 0 → 相等为 false
+        src.intValue = 10; dst.intValue = 40; ime.intValue = 20
+        Snapshot.sendApplyNotifications()
+        assertFalse("减去 navBar 后均钳为 0 时必须为 false", state.isAnimatingState.value)
+
+        assertEquals("isAnimatingState 严禁读取 imeBottomPx", 0, imeReads)
     }
 }
