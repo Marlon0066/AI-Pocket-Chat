@@ -33,4 +33,8 @@ data class LogListRow(
     val providerType: String? = null,
     val failureKind: String? = null,
     val httpStatus: Int? = null,
+    // —— 状态与日志重构（卷一）：深度思考标识 + 工具遥测轻量串 + 是否有详细正文 ——
+    val reasoningTokens: Int = 0,
+    val toolInfoJson: String = "",
+    val hasDetailText: Boolean = false,
 )

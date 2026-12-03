@@ -71,6 +71,9 @@ class ContextLogService @Inject constructor(
         segments: List<ContextSegment> = emptyList(),
         /** finish_reason 透传（记忆护栏 G2·可选尾参默认 null 零波及）。 */
         onFinishReason: ((String?) -> Unit)? = null,
+        /** OpenRouter Claude 缓存断点档位（故事重构卷一 §3.3·默认 EPHEMERAL_5M 零波及）。 */
+        cacheControlMode: com.situ.aichat.data.remote.llm.OpenRouterCacheControlMode =
+            com.situ.aichat.data.remote.llm.OpenRouterCacheControlMode.EPHEMERAL_5M,
     ): String {
         val trace = currentCoroutineContext()[LogTrace]
         val capture = LlmRequestCapture()
@@ -86,6 +89,7 @@ class ContextLogService @Inject constructor(
                     responseFormat = responseFormat,
                     onUsage = { usage = it },
                     onFinishReason = onFinishReason,
+                    cacheControlMode = cacheControlMode,
                 )
             }
             recordSuccess(

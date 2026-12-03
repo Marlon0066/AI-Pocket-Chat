@@ -1,6 +1,5 @@
 package com.situ.aichat.util
 
-import com.situ.aichat.story.StoryChatInfluenceBuilder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -42,17 +41,6 @@ class CodePointTruncateTest {
             assertEquals(n, cut.codePointCount(0, cut.length))
             assertNoLoneSurrogate(cut)
         }
-    }
-
-    /** clipped 是 220/120/36 三处预算的共用入口（E24 真正落地点）。 */
-    @Test fun storyHelpersClipped_isCodePointSafe() {
-        val h = StoryChatInfluenceBuilder.Helpers
-        val run = emoji.repeat(250)
-        val clipped = h.clipped(run, 220)
-        assertEquals(220, clipped.removeSuffix("…").codePointCount(0, clipped.length - 1))
-        assertNoLoneSurrogate(clipped)
-        // 恰好 220 个 codePoint（440 char）不该被误判为超限
-        assertEquals(emoji.repeat(220), h.clipped(emoji.repeat(220), 220))
     }
 
     private fun assertNoLoneSurrogate(s: String) {

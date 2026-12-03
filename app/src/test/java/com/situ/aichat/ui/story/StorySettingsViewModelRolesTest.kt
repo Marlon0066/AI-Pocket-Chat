@@ -73,6 +73,7 @@ class StorySettingsViewModelRolesTest {
 
     private fun vm(): StorySettingsViewModel {
         every { repo.observeStory(any()) } returns flowOf(StoryEntity(id = "s1", genre = "都市"))
+        every { repo.observeEmbeddedChapterCount(any()) } returns flowOf(0)
         every { settingsRepository.appSettings } returns flowOf(AppSettings())
         every { functionRouter.assignments } returns flowOf(emptyMap())
         every { apiConfigs.observeAll() } returns flowOf(emptyList())
@@ -91,12 +92,10 @@ class StorySettingsViewModelRolesTest {
             generationService,
             taskManager,
             worldInfoService,
-            readingProgressStore,
-            mockk(relaxed = true), // StoryArchiver（本组用例不碰归档）
-            mockk(relaxed = true), // StoryDeleter（本组用例不碰删除）
-            mockk(relaxed = true), // StoryUnlockNotificationScheduler（本组用例不碰闹钟）
-            mockk(relaxed = true), // StoryPersonaDrafter（本组用例不碰起草）
-            mockk(relaxed = true), // StoryOutlineOrchestrator（本组用例不碰重排）
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
             functionRouter,
             apiConfigs,
             settingsRepository,

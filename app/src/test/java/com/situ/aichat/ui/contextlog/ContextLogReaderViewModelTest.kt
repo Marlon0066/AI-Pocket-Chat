@@ -1,11 +1,15 @@
 package com.situ.aichat.ui.contextlog
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
 import com.situ.aichat.data.local.dao.LogDao
 import com.situ.aichat.data.local.entity.LogEntryEntity
+import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.remote.llm.ChatMessageDto
 import com.situ.aichat.data.remote.llm.ChatRequestDto
 import com.situ.aichat.data.remote.llm.ProviderMessageAdapter
+import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.diagnostics.CacheBreak
 import com.situ.aichat.diagnostics.CacheBreakKind
 import com.situ.aichat.diagnostics.CacheComparison
@@ -19,18 +23,22 @@ import com.situ.aichat.prompt.ContextSegment
 import com.situ.aichat.ui.contextlog.model.LogAddedKind
 import com.situ.aichat.ui.contextlog.model.LogOutlineSection
 import com.situ.aichat.ui.contextlog.model.LogReaderCutAt
+import com.situ.aichat.ui.contextlog.model.LogReaderFilter
 import com.situ.aichat.ui.contextlog.model.LogReaderHit
 import com.situ.aichat.ui.contextlog.model.LogReaderSearch
 import com.situ.aichat.ui.contextlog.model.LogReaderSource
 import com.situ.aichat.ui.contextlog.model.LogSentPiece
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -57,6 +65,8 @@ class ContextLogReaderViewModelTest {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = false; isLenient = true } // = NetworkModule.provideJson
     private val logDao = mockk<LogDao>()
     private val reader = mockk<LogAnalysisReader>()
+    private val settings = mockk<SettingsRepository>(relaxed = true)
+    private val settingsFlow = MutableStateFlow(AppSettings(logDetailEnabled = false))
 
     private val a = "核心规则：别说教。"
     private val b = "你是林晚。"
@@ -87,14 +97,26 @@ class ContextLogReaderViewModelTest {
         every { reader.shapeOf(any()) } returns shape
         every { reader.segmentsOf(any()) } returns segments
         every { reader.adaptationOf(any()) } returns LogSendAdaptation(asIs = true)
+        every { settings.appSettings } returns settingsFlow
+        coEvery { settings.setLogDetailEnabled(any()) } answers {
+            settingsFlow.value = settingsFlow.value.copy(logDetailEnabled = firstArg())
+            mockk()
+        }
     }
 
+    private val created = mutableListOf<ContextLogReaderViewModel>()
+
     @After
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        created.forEach { it.viewModelScope.cancel() }
+        created.clear()
+        dispatcher.scheduler.advanceUntilIdle()
+        Dispatchers.resetMain()
+    }
 
     private fun vm(id: String, e: LogEntryEntity?): ContextLogReaderViewModel {
         coEvery { logDao.getById(id.toLong()) } returns e
-        return ContextLogReaderViewModel(SavedStateHandle(mapOf("id" to id)), logDao, reader, json)
+        return ContextLogReaderViewModel(SavedStateHandle(mapOf("id" to id)), logDao, reader, settings, json).also(created::add)
     }
 
     private fun load(id: String, e: LogEntryEntity?): ContextLogReaderUiState {
@@ -238,5 +260,21 @@ class ContextLogReaderViewModelTest {
         assertFalse("实际请求视图不看 fullContext 的截断", rv.truncated)
         assertNotNull(rv.outline)
         assertEquals(LogOutlineSection("核心规则", 0, a.length, false), rv.outline!!.sections[0])
+    }
+
+    @Test
+    fun enableDetailLogging_updatesRepositoryAndState_andPrecomputesStructuredPieces() = runTest(dispatcher) {
+        val msgs = listOf(m("user", "分析一下"), m("assistant", """{"mood":"愉快","score":9}"""))
+        val v = vm("1", baseEntry.copy(requestJson = stored(msgs)))
+        backgroundScope.launch { v.state.collect {} }
+        val loaded = v.state.first { it.loaded }
+        assertFalse(loaded.detailEnabled)
+        assertEquals(1, loaded.view!!.counts[LogReaderFilter.STRUCTURED])
+        assertEquals(setOf(2 to 0), loaded.view.structuredPieces.keys)
+
+        v.enableDetailLogging()
+        advanceUntilIdle()
+        assertTrue(v.state.first { it.detailEnabled }.detailEnabled)
+        coVerify(exactly = 1) { settings.setLogDetailEnabled(true) }
     }
 }

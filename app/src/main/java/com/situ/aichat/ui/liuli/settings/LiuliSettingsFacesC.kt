@@ -222,7 +222,6 @@ fun SkinnedAdvancedSettingsScreen(
     onOpenPromptModules: () -> Unit,
     onOpenMemoryPrompts: () -> Unit,
     onOpenContentFilter: () -> Unit,
-    onOpenContextLog: () -> Unit,
     onOpenPerfCollect: () -> Unit,
 ) {
     if (LocalAppSkin.current == AppSkin.LIULI) {
@@ -231,7 +230,6 @@ fun SkinnedAdvancedSettingsScreen(
             onOpenPromptModules = onOpenPromptModules,
             onOpenMemoryPrompts = onOpenMemoryPrompts,
             onOpenContentFilter = onOpenContentFilter,
-            onOpenContextLog = onOpenContextLog,
             onOpenPerfCollect = onOpenPerfCollect,
         )
         return
@@ -241,7 +239,6 @@ fun SkinnedAdvancedSettingsScreen(
         onOpenPromptModules = onOpenPromptModules,
         onOpenMemoryPrompts = onOpenMemoryPrompts,
         onOpenContentFilter = onOpenContentFilter,
-        onOpenContextLog = onOpenContextLog,
         onOpenPerfCollect = onOpenPerfCollect,
     )
 }

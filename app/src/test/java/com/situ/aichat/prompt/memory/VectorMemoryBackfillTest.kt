@@ -5,6 +5,8 @@ import com.situ.aichat.data.local.AppDatabase
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.ConversationEntity
 import com.situ.aichat.data.local.entity.MessageEntity
+import com.situ.aichat.story.StoryChapterVectorService
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
@@ -33,6 +35,7 @@ class VectorMemoryBackfillTest {
 
     private lateinit var db: AppDatabase
     private lateinit var embedder: TextEmbedder
+    private lateinit var storyChapterIndex: StoryChapterVectorService
     private lateinit var service: VectorMemoryService
 
     private val convUuid = "conv-1"
@@ -44,7 +47,8 @@ class VectorMemoryBackfillTest {
             .build()
         embedder = mockk(relaxed = true)
         every { embedder.isAvailable } returns true
-        service = VectorMemoryService(db.messageDao(), db.conversationDao(), embedder, mockk(relaxed = true), mockk(relaxed = true)) // 第 5 参 ourDayIndex（卷二·本测不触检索）
+        storyChapterIndex = mockk(relaxed = true)
+        service = VectorMemoryService(db.messageDao(), db.conversationDao(), embedder, mockk(relaxed = true), mockk(relaxed = true), storyChapterIndex)
         runBlocking {
             db.characterDao().upsert(CharacterEntity(uuid = "char-1", name = "角色", creationDate = 0L))
             db.conversationDao().upsert(
@@ -149,5 +153,14 @@ class VectorMemoryBackfillTest {
         assertNotNull(embeddingOf("m1"))
         assertTrue("真向量必须逐字节不变", real.contentEquals(embeddingOf("m1")!!))
         assertNull(embeddingOf("m2"))
+    }
+
+    /** T2-5（故事重构卷一 §7 · E15）：换模型 CLEAR_AND_REEMBED 第 4 清必须调用 storyChapterIndex.clearAll()。 */
+    @Test
+    fun modelSignatureChange_clearsStoryChapterEmbeddings() = runBlocking {
+        val ctx = RuntimeEnvironment.getApplication()
+        EmbeddingModelSignatureStore.set(ctx, "legacy-model-v0")
+        service.detectModelChangeAndClearIfNeeded(ctx)
+        coVerify(exactly = 1) { storyChapterIndex.clearAll() }
     }
 }

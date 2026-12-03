@@ -91,13 +91,13 @@ class StorySettingsViewModelSaveTemplateTest {
         existingCount: Int = 0,
     ): StorySettingsViewModel {
         every { repo.observeStory(any()) } returns flowOf(entity)
+        every { repo.observeEmbeddedChapterCount(any()) } returns flowOf(0)
         coEvery { repo.getRoles(any()) } returns emptyList()
         coEvery { repo.getStory(any()) } returns freshStory
         every { settingsRepository.appSettings } returns flowOf(AppSettings())
         every { functionRouter.assignments } returns flowOf(emptyMap())
         every { apiConfigs.observeAll() } returns flowOf(emptyList())
         every { apiConfigs.observeActive() } returns flowOf(null)
-        coEvery { repo.updateStorySettings(any(), any(), any(), any()) } just Runs
         coEvery { repo.updateCreativeSettings(any(), any(), any(), any(), any(), any(), any(), any()) } just Runs
         every { templateDao.observeAll() } returns flowOf(emptyList())
         coEvery { templateDao.count() } returns existingCount
@@ -108,12 +108,10 @@ class StorySettingsViewModelSaveTemplateTest {
             mockk<StoryGenerationService>(),
             mockk<StoryGenerationTaskManager>(relaxed = true),
             mockk<StoryWorldInfoService>(relaxed = true),
-            mockk<StoryReadingProgressStore>(relaxed = true),
-            mockk(relaxed = true), // StoryArchiver（本组用例不碰归档）
-            mockk(relaxed = true), // StoryDeleter（本组用例不碰删除）
-            mockk(relaxed = true), // StoryUnlockNotificationScheduler（本组用例不碰闹钟）
-            mockk(relaxed = true), // StoryPersonaDrafter（本组用例不碰起草）
-            mockk(relaxed = true), // StoryOutlineOrchestrator（本组用例不碰重排）
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
             functionRouter,
             apiConfigs,
             settingsRepository,
@@ -158,7 +156,6 @@ class StorySettingsViewModelSaveTemplateTest {
         // 顺序钉：草稿的两条列级写必须都发生在 insert 之前——否则用户刚改的设定进不了模板。
         // （记忆四字段那条写卷二 J3 起已退役：档案字段改为编辑页即改即存，不再进草稿。）
         coVerifyOrder {
-            repo.updateStorySettings(any(), any(), any(), any())
             repo.updateCreativeSettings("s1", "悬疑", any(), any(), any(), any(), any(), any())
             repo.getStory("s1")
             templateDao.insert(any())

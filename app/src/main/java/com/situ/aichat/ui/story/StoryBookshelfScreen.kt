@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -77,6 +78,7 @@ fun StoryBookshelfScreen(
     onOpenSettings: (String) -> Unit,
     onOpenArchive: (String) -> Unit,
     onViewAllArchive: () -> Unit,
+    onOpenGlobalSettings: () -> Unit,
     viewModel: StoryBookshelfViewModel = hiltViewModel(),
 ) {
     val stories by viewModel.stories.collectAsStateWithLifecycle()
@@ -105,6 +107,11 @@ fun StoryBookshelfScreen(
                 onBack = onBack,
                 lifted = listState.canScrollBackward,
                 actions = {
+                    AppTopBarAction(
+                        icon = Icons.Filled.Tune,
+                        contentDescription = stringResource(R.string.story_global_settings_title),
+                        onClick = onOpenGlobalSettings,
+                    )
                     AppTopBarAction(
                         icon = AppTopBarIcons.Add,
                         contentDescription = stringResource(R.string.story_create_new),
@@ -150,12 +157,11 @@ fun StoryBookshelfScreen(
                             Box(Modifier.align(Alignment.TopEnd).padding(top = 48.dp, end = 12.dp)) {
                                 StoryCardGlassMenu(
                                     expanded = menuStoryId == story.id,
-                                    actions = StoryCardLogic.menuActions(story.status, story.updateMode),
+                                    actions = StoryCardLogic.menuActions(story.status),
                                     onDismiss = { menuStoryId = null },
                                     onAction = { action ->
                                         menuStoryId = null
                                         action.dispatch(
-                                            onTogglePause = { viewModel.togglePause(story) },
                                             onArchive = { archiveTargetId = story.id },
                                             onOpenSettings = { onOpenSettings(story.id) },
                                             onDelete = { deleteTarget = story },
@@ -267,16 +273,12 @@ private fun StoryCardGlassMenu(
 }
 
 internal fun menuActionLabel(action: StoryCardMenuAction): Int = when (action) {
-    StoryCardMenuAction.PAUSE -> R.string.story_menu_pause
-    StoryCardMenuAction.RESUME -> R.string.story_menu_resume
     StoryCardMenuAction.ARCHIVE -> R.string.story_menu_archive
     StoryCardMenuAction.SETTINGS -> R.string.story_menu_settings
     StoryCardMenuAction.DELETE -> R.string.story_menu_delete
 }
 
 internal fun menuActionIcon(action: StoryCardMenuAction): ImageVector = when (action) {
-    StoryCardMenuAction.PAUSE -> AppActionIcons.Pause
-    StoryCardMenuAction.RESUME -> AppActionIcons.Play
     StoryCardMenuAction.ARCHIVE -> Icons.Outlined.Archive
     StoryCardMenuAction.SETTINGS -> Icons.AutoMirrored.Outlined.MenuBook
     StoryCardMenuAction.DELETE -> AppActionIcons.Delete

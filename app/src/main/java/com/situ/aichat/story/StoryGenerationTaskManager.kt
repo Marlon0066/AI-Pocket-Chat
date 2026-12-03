@@ -78,6 +78,10 @@ class StoryGenerationTaskManager @Inject constructor(
         val chapterNumber: Int,
         /** 流式预览：已清理的小说正文片段（末约 200 字），由 Service 经 onPreview 节流推送。 */
         val streamingPreview: String = "",
+        /** 故事重构 v2 流式解析出的实时章名（首行 `# 标题` 收齐后出现，未收齐前保持 null 防闪烁）。 */
+        val liveTitle: String? = null,
+        /** 故事重构 v2 流式解析出的完整净化正文（供阅读器实时渲染）。 */
+        val liveContent: String = "",
     )
 
     private val _activeGenerations = MutableStateFlow<Map<String, GenerationProgress>>(emptyMap())
@@ -93,6 +97,9 @@ class StoryGenerationTaskManager @Inject constructor(
 
     /** 活跃任务按故事隔离，避免重复启动，1:1 iOS `activeTasks`（去重靠 putIfAbsent）。 */
     private val activeTasks = ConcurrentHashMap<String, Job>()
+
+    /** 回前台卡死恢复 pass 的防叠跑守卫（避免多次 ON_RESUME 并发扫描）。 */
+    private var foregroundJob: Job? = null
 
     init {
         // ⑤ Live Update：观察自身活跃生成（取进度最高的一路当代表·E3），转发给前台服务控制器 → 常驻通知用
@@ -302,6 +309,14 @@ class StoryGenerationTaskManager @Inject constructor(
     /** 取走并清除最近错误（1:1 iOS `consumeLastError` :196-198）。 */
     fun consumeLastError(storyId: String): String? = _lastErrors.getAndUpdate { it - storyId }[storyId]
 
+    /** 回前台启动故事卡死恢复 pass（接替已退役 `StoryAutoSerializeService.onAppForeground`）。 */
+    fun onAppForeground() {
+        if (foregroundJob?.isActive == true) return
+        foregroundJob = scope.launch {
+            recoverStuckStories()
+        }
+    }
+
     /**
      * 恢复卡死故事（1:1 iOS `recoverStuckStories` :200-229）：扫 status==generating 但无活跃任务者 → generationFailed + 失败通知。
      * iOS 此路 **不** 清一次性请求字段（用普通 status 写），故走 [StoryRepository.updateStatus]。
@@ -354,10 +369,18 @@ class StoryGenerationTaskManager @Inject constructor(
      * @param expectedChars 本章预期字数（分母·已过 [StoryProgressModel.expectedChars] 兜底）。
      */
     fun updateStreamingPreview(text: String, storyId: String, totalChars: Int, expectedChars: Int) {
+        val parsed = StoryStreamTitleParser.parseLive(text)
+        val tailPreview = parsed.body.takeLast(PREVIEW_TAIL_CHARS)
         _activeGenerations.update { current ->
             val state = current[storyId] ?: return@update current
-            if (state.genPhase == StoryGenPhase.PREPARING && text.isBlank()) {
-                return@update current + (storyId to state.copy(streamingPreview = text))
+            if (state.genPhase == StoryGenPhase.PREPARING && parsed.body.isBlank() && parsed.title.isNullOrBlank()) {
+                return@update current + (
+                    storyId to state.copy(
+                        streamingPreview = tailPreview,
+                        liveTitle = parsed.title,
+                        liveContent = parsed.body,
+                    )
+                    )
             }
             val genPhase = if (state.genPhase == StoryGenPhase.PREPARING) StoryGenPhase.WRITING else state.genPhase
             val writingFraction = totalChars.toDouble() / expectedChars
@@ -366,7 +389,9 @@ class StoryGenerationTaskManager @Inject constructor(
                     progress = maxOf(state.progress, StoryProgressModel.overall(StoryGenPhase.WRITING, writingFraction)),
                     genPhase = genPhase,
                     phase = StoryProgressModel.phaseLabel(genPhase, state.chapterNumber),
-                    streamingPreview = text,
+                    streamingPreview = tailPreview,
+                    liveTitle = parsed.title ?: state.liveTitle,
+                    liveContent = parsed.body,
                 )
                 )
         }
@@ -402,6 +427,7 @@ class StoryGenerationTaskManager @Inject constructor(
 
     private companion object {
         const val TAG = "StoryGenTaskManager"
+        const val PREVIEW_TAIL_CHARS = 200
     }
 }
 

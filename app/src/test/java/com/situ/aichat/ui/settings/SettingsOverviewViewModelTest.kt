@@ -2,6 +2,7 @@ package com.situ.aichat.ui.settings
 
 import android.os.Looper
 import com.situ.aichat.data.local.SettingsPreferences
+import com.situ.aichat.data.local.dao.LogDao
 import com.situ.aichat.data.local.entity.ApiConfigEntity
 import com.situ.aichat.data.local.entity.WorldBookEntity
 import com.situ.aichat.data.model.AppSettings
@@ -50,6 +51,7 @@ class SettingsOverviewViewModelTest {
         backupConfig: AutoBackupConfig = AutoBackupConfig(),
         worldBooks: List<WorldBookEntity> = emptyList(),
         embedderState: TextEmbedder.LoadState = TextEmbedder.LoadState.LOADED,
+        recentFailures24h: Int = 0,
     ): SettingsOverviewViewModel {
         val apiRepo = mockk<ApiConfigRepository> { every { observeActive() } returns flowOf(activeConfig) }
         val prefs = mockk<SettingsPreferences> {
@@ -65,7 +67,8 @@ class SettingsOverviewViewModelTest {
         }
         val wbRepo = mockk<WorldBookRepository> { every { observeAllBooks() } returns flowOf(worldBooks) }
         val embedder = mockk<TextEmbedder> { every { loadState } returns MutableStateFlow(embedderState) }
-        return SettingsOverviewViewModel(apiRepo, prefs, settingsRepo, ttsRepo, wbRepo, embedder)
+        val logDao = mockk<LogDao> { every { recentFailureCountSince(any()) } returns flowOf(recentFailures24h) }
+        return SettingsOverviewViewModel(apiRepo, prefs, settingsRepo, ttsRepo, wbRepo, embedder, logDao)
     }
 
     private fun <T> withSubscription(vm: SettingsOverviewViewModel, block: () -> T): T {
@@ -114,6 +117,7 @@ class SettingsOverviewViewModelTest {
             backupConfig = AutoBackupConfig(enabled = true, lastBackupAt = 1_700_000_000_000L),
             worldBooks = listOf(b1, b2, b3),
             embedderState = TextEmbedder.LoadState.LOADED,
+            recentFailures24h = 4,
         )
         withSubscription(vm) {
             val s = vm.snapshot.value
@@ -135,6 +139,7 @@ class SettingsOverviewViewModelTest {
             assertFalse(s.notificationsEnabled)
             assertTrue(s.autoBackupEnabled)
             assertEquals(1_700_000_000_000L, s.lastBackupAt)
+            assertEquals(4, s.recentFailures24h)
             assertEquals(TextEmbedder.LoadState.LOADED, vm.embedderLoadState.value)
         }
     }

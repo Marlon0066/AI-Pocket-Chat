@@ -44,17 +44,15 @@ class StoryShelfSupportTest {
         assertNull(storyArchivedById(stories, "x"))
     }
 
-    @Test fun 菜单分派_暂停与恢复同走切换暂停_其余各走各的() {
+    @Test fun 菜单分派_三态各走各的() {
         StoryCardMenuAction.entries.forEach { action ->
             val calls = mutableListOf<String>()
             action.dispatch(
-                onTogglePause = { calls += "pause" },
                 onArchive = { calls += "archive" },
                 onOpenSettings = { calls += "settings" },
                 onDelete = { calls += "delete" },
             )
             val expected = when (action) {
-                StoryCardMenuAction.PAUSE, StoryCardMenuAction.RESUME -> "pause"
                 StoryCardMenuAction.ARCHIVE -> "archive"
                 StoryCardMenuAction.SETTINGS -> "settings"
                 StoryCardMenuAction.DELETE -> "delete"

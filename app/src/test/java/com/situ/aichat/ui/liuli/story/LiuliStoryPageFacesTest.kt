@@ -22,7 +22,7 @@ class LiuliStoryPageFacesTest {
         assertEquals("选脸包装 Skinned$screen", expected, declaredParams(FACES, "Skinned$screen"))
     }
 
-    @Test fun 书架() = check("StoryBookshelfScreen", "StoryBookshelfScreen", 7)
+    @Test fun 书架() = check("StoryBookshelfScreen", "StoryBookshelfScreen", 8)
 
     @Test fun 结局档案() = check("StoryArchiveDetailScreen", "StoryArchiveDetailScreen", 1)
 

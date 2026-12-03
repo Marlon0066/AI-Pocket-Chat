@@ -13,7 +13,6 @@
     <!-- Advanced mode (SETTINGS_REORG D4: gate covers only prompt modules + context log; switch row lives in the About group) -->
     <string name="settings_state_on">On</string>
     <string name="settings_state_off">Off</string>
-    <string name="settings_context_log_title">Context log</string>
     <string name="placeholder_coming_soon">Coming soon</string>
 
     <!-- Language switching -->
@@ -444,18 +443,10 @@
     <string name="profile_hint_companion_pref">e.g. how to address you, comfort style, boundaries…</string>
     <string name="profile_footer_companion_pref">Shared quietly with your companions</string>
     <!-- Context log · cache hit rate (four-small-items 2026-07-16) -->
-    <string name="contextlog_cache_rate_label">Cache hit rate</string>
-    <string name="contextlog_cache_rate_count">from %d recent entries</string>
-    <string name="contextlog_cache_rate_inline">hit rate %d%%</string>
-    <string name="contextlog_alert_title">Failure alerts · last 24h</string>
     <string name="contextlog_alert_line">%1$s: %2$d/%3$d failed (%4$d%%)</string>
-    <string name="contextlog_alert_action">View failures</string>
-    <string name="contextlog_copy_all">Copy all</string>
     <string name="contextlog_copied">Copied</string>
     <string name="contextlog_copy_too_large">Too large to copy — exported as a file instead</string>
     <string name="contextlog_export_failed">Export failed</string>
-    <string name="contextlog_viewer_chars">%1$s chars · complete</string>
-    <string name="contextlog_viewer_chars_truncated">%1$s chars · truncated</string>
     <string name="profile_footer_birthday">Set your birthday and characters will surprise you with a gift on the day. Optional.</string>
 
     <!-- Prompt module editor (P2.5) -->
@@ -1019,7 +1010,7 @@
     <string name="api_fn_follow_active_named">Follow primary (%1$s)</string>
     <string name="api_fn_follow_active">Follow primary</string>
     <string name="api_fn_mixed_label">Customized per function</string>
-    <string name="api_fn_fine_expand_title">Customize per sub-function (15 items)</string>
+    <string name="api_fn_fine_expand_title">Customize per sub-function (14 items)</string>
     <string name="api_fn_open_full_table">Open full table</string>
     <string name="api_fn_cat_conversation">Conversation</string>
     <string name="api_fn_cat_background">Background</string>
@@ -1647,94 +1638,42 @@
 	<string name="story_status_generating">Generating</string>
 	<string name="story_status_failed">Failed</string>
 	<string name="story_action_delete">Delete</string>
-	<string name="story_menu_pause">Pause serialization</string>
-	<string name="story_menu_resume">Resume serialization</string>
 	<string name="story_menu_settings">View settings</string>
 	<string name="story_menu_delete">Delete story</string>
 	<string name="story_menu_archive">Archive as finished</string>
 	<string name="story_archive_confirm_title">Move to archive?</string>
-	<string name="story_archive_confirm_msg">"%1$s" will be marked as finished and moved to the archive section. To keep writing later, tap "Continue this story" on the story settings page.</string>
+	<string name="story_archive_confirm_msg">"%1$s" will be marked as finished and moved to the archive section. To keep writing later, tap "Continue this story" in Story notebook.</string>
 	<string name="story_archive_confirm_action">Move to archive</string>
 	<string name="story_archived_toast">Moved to archive</string>
 	<string name="story_missing_toast">This story has been deleted</string>
 	<string name="story_archive_busy_toast">Still generating, try again later</string>
 	<!-- Vol.2 finale-arc "graceful wrap-up" copy (blueprint §4.4; mockup story_finale_arc_mockup, four screens) -->
-	<string name="story_finale_planned_toast">Wrap-up planned — the next few chapters will bring it home</string>
-	<string name="story_finale_cancelled_toast">Wrap-up plan cancelled</string>
-	<string name="story_finale_pill">Wrap up the story</string>
-	<string name="story_finale_chip">Wrapping up · Ch. %1$d of %2$d in this arc</string>
-	<string name="story_finale_cancel">Cancel wrap-up</string>
-	<string name="story_finale_cancel_confirm">Cancel the wrap-up plan? Serialization resumes next chapter.</string>
-	<string name="story_finale_sheet_title">Wrap up this story</string>
-	<string name="story_finale_option_graceful">Graceful finale</string>
-	<string name="story_finale_option_graceful_desc">Take 3-5 chapters to land it: threads resolved, arcs settled, then one extended finale chapter.</string>
-	<string name="story_finale_option_immediate">End next chapter</string>
-	<string name="story_finale_option_immediate_desc">Write the finale as the very next chapter.</string>
-	<string name="story_ending_suggest_graceful">Wrap up gracefully (a few more chapters to land it)</string>
 	<!-- ST11 failure-card ending-intent hint (§4.4): failures no longer clear the intent; retry still writes the ending -->
 	<string name="story_retry_ending_hint">The ending chapter was in progress — retry will continue it</string>
 	<!-- ST11 chapter-end continue zone (§4.1): a steering wheel even on choice-less chapters -->
-	<string name="story_continue_header">What happens next</string>
-	<string name="story_continue_flow">Let the story flow</string>
 	<!-- Stored-direction state B (blueprint 2026-08-06 §4.6): direction card + three continue-pill labels -->
-	<string name="story_continue_direction_title">Your direction</string>
-	<string name="story_continue_direction_tag">Saved · not yet written</string>
-	<string name="story_continue_by_direction">Continue as directed</string>
-	<string name="story_continue_next_chapter">Write the next chapter</string>
 	<!-- ST11 ending-suggestion card (§4.2): the AI's ending call is only a suggestion; the user signs off -->
-	<string name="story_ending_suggest_title">AI thinks the story could end here</string>
-	<string name="story_ending_suggest_body">After this chapter, it\'s your call — finish and archive it, or ignore the suggestion and keep writing.</string>
-	<string name="story_ending_suggest_finish">Finish here</string>
-	<string name="story_ending_suggest_continue">Keep writing</string>
 	<!-- ST11 archive rescue (§4.5): bring an already-archived story back to serializing -->
 	<string name="story_archive_continue_writing">Continue this story</string>
 	<string name="story_continue_writing_toast">Back to serializing — writing the next chapter</string>
 	<string name="story_quick_regenerate">Regenerate</string>
 	<string name="story_quick_generating">Generating…</string>
-	<string name="story_quick_make_choice">Make a choice · Ch.%1$d</string>
 	<string name="story_quick_continue">Continue · Ch.%1$d</string>
 	<string name="story_quick_read_latest">Read latest chapter</string>
 	<string name="story_detail_chapter">%1$s · Ch.%2$d · %3$s</string>
 	<string name="story_detail_no_chapter">%1$s · No chapters yet</string>
-	<string name="story_detail_planned">%1$s · %2$d chapters planned</string>
+	<string name="story_card_archive_watermark">· Archived to Ch.%1$d</string>
 	<!-- Chapter list (11.1h-3) -->
 	<!-- ST7c 章节列表 = 时间线 -->
 	<string name="story_chapter_nav_title">Chapters</string>
-	<string name="story_chapter_head_meta">%1$s · %2$d read · %3$d choices</string>
+	<string name="story_chapter_head_meta_v2">%1$s · %2$d read</string>
 	<string name="story_chapter_ep">Ch. %1$d</string>
 	<string name="story_chapter_new_badge">New</string>
-	<string name="story_chapter_choice_echo">▶ You chose: %1$s</string>
 	<string name="story_empty_chapter_title">No chapters yet</string>
 	<string name="story_empty_failed">Generation failed, tap to retry.</string>
 	<string name="story_empty_waiting">Waiting for the first chapter, or check back later.</string>
-	<string name="story_unlocked">Unlocked</string>
-	<string name="story_unlock_in">🔒 Unlocks in %1$s</string>
-	<string name="story_remaining_hm">%1$dh %2$dm</string>
-	<string name="story_remaining_m">%1$dm</string>
 	<!-- Reader UI (11.1i): choices / regret window / free input -->
-	<string name="story_choice_header">Your Response</string>
-	<string name="story_choice_prompt_second">What will you choose?</string>
-	<string name="story_choice_prompt_first_role">What will %1$s do?</string>
-	<string name="story_choice_prompt_first">What will you do?</string>
-	<string name="story_choice_prompt_third_role">What will %1$s do next?</string>
-	<string name="story_choice_prompt_third">How will the story unfold?</string>
-	<string name="story_choice_free_input">Write your own…</string>
-	<string name="story_choice_feedback">Chosen: </string>
-	<string name="story_choice_feedback_role">%1$s chose: </string>
-	<string name="story_choice_pending">Chosen: %1$s</string>
-	<string name="story_choice_undo_short">Undo</string>
-	<string name="story_choice_undo_a11y">Undo choice, %1$d seconds left</string>
-	<string name="story_choice_option_a11y">Choose: %1$s</string>
-	<string name="story_custom_choice_title">Write Your Own</string>
-	<string name="story_custom_choice_hint_first_role">Describe what %1$s does or how they react next.</string>
-	<string name="story_custom_choice_hint_default">Type anything that could shape how the story unfolds.</string>
-	<string name="story_custom_choice_hint_third_role">Describe how you want the story to unfold.</string>
-	<string name="story_custom_choice_hint_third">Describe what you want to happen next.</string>
-	<string name="story_custom_choice_placeholder">e.g. Hesitate for a moment, then gather courage and walk over to talk.</string>
-	<string name="story_custom_choice_footer">Write as much as you like, no length limit</string>
-	<string name="story_custom_choice_count">%1$d chars</string>
 	<!-- Reader UI (11.1i): cover / nav / menu / generating / locked -->
-	<string name="story_reader_start_reading">Start reading</string>
 	<string name="story_reader_cover_chapter">Chapter %1$s</string>
 	<string name="story_reader_chapter_n">Chapter %1$d</string>
 	<string name="story_reader_untitled">Untitled chapter</string>
@@ -1744,8 +1683,6 @@
 	<string name="story_reader_progress_time">%1$d%% · %2$d min left</string>
 	<string name="story_reader_progress_pct">%1$d%%</string>
 	<string name="story_reader_menu">Story menu</string>
-	<string name="story_reader_menu_animations">Reading animations</string>
-	<string name="story_reader_menu_animations_hint">Paragraph reveal · animated text</string>
 	<!-- P1-6 font size tiers (Android exceeds; iOS has no reader font setting) -->
 	<string name="story_reader_menu_font_size">Font size</string>
 	<!-- Kept short on purpose: M3 SegmentedButton forces equal-width segments + reserves 26dp icon slot per
@@ -1758,21 +1695,10 @@
 	<string name="story_reader_go_chat">Go chat, notify me when ready</string>
 	<!-- P1-20 a11y (wording = iOS accessibilityLabel: Helpers.swift:168 / Choices.swift:74+:107) -->
 	<string name="story_reader_go_chat_a11y">Go to chat, get notified when it\'s ready</string>
-	<string name="story_reader_generating_keep_reading">You can keep reading this chapter</string>
 	<string name="story_reader_chapter_ready">Chapter %1$d is ready · Open ›</string>
-	<string name="story_choice_free_input_a11y">Enter a custom choice</string>
-	<string name="story_reader_locked_hint">Available once the unlock time arrives</string>
 	<!-- Reader UI (11.1i): alert / dialog -->
-	<string name="story_alert_next_title">Read the next chapter now?</string>
-	<string name="story_alert_next_msg">Your choice is saved — continue any time from the end-of-chapter panel, or let auto-updates pick it up.</string>
-	<string name="story_alert_next_later">Later</string>
-	<string name="story_alert_next_now">Generate now</string>
 	<string name="story_alert_error_title">Notice</string>
 	<string name="story_alert_error_retry">Retry</string>
-	<string name="story_alert_continue_title">Continue</string>
-	<string name="story_alert_continue_msg">The next chapter will be generated for you, which may take 30–90 seconds.</string>
-	<string name="story_alert_continue_pending_msg">This chapter still has an unfinished choice. Continuing will skip it. Proceed?</string>
-	<string name="story_alert_continue_confirm">Generate next</string>
 	<string name="story_ending_picker_title">Choose an ending type</string>
 	<string name="story_ending_picker_msg">AI will write the final chapter. This cannot be undone.</string>
 	<string name="story_ending_open">Open ending</string>
@@ -1781,10 +1707,6 @@
 	<string name="story_ending_custom_title">Describe the ending you want</string>
 	<string name="story_ending_custom_msg">Briefly describe the ending direction; AI will write the final chapter accordingly.</string>
 	<string name="story_ending_custom_hint">e.g. I hope the leads end up together</string>
-	<string name="story_ending_pending_title">This chapter has an unfinished choice</string>
-	<string name="story_ending_pending_msg">The latest chapter still has an unfinished choice. Make it first, or skip straight to the ending.</string>
-	<string name="story_ending_pending_go">Take me to the choice</string>
-	<string name="story_ending_pending_skip">Skip the choice and write the ending</string>
 	<string name="story_rewrite_title">Rewrite chapter</string>
 	<string name="story_rewrite_msg">Rewriting will overwrite the current chapter. Are you sure?</string>
 	<string name="story_rewrite_direct">Rewrite now</string>
@@ -1805,37 +1727,12 @@
 	<string name="story_reader_menu_summary">Chapter note</string>
 	<string name="story_summary_edit_msg">The AI leans on this to remember the chapter when writing later ones; if a chapter went wrong, fix it here.</string>
 	<string name="story_summary_edit_hint">Sum up what happens in this chapter, in a sentence or two</string>
-	<string name="story_reader_menu_states">Character status</string>
-	<string name="story_states_empty">No status yet — it appears after the next chapter</string>
 	<!-- Story vol.3 §4.2: chapter actions row + popover -->
-	<string name="story_chapter_actions_desc">Chapter actions</string>
-	<string name="story_chapter_action_rewrite">Write this chapter again</string>
-	<string name="story_chapter_action_prev_draft">View previous draft</string>
-	<string name="story_chapter_action_summary">Edit chapter note</string>
 	<!-- Story vol.3 §4.3: three-tier quick rating -->
-	<string name="story_rating_ask">How was this chapter?</string>
-	<string name="story_rating_done">Noted — the next chapter will take this in</string>
-	<string name="story_rating_good">Loved it</string>
-	<string name="story_rating_ok">It was okay</string>
-	<string name="story_rating_bad">Not good</string>
 	<!-- Story vol.3 §4.4: director panel -->
-	<string name="story_director_title">Direct the next chapter</string>
-	<string name="story_director_sub">Direction sets what happens, beats set how it unfolds — both optional</string>
-	<string name="story_director_flow_label">Story direction (optional)</string>
-	<string name="story_director_flow_hint">e.g. Have her be the one to ask you out into the rain.</string>
-	<string name="story_director_beats_label">Chapter beats</string>
-	<string name="story_director_beats_hint">e.g. Build up their probing first, put the big scene in the back half, end on a hook.</string>
-	<string name="story_director_beats_hint2">The draft below is the AI\'s plan; once you edit it, yours wins. Save it empty = let this chapter run free.</string>
-	<string name="story_director_restore_ai">Restore AI draft</string>
 	<!-- Stored-direction state B (blueprint 2026-08-06 §4.6): edit-mode withdraw button + confirm dialog + overwrite hint -->
-	<string name="story_director_withdraw">Withdraw direction</string>
-	<string name="story_director_withdraw_title">Withdraw this direction?</string>
-	<string name="story_director_withdraw_body">It will no longer apply. If this chapter has choices they reopen; otherwise the AI writes the next chapter freely.</string>
-	<string name="story_director_withdraw_confirm">Withdraw</string>
-	<string name="story_director_flow_saved_hint">Saving overwrites the stored direction; tap “Withdraw direction” to remove it.</string>
 	<!-- Story vol.3 §4.5/§4.6: continue-zone entry now opens the director panel + "Book page" menu row -->
-	<string name="story_continue_director_hint">Direct the next chapter</string>
-	<string name="story_reader_menu_book_hub">Book page</string>
+	<string name="story_reader_menu_book_hub">Story notebook</string>
 	<!-- Story creation UI (11.1j) -->
 	<string name="story_create_title">Create Story</string>
 	<string name="story_create_genre_section">Quick create</string>
@@ -1865,7 +1762,6 @@
 	<string name="story_create_style">Writing style</string>
 	<string name="story_create_style_overridden_hint">\"Writer identity\" is set — the style preference is no longer sent to the AI; your identity text alone defines the tone.</string>
 	<string name="story_create_chapter_length">Chapter length</string>
-	<string name="story_create_chat_influence">Chat influence</string>
 	<string name="story_create_start">Start writing</string>
 	<string name="story_create_footer">The first chapter is generated right after you save.</string>
 	<string name="story_create_failed">Creation failed</string>
@@ -1882,14 +1778,7 @@
 	<string name="story_length_medium">Medium, ~1500 words</string>
 	<string name="story_length_long">Long, ~3000 words</string>
 	<string name="story_length_extra_long">Extra long, ~5000 words</string>
-	<string name="story_influence_none">None</string>
-	<string name="story_influence_light">Light</string>
-	<string name="story_influence_medium">Medium</string>
-	<string name="story_influence_heavy">Heavy</string>
-	<string name="story_influence_none_detail">Fully isolates chat history; advances only by story settings, recap and in-story choices.</string>
-	<string name="story_influence_light_detail">References only recent chat topics and tone; won\'t change the main plot, key relationships or ending.</string>
-	<string name="story_influence_medium_detail">References relationship state, long-term memory and recent interactions, affecting attitudes and some plot.</string>
-	<string name="story_influence_heavy_detail">Combines relationship, mood, growth and shared memories; clearly affects subplots and some key beats.</string>
+	<string name="story_length_super_long">Epic, ~8000 words</string>
 	<string name="story_field_world_title">World setting</string>
 	<string name="story_field_world_placeholder">Describe the world, rules, geography, etc.…</string>
 	<string name="story_field_plot_title">Plot direction</string>
@@ -1910,9 +1799,6 @@
 	<!-- Story settings UI (11.1j) -->
 	<string name="story_settings_save_failed">Save failed</string>
 	<string name="story_settings_field_length">Chapter length</string>
-	<string name="story_settings_field_influence">Chat influence</string>
-	<string name="story_settings_mode_chase">Serialized</string>
-	<string name="story_settings_unlock_time">Daily unlock time</string>
 	<!-- 卷三 UI 四件（温度入口 / 节奏偏好 / 上回说到 / 按弧分组）·图纸 §4.5 -->
 	<string name="story_temp_label">Creation temperature · global</string>
 	<string name="story_temp_thinking_hint">The story model is a thinking model: temperature has no effect on it; switch to a standard model to apply.</string>
@@ -1923,29 +1809,15 @@
 	<string name="story_recap_title">◑ Previously</string>
 	<string name="story_recap_collapse">Hide</string>
 	<string name="story_recap_chip">◑ Previously ›</string>
-	<string name="story_arc_section_format">Ch. %1$d–%2$d · %3$s</string>
-	<string name="story_arc_section_ongoing_format">From ch. %1$d · %2$s · ongoing</string>
 	<!-- 进行中弧无主题时的退化文案（图纸 §11 D-4：避免「· 进行中 · 进行中」重复） -->
-	<string name="story_arc_section_ongoing_plain">From ch. %1$d · ongoing</string>
-	<string name="story_settings_chase_sub">Unlock a new chapter on schedule each day, like following a serial</string>
 	<string name="story_settings_world_title">World lore in generation</string>
-	<string name="story_settings_world_sub">Weave lore from bound characters\' world books into every chapter</string>
-	<string name="story_settings_reminder">Update reminder</string>
-	<string name="story_settings_reminder_on">Only for new chapters</string>
-	<string name="story_settings_summary_empty">No summary yet; auto-filled after the next chapter</string>
-	<string name="story_settings_arc_title">Current arc</string>
-	<string name="story_settings_arc_empty">No arc info</string>
-	<string name="story_settings_states_empty">No character states</string>
-	<string name="story_settings_threads_empty">No threads</string>
-	<string name="story_settings_bible_empty">No records yet; accumulates as chapters generate</string>
+	<string name="story_settings_world_sub">Constant entries stay cached in the system base; triggered entries inject at the tail without busting prefix cache.</string>
 	<string name="story_settings_roles">Cast</string>
 	<string name="story_settings_no_roles">No roles</string>
 	<string name="story_settings_role_user_suffix"> · your role</string>
 	<string name="story_settings_continue">Continue this story</string>
 	<string name="story_settings_restart">Start a new story</string>
-	<string name="story_settings_resume">Resume serialization</string>
 	<string name="story_settings_ops_footer_completed">Continuing sets the status back to serializing; restarting copies the current setup into a new story, keeping the original.</string>
-	<string name="story_settings_ops_footer_paused">Resuming rejoins automatic updates.</string>
 	<!-- Story settings: creative settings group (blueprint 2, D2) -->
 	<string name="story_settings_genre_row">Genre</string>
 	<string name="story_settings_style_row">Writing style</string>
@@ -1974,10 +1846,8 @@
 	<string name="story_roles_source_custom">Story-only</string>
 	<string name="story_create_custom_roles_label">Story-only characters</string>
 	<string name="story_create_add_custom_role">+ Add a story-only character</string>
-	<string name="story_create_custom_roles_footer">You can keep adding them later under Story settings → Cast.</string>
+	<string name="story_create_custom_roles_footer">You can keep adding them later under Story notebook → Cast.</string>
 	<!-- Generation group format toggles (blueprint 2, D3) -->
-	<string name="story_toggle_choices">Choices at chapter end</string>
-	<string name="story_toggle_choices_sub">When on, each chapter ends with 2-3 choices; off (default) lets endings flow naturally</string>
 	<!-- My templates: saving side (blueprint 4) -->
 	<string name="story_save_template_row">Save as my template</string>
 	<string name="story_save_template_msg">Saves this book\'s whole creative setup (no cast, no title) so a new book can start from it in one tap.</string>
@@ -1994,41 +1864,40 @@
 	<string name="story_template_broken">This template is damaged — long-press to delete it</string>
 	<!-- Book page (story R2, volume 2: archive/settings tabs replacing the story settings and bible screens).
 	     Note: the existing story_hub_chapter / story_hub_no_chapter belong to the moments hub status card. -->
-	<string name="story_hub_title">Book page</string>
-	<string name="story_hub_tab_archive">Archive</string>
-	<string name="story_hub_tab_settings">Settings</string>
+	<string name="story_hub_title">Story notebook</string>
+	<string name="story_hub_tab_archive">Master Archive</string>
+	<string name="story_hub_tab_settings">Cast &amp; Craft</string>
+	<string name="story_master_archive_synced">Archived through Ch.%1$d</string>
+	<string name="story_master_archive_first_cycle">Cycle 1 · No archive yet</string>
+	<string name="story_master_archive_wait_first">Auto-archives by cycle once Chapter 1 is written</string>
+	<string name="story_master_archive_countdown">%1$d ch until next auto-archive (every %2$d ch)</string>
+	<string name="story_master_archive_due">%1$d-chapter cycle reached; auto-archives after next chapter</string>
+	<string name="story_master_archive_action">Archive now</string>
+	<string name="story_master_archive_running">Archiving…</string>
+	<string name="story_master_archive_edit_hint">Tap to edit</string>
+	<string name="story_master_archive_empty">Each cycle automatically consolidates plot, character states, open threads, and scene ledgers without spoiling or planning ahead. Tap Archive now or tap here to draft manually.</string>
+	<string name="story_master_archive_up_to_date">Master archive is already up to date</string>
+	<string name="story_master_archive_no_api">Configure a story creation API first</string>
+	<string name="story_master_archive_done">Master archive updated</string>
+	<string name="story_master_archive_failed">Archive failed; previous archive kept intact</string>
+	<string name="story_cache_card_title">Hot window &amp; local vectors</string>
+	<string name="story_cache_card_badge">0 extra calls</string>
+	<string name="story_cache_label_window">Hot window</string>
+	<string name="story_cache_window_empty">No chapters yet</string>
+	<string name="story_cache_window_single" tools:ignore="PluralsCandidate">Ch.%1$d full prose</string>
+	<string name="story_cache_window_range" tools:ignore="PluralsCandidate">Ch.%1$d–%2$d full prose in hot cache</string>
+	<string name="story_cache_label_vectors">Local vectors</string>
+	<string name="story_cache_vectors_value">%1$d / %2$d ch indexed (on-device · 0 API cost)</string>
+	<string name="story_cache_label_policy">Retention</string>
+	<string name="story_cache_policy_value">Claude: %1$s · DeepSeek/OpenAI auto-hit</string>
+	<string name="story_book_archive_interval_title">Book archive interval</string>
+	<string name="story_book_archive_interval_follow">Follow global (every %1$d ch)</string>
 	<string name="story_hub_continue">Continue reading</string>
 	<string name="story_hub_progress_chapter">%1$s · Chapter %2$d</string>
-	<string name="story_hub_progress_arc">%1$s · chapter %2$d of this arc</string>
-	<string name="story_hub_notestrip">The AI keeps these up to date each chapter, and you can edit any of them — once you do, it carries on from your version.</string>
-	<string name="story_hub_sec_beats">Next chapter beats</string>
-	<string name="story_hub_sec_summary_bible">Story so far · Story bible</string>
-	<string name="story_hub_arc_range">This arc starts at chapter %1$d · about %2$d chapters planned</string>
-	<string name="story_hub_beats_dialog_title">Next chapter beats · AI draft</string>
 	<!-- Archive card maintainer tags -->
-	<string name="story_hub_tag_ai_maintained">AI-kept</string>
-	<string name="story_hub_tag_ai_planned">AI draft</string>
-	<string name="story_hub_tag_ai_appended">AI adds on</string>
-	<string name="story_hub_tag_compressed">Compressed</string>
-	<string name="story_hub_tag_user_edited">Edited by you</string>
 	<string name="story_hub_tag_new">NEW</string>
 	<!-- Archive card empty states -->
-	<string name="story_hub_empty_outline">No outline yet — it appears with the first chapter</string>
-	<string name="story_hub_empty_beats">Nothing drafted yet</string>
-	<string name="story_hub_empty_intimacy">Nothing recorded yet</string>
-	<string name="story_hub_empty_scene_ledger">Nothing recorded yet</string>
-	<string name="story_hub_empty_scene_state">Not in a scene right now</string>
 	<!-- Arc outline director's notes (blueprint 2026-08-05 · mockup story_outline_loop_mockup) -->
-	<string name="story_continue_draft_title">Next chapter plan</string>
-	<string name="story_continue_draft_tag_ai">AI draft</string>
-	<string name="story_continue_draft_tag_user">Set by you</string>
-	<string name="story_outline_regen_row">Replan from latest chapters</string>
-	<string name="story_outline_regen_running">Replanning…</string>
-	<string name="story_outline_regen_title">Replan the outline?</string>
-	<string name="story_outline_regen_body">AI will rewrite the whole arc outline from the latest chapters, using one AI call. The current outline, including your manual edits, will be fully replaced.</string>
-	<string name="story_outline_regen_confirm">Replan</string>
-	<string name="story_outline_regen_done">Outline replanned from latest chapters</string>
-	<string name="story_outline_regen_failed">Replan didn\'t finish, try again later</string>
 	<!-- Settings-tab row value labels (single source = StoryEditableField.valueLabel) -->
 	<string name="story_hub_value_default">Factory default</string>
 	<string name="story_hub_value_custom">Customized</string>
@@ -2038,9 +1907,13 @@
 	<string name="story_hub_value_book_off">Off for this book</string>
 	<string name="story_hub_value_unset">Not set</string>
 	<!-- Settings tab groups -->
-	<string name="story_hub_group_craft">Craft</string>
-	<string name="story_hub_group_toggles">Generation switches</string>
-	<string name="story_hub_group_serial">Serialization &amp; management</string>
+	<string name="story_hub_group_craft">Writing craft</string>
+	<string name="story_hub_advanced_craft_toggle">Advanced writing directives</string>
+	<string name="story_hub_advanced_craft_sub">Persona · Genre craft · Writing rules</string>
+	<string name="story_hub_advanced_craft_custom_count">%1$d/3 custom</string>
+	<string name="story_hub_advanced_craft_all_default">All default</string>
+	<string name="story_hub_group_toggles">World book</string>
+	<string name="story_hub_group_serial">Story &amp; management</string>
 	<string name="story_hub_global_prefs_row">Global writing preferences (temperature · taste/beats/profile) →</string>
 	<string name="story_hub_archive_row">Archive this book</string>
 	<string name="story_hub_delete_row">Delete this book</string>
@@ -2056,14 +1929,7 @@
 	<string name="story_field_pacing_name">Pacing</string>
 	<string name="story_field_beats_name">Scene beats</string>
 	<string name="story_field_taste_name">Reader taste</string>
-	<string name="story_field_outline_name">Arc outline</string>
-	<string name="story_field_intimacy_name">Relationship history</string>
-	<string name="story_field_scene_ledger_name">Scene log</string>
-	<string name="story_field_scene_state_name">Scene state</string>
-	<string name="story_field_states_name">Character status</string>
-	<string name="story_field_threads_name">Open threads</string>
-	<string name="story_field_summary_name">Story so far</string>
-	<string name="story_field_bible_name">Story bible</string>
+	<string name="story_field_master_archive_name">Master archive</string>
 	<!-- Unified editor: state segments and in-page parts -->
 	<string name="story_field_editor_sub_book">This book</string>
 	<string name="story_field_mode_follow">Follow global</string>
@@ -2083,8 +1949,6 @@
 	<string name="story_field_preset_literary">Literary and subtle</string>
 	<string name="story_field_preset_mixed">Balanced pacing</string>
 	<!-- One more generation switch (scene state snapshot, volume 1 field #10) -->
-	<string name="story_toggle_snapshot">Scene state snapshot</string>
-	<string name="story_toggle_snapshot_sub">Records where everyone is at the end of a chapter so the next one picks up cleanly</string>
 	<!-- Role editor: the private-contrast field (proposal §5.1/§6.3, mockup screen 5) -->
 	<string name="story_role_persona_label">Private side</string>
 	<string name="story_role_persona_placeholder">e.g. cool and unbending in public, clingy and playful only with him…</string>
@@ -2101,7 +1965,21 @@
 	<string name="story_global_value_set">Set</string>
 	<string name="story_global_value_unset">Not set</string>
 	<string name="story_create_preset_hint">Tap a preset to fill it in — you can still edit</string>
-	<string name="story_global_settings_footer">These preferences are shared by every book; to make one book different, override it in that book\'s page under Settings.</string>
+	<string name="story_global_settings_footer">These preferences are shared by every book; to make one book different, override it in that book\'s notebook under Cast &amp; Craft.</string>
+	<string name="story_global_group_memory_cache">Memory archive &amp; caching</string>
+	<string name="story_global_archive_interval_label">Master archive interval</string>
+	<string name="story_global_archive_interval_value">Every %1$d ch</string>
+	<string name="story_global_archive_interval_hint">Automatically consolidates plot, characters, threads, and ledgers each cycle without planning ahead; ultra-long chapters trigger safety protection automatically.</string>
+	<string name="story_global_claude_cache_title">Claude cache retention</string>
+	<string name="story_global_claude_cache_subtitle">Applies to OpenRouter Claude only; DeepSeek/OpenAI auto-caching is unaffected.</string>
+	<string name="story_claude_cache_auto">Auto</string>
+	<string name="story_claude_cache_5m">5m</string>
+	<string name="story_claude_cache_1h">1h</string>
+	<string name="story_claude_cache_off">Off</string>
+	<string name="story_claude_cache_desc_auto">Uses 1h retention while binge-reading within an hour, and drops back to 5m on cold starts to save cost (recommended).</string>
+	<string name="story_claude_cache_desc_5m">Fixed 5-minute cache, suited for fast consecutive generation.</string>
+	<string name="story_claude_cache_desc_1h">Fixed 1-hour cache, suited for slow reading of long chapters.</string>
+	<string name="story_claude_cache_desc_off">Does not send explicit Claude cache control headers.</string>
 	<string name="moment_hub_pet">Pet</string>
 	<string name="moment_hub_pet_desc">Raise a pet together</string>
 	<!-- Moments UI (7.2.7): compose / publish -->
@@ -2743,8 +2621,8 @@
 	<string name="a11y_switch_on">On</string>
 	<string name="a11y_switch_off">Off</string>
 	<!-- Single-choice state semantics (Role.RadioButton stateDescription · first used by story vol.3 §4.3 rating pills) -->
-	<string name="a11y_selected">Selected</string>
-	<string name="a11y_not_selected">Not selected</string>
+	<string tools:ignore="UnusedResources" name="a11y_selected">Selected</string>
+	<string tools:ignore="UnusedResources" name="a11y_not_selected">Not selected</string>
 
 	<!-- Accessibility (P15·P0-9): contentDescription extracted to resources (TalkBack follows per-app language) -->
 	<string name="a11y_already_enabled">Enabled</string>
@@ -3581,22 +3459,22 @@
 	<string name="our_days_a11y_mini_month">%1$s, open month view</string>
 	<!-- 四期·图纸四 上下文日志页 -->
 	<!-- tools:ignore="PluralsCandidate"：文案按图纸 §4.9 逐字锁定，且全 App 英文计数串一律不用 plurals（存量同类 115 条在 lint 基线里）；是否改 plurals 属全库 i18n 决策，登记图纸 §11。 -->
-	<string name="clog_tab_conversation">By chat</string>
-	<string name="clog_tab_flow">All calls</string>
-	<string name="clog_tab_trend">Trends</string>
+	<string tools:ignore="UnusedResources" name="clog_tab_conversation">By chat</string>
+	<string tools:ignore="UnusedResources" name="clog_tab_flow">All calls</string>
+	<string tools:ignore="UnusedResources" name="clog_tab_trend">Trends</string>
 	<string name="clog_home_empty">No calls logged yet</string>
-	<string name="clog_section_today">Today</string>
-	<string name="clog_stat_calls">Calls</string>
-	<string name="clog_stat_failures">Failed</string>
-	<string name="clog_stat_cache">Cache hits</string>
-	<string name="clog_stat_tokens">Tokens</string>
+	<string tools:ignore="UnusedResources" name="clog_section_today">Today</string>
+	<string tools:ignore="UnusedResources" name="clog_stat_calls">Calls</string>
+	<string tools:ignore="UnusedResources" name="clog_stat_failures">Failed</string>
+	<string tools:ignore="UnusedResources" name="clog_stat_cache">Cache hits</string>
+	<string tools:ignore="UnusedResources" name="clog_stat_tokens">Tokens</string>
 	<string name="clog_rate_none">—</string>
 	<string name="clog_alert_kind">\u0020·\u0020%1$s</string>
-	<string name="clog_section_characters">Characters</string>
-	<string name="clog_section_system">Not tied to a character</string>
+	<string tools:ignore="UnusedResources" name="clog_section_characters">Characters</string>
+	<string tools:ignore="UnusedResources" name="clog_section_system">Not tied to a character</string>
 	<string name="clog_system_tasks">System tasks</string>
-	<string name="clog_cache_caption">cache</string>
-	<string tools:ignore="PluralsCandidate" name="clog_fail_pill">%1$d failed</string>
+	<string tools:ignore="UnusedResources" name="clog_cache_caption">cache</string>
+	<string tools:ignore="PluralsCandidate,UnusedResources" name="clog_fail_pill">%1$d failed</string>
 	<string tools:ignore="PluralsCandidate" name="clog_meta_turns">%1$d turns</string>
 	<string tools:ignore="PluralsCandidate" name="clog_meta_voice">%1$d voice calls</string>
 	<string tools:ignore="PluralsCandidate" name="clog_meta_background">%1$d background</string>
@@ -3613,35 +3491,35 @@
 	<string name="clog_day_header_yesterday">Yesterday · %1$s</string>
 	<string name="clog_day_today_inline">today</string>
 	<string name="clog_day_yesterday_inline">yesterday</string>
-	<string name="clog_more">More</string>
-	<string name="clog_menu_settings">Retention settings</string>
-	<string name="clog_menu_clear">Clear all</string>
-	<string name="clog_clear_title">Clear all logs?</string>
+	<string tools:ignore="UnusedResources" name="clog_more">More</string>
+	<string tools:ignore="UnusedResources" name="clog_menu_settings">Retention settings</string>
+	<string tools:ignore="UnusedResources" name="clog_menu_clear">Clear all</string>
+	<string tools:ignore="UnusedResources" name="clog_clear_title">Clear all logs?</string>
 	<string name="clog_clear_body">This permanently deletes every context log entry. It can’t be undone.</string>
-	<string name="clog_clear_confirm">Clear</string>
+	<string tools:ignore="UnusedResources" name="clog_clear_confirm">Clear</string>
 	<string name="clog_cancel">Cancel</string>
-	<string name="clog_reason_all">All reasons</string>
-	<string name="clog_reason_chip">%1$s %2$d</string>
+	<string tools:ignore="UnusedResources" name="clog_reason_all">All reasons</string>
+	<string tools:ignore="UnusedResources" name="clog_reason_chip">%1$s %2$d</string>
 	<string name="clog_flow_failure_line">%1$s · %2$s</string>
-	<string name="clog_range_7">Last 7 days</string>
-	<string name="clog_range_30">Last 30 days</string>
+	<string tools:ignore="UnusedResources" name="clog_range_7">Last 7 days</string>
+	<string tools:ignore="UnusedResources" name="clog_range_30">Last 30 days</string>
 	<string name="clog_trend_empty">No calls in this period</string>
-	<string name="clog_usage_title">Daily usage (tokens)</string>
+	<string tools:ignore="UnusedResources" name="clog_usage_title">Daily usage (tokens)</string>
 	<string name="clog_legend_hit">Cache hit</string>
 	<string name="clog_legend_full">Full price</string>
-	<string name="clog_hit_rate_title">Cache hit rate (chat)</string>
-	<string name="clog_by_model_title">By model · %1$s</string>
-	<string name="clog_col_model">Model</string>
-	<string name="clog_col_calls">Calls</string>
-	<string name="clog_col_tokens">Tokens</string>
-	<string name="clog_col_hits">Hits</string>
-	<string name="clog_no_cache">No cache</string>
+	<string tools:ignore="UnusedResources" name="clog_hit_rate_title">Cache hit rate (chat)</string>
+	<string tools:ignore="UnusedResources" name="clog_by_model_title">By model · %1$s</string>
+	<string tools:ignore="UnusedResources" name="clog_col_model">Model</string>
+	<string tools:ignore="UnusedResources" name="clog_col_calls">Calls</string>
+	<string tools:ignore="UnusedResources" name="clog_col_tokens">Tokens</string>
+	<string tools:ignore="UnusedResources" name="clog_col_hits">Hits</string>
+	<string tools:ignore="UnusedResources" name="clog_no_cache">No cache</string>
 	<string name="clog_no_money">Costs aren’t shown: prices differ by provider and change often.</string>
 	<string name="clog_day_short">%1$d</string>
 	<string tools:ignore="PluralsCandidate" name="clog_usage_a11y">Daily usage over the last %1$d days, peak %2$s</string>
 	<string tools:ignore="PluralsCandidate" name="clog_hitrate_a11y">Chat cache hit rate over the last %1$d days, latest %2$s</string>
-	<string name="clog_conversation_chip">Chat: %1$s</string>
-	<string name="clog_conversation_untitled">Untitled chat</string>
+	<string tools:ignore="UnusedResources" name="clog_conversation_chip">Chat: %1$s</string>
+	<string tools:ignore="UnusedResources" name="clog_conversation_untitled">Untitled chat</string>
 	<string name="clog_turn_quote">You: %1$s</string>
 	<string name="clog_quote_image">[Image]</string>
 	<string name="clog_quote_voice">[Voice]</string>
@@ -3652,30 +3530,30 @@
 	<string tools:ignore="PluralsCandidate" name="clog_turn_retries">%1$d retries</string>
 	<string name="clog_turn_failed">Failed · %1$s (%2$s)</string>
 	<string name="clog_kid_failed">failed</string>
-	<string name="clog_bg_caption">Background</string>
-	<string name="clog_character_empty">No recent calls for this character</string>
+	<string tools:ignore="UnusedResources" name="clog_bg_caption">Background</string>
+	<string tools:ignore="UnusedResources" name="clog_character_empty">No recent calls for this character</string>
 	<string name="clog_turn_title">This turn</string>
 	<string name="clog_entry_title">Call details</string>
 	<string name="clog_entry_missing">This entry no longer exists</string>
 	<string name="clog_caption_chat">chat “%1$s”</string>
-	<string name="clog_status_ok">Succeeded</string>
-	<string name="clog_status_failed">Failed</string>
-	<string name="clog_kv_source">Source</string>
+	<string tools:ignore="UnusedResources" name="clog_status_ok">Succeeded</string>
+	<string tools:ignore="UnusedResources" name="clog_status_failed">Failed</string>
+	<string tools:ignore="UnusedResources" name="clog_kv_source">Source</string>
 	<string name="clog_kv_model">Model</string>
 	<string name="clog_kv_provider">Provider</string>
-	<string name="clog_kv_duration">Duration</string>
-	<string name="clog_kv_messages">Messages</string>
+	<string tools:ignore="UnusedResources" name="clog_kv_duration">Duration</string>
+	<string tools:ignore="UnusedResources" name="clog_kv_messages">Messages</string>
 	<string name="clog_messages_count">%1$d</string>
 	<string name="clog_old_value">Not in older entries</string>
-	<string name="clog_tokens_title">Token usage</string>
+	<string tools:ignore="UnusedResources" name="clog_tokens_title">Token usage</string>
 	<string name="clog_tokens_input">Input</string>
 	<string name="clog_tokens_output">Output</string>
-	<string name="clog_tokens_cache">Cache hits</string>
+	<string tools:ignore="UnusedResources" name="clog_tokens_cache">Cache hits</string>
 	<string name="clog_tokens_extra">Reasoning %1$s · hit %2$s · missed %3$s</string>
 	<string name="clog_tokens_extra_reasoning">Reasoning %1$s</string>
-	<string name="clog_tokens_estimated">Estimated locally (the API didn’t return usage)</string>
-	<string name="clog_open_failure">View failure details</string>
-	<string name="clog_map_title">Context map</string>
+	<string tools:ignore="UnusedResources" name="clog_tokens_estimated">Estimated locally (the API didn’t return usage)</string>
+	<string tools:ignore="UnusedResources" name="clog_open_failure">View failure details</string>
+	<string tools:ignore="UnusedResources" name="clog_map_title">Context map</string>
 	<string name="clog_legend_prefix">Prefix</string>
 	<string name="clog_legend_variable">Changes each turn</string>
 	<string name="clog_legend_history">Chat history</string>
@@ -3690,18 +3568,18 @@
 	<string name="clog_break_nav_tail">Everything before the tail was cached (normal)</string>
 	<string name="clog_break_nav_first">No earlier turn to compare yet</string>
 	<string name="clog_break_nav_old">Older entries can’t show where the cache broke</string>
-	<string name="clog_break_nav_sub">Open the full map</string>
-	<string name="clog_map_old">Older entries didn’t record the request shape, so there’s no map</string>
-	<string name="clog_sent_title">What was actually sent</string>
+	<string tools:ignore="UnusedResources" name="clog_break_nav_sub">Open the full map</string>
+	<string tools:ignore="UnusedResources" name="clog_map_old">Older entries didn’t record the request shape, so there’s no map</string>
+	<string tools:ignore="UnusedResources" name="clog_sent_title">What was actually sent</string>
 	<string name="clog_sent_sub_asis">Sent as-is, not rewritten</string>
 	<string tools:ignore="PluralsCandidate" name="clog_sent_sub_adapted">Rewritten in %1$d places</string>
 	<string name="clog_sent_sub_none">Not recorded</string>
-	<string name="clog_reply_full">Full reply</string>
-	<string name="clog_turn_kids_title">Background calls from this turn</string>
+	<string tools:ignore="UnusedResources" name="clog_reply_full">Full reply</string>
+	<string tools:ignore="UnusedResources" name="clog_turn_kids_title">Background calls from this turn</string>
 	<string name="clog_export_replay">Export replayable request</string>
-	<string name="clog_export_note">Exports the exact request sent to the model — without the API key — so it can be replayed against a real model.</string>
-	<string name="clog_export_needs_detail">To export the request, turn on “Record full details”.</string>
-	<string name="clog_export_none">There’s no request to export for this entry.</string>
+	<string tools:ignore="UnusedResources" name="clog_export_note">Exports the exact request sent to the model — without the API key — so it can be replayed against a real model.</string>
+	<string tools:ignore="UnusedResources" name="clog_export_needs_detail">To export the request, turn on “Record full details”.</string>
+	<string tools:ignore="UnusedResources" name="clog_export_none">There’s no request to export for this entry.</string>
 	<string name="clog_map_caption">%1$s · %2$s turn · %3$s tk in</string>
 	<string name="clog_zone_prefix">Prefix · system prompt</string>
 	<string name="clog_zone_history">Chat history</string>
@@ -3730,14 +3608,14 @@
 	<string name="clog_cut_body_no_previous">This is the first comparable entry in this chat, so there’s no earlier turn to compare.</string>
 	<string name="clog_cut_body_no_data">Older entries (from before the update) can’t show where the cache broke.</string>
 	<string name="clog_cut_cost">From here on, about %1$s tk is billed at full price.</string>
-	<string name="clog_map_purged">Segment details were cleared along with the log text, so only message-level breaks are shown.</string>
-	<string name="clog_provider_title">Provider report</string>
-	<string name="clog_provider_hit">Hit</string>
-	<string name="clog_provider_miss">Missed</string>
+	<string tools:ignore="UnusedResources" name="clog_map_purged">Segment details were cleared along with the log text, so only message-level breaks are shown.</string>
+	<string tools:ignore="UnusedResources" name="clog_provider_title">Provider report</string>
+	<string tools:ignore="UnusedResources" name="clog_provider_hit">Hit</string>
+	<string tools:ignore="UnusedResources" name="clog_provider_miss">Missed</string>
 	<string name="clog_provider_hit_value">%1$s tk (%2$d%%)</string>
 	<string name="clog_provider_miss_value">%1$s tk</string>
-	<string name="clog_provider_none">The provider didn’t report cache usage</string>
-	<string name="clog_saver_nav">Want more cache hits? Turn on Smart Cache Optimization</string>
+	<string tools:ignore="UnusedResources" name="clog_provider_none">The provider didn’t report cache usage</string>
+	<string tools:ignore="UnusedResources" name="clog_saver_nav">Want more cache hits? Turn on Smart Cache Optimization</string>
 	<string name="clog_sent_caption">%1$s · %2$s turn · %3$s (%4$s)</string>
 	<string name="clog_sent_caption_no_provider">%1$s · %2$s turn · %3$s</string>
 	<string name="clog_sent_none">Older entries didn’t record how the request was rewritten.</string>
@@ -3748,7 +3626,7 @@
 	<string tools:ignore="PluralsCandidate" name="clog_sent_item_tail">Attached %1$d closing notes to your last message, framed with 【系统说明】</string>
 	<string name="clog_sent_detail_off">To see the text, turn on “Record full details”. While it’s off, only counts and sizes are shown.</string>
 	<string tools:ignore="PluralsCandidate" name="clog_sent_stats">%1$d messages · about %2$s tk</string>
-	<string name="clog_open_log_settings">Turn it on</string>
+	<string tools:ignore="UnusedResources" name="clog_open_log_settings">Turn it on</string>
 	<string name="clog_role_system">System</string>
 	<string name="clog_role_user">You</string>
 	<string name="clog_role_tool">Tool</string>
@@ -3758,15 +3636,15 @@
 	<string name="clog_expand">Expand</string>
 	<string name="clog_collapse">Collapse</string>
 	<string tools:ignore="PluralsCandidate" name="clog_middle_collapsed">…… %1$d more in between ……</string>
-	<string name="clog_failure_title">Failure details</string>
-	<string name="clog_failure_steps_title">What you can do</string>
-	<string name="clog_go_api_settings">Open API settings</string>
-	<string name="clog_kv_time">Time</string>
-	<string name="clog_kv_character">Character</string>
-	<string name="clog_kv_same_kind">Same kind</string>
+	<string tools:ignore="UnusedResources" name="clog_failure_title">Failure details</string>
+	<string tools:ignore="UnusedResources" name="clog_failure_steps_title">What you can do</string>
+	<string tools:ignore="UnusedResources" name="clog_go_api_settings">Open API settings</string>
+	<string tools:ignore="UnusedResources" name="clog_kv_time">Time</string>
+	<string tools:ignore="UnusedResources" name="clog_kv_character">Character</string>
+	<string tools:ignore="UnusedResources" name="clog_kv_same_kind">Same kind</string>
 	<string name="clog_same_kind_value">%2$d %1$s (%3$s)</string>
 	<string name="clog_time_value">%1$s %2$s</string>
-	<string name="clog_raw_error">Raw error</string>
+	<string tools:ignore="UnusedResources" name="clog_raw_error">Raw error</string>
 	<string name="clog_fail_timeout_name">Timed out</string>
 	<string name="clog_fail_timeout_short">Waited too long for a reply — the provider is probably slow</string>
 	<string name="clog_fail_timeout_reason">The provider took too long to answer, so the app gave up and got no reply this time.</string>
@@ -3857,7 +3735,7 @@
 	<string name="settings_hub_pet">Pets</string>
 	<string name="settings_hub_wallet">Wallet &amp; Gifts</string>
 	<string name="settings_hub_advanced">Advanced &amp; Diagnostics</string>
-	<string name="settings_hub_advanced_subtitle">Prompt modules · Content filter · Context log</string>
+	<string name="settings_hub_advanced_subtitle">Prompt modules · Content filter · Performance</string>
 	<string name="settings_hub_about_footer">AI Pocket Chat v%1$s · About &amp; Agreement ›</string>
 	<string name="settings_hub_search_results">Search results</string>
 	<string name="settings_hub_search_matched">Matched: %1$s</string>
@@ -3913,11 +3791,14 @@
 	<string-array name="settings_kw_notifications">
 		<item>Quiet hours</item><item>Do not disturb</item><item>Notification</item><item>Push</item><item>Alert</item><item>Red packet</item><item>Milestone</item><item>Background</item><item>Battery optimization</item><item>Allowlist</item><item>Autostart</item><item>Keep alive</item><item>HyperOS</item><item>MIUI</item>
 	</string-array>
+	<string-array name="settings_kw_status_and_log">
+		<item>Status</item><item>Logs</item><item>Context log</item><item>Health</item><item>Diagnostics</item><item>Trends</item><item>Cache</item><item>Savings</item><item>Token</item><item>Error</item><item>Failure</item><item>Deep memory</item><item>Background</item><item>Search</item>
+	</string-array>
 	<string-array name="settings_kw_backup">
 		<item>Export</item><item>Import</item><item>Restore</item><item>Auto backup</item><item>Media</item>
 	</string-array>
 	<string-array name="settings_kw_advanced">
-		<item>Prompt modules</item><item>Memory prompts</item><item>Content filter</item><item>Context log</item><item>Performance</item><item>Embedder</item>
+		<item>Prompt modules</item><item>Memory prompts</item><item>Content filter</item><item>Performance</item>
 	</string-array>
 	<string-array name="settings_kw_about">
 		<item>Version</item><item>Agreement</item><item>License</item><item>Credits</item>
@@ -3931,7 +3812,6 @@
 	<string name="settings_adv_memory_prompts_title">Memory Prompts</string>
 	<string name="settings_adv_memory_prompts_sub">Customize how memories are extracted and injected</string>
 	<string name="settings_adv_content_filter_sub">Clean or replace unwanted patterns in AI replies</string>
-	<string name="settings_adv_context_log_sub">Inspect what was actually sent and received</string>
 	<string name="settings_adv_perf_sub">Record local performance samples for troubleshooting</string>
 
 	<string name="settings_voice_service_row">Voice Service</string>
@@ -3958,7 +3838,7 @@
 	<string name="settings_world_new_resident_sub">Creates a new character living in your world</string>
 	<string name="settings_story_reset_defaults">Reset to Factory Defaults</string>
 	<string name="settings_story_reset_confirm_title">Reset global story preferences?</string>
-	<string name="settings_story_reset_confirm_body">This clears your global banned phrases, scene beats, and taste profile back to defaults. Per-book overrides stay untouched.</string>
+	<string name="settings_story_reset_confirm_body">This resets global banned phrases, scene beats, and taste profile to defaults, and restores the archive interval to every 10 chapters and Claude cache retention to Auto. Per-book overrides stay untouched.</string>
 	<string name="notif_character_msg_title">Character Message Notifications</string>
 	<string name="notif_character_msg_sub">Covers proactive messages, replies while away, meeting afterglow, and world updates</string>
 	<string name="notif_disabled_reason">Turn on Character Message Notifications above first</string>
@@ -4072,4 +3952,286 @@
 	<string name="pet_touch_zone_belly" tools:ignore="UnusedResources">soft belly</string>
 	<string name="pet_notif_walk_done">%1$s is back from a walk with a new postcard!</string>
 	<string name="pet_notif_coparent_note">%1$s just looked after %2$s and left you a note~</string>
+
+    <!-- Status & Logs v2 (slog_*, 216 keys; vol.2 mounted) -->
+    <!-- 1. 入口与页眉 / 分段 (12) -->
+    <string name="slog_title">Status &amp; Logs</string>
+    <string name="slog_hub_sub_ok">All good</string>
+    <string name="slog_hub_sub_fail" tools:ignore="PluralsCandidate">%1$d issues (24h)</string>
+    <string name="slog_hub_sub_bg_warn">Check background</string>
+    <string name="slog_tab_feed">Feed</string>
+    <string name="slog_tab_health">Health</string>
+    <string name="slog_tab_trend">Trends</string>
+    <string name="slog_action_search">Search logs</string>
+    <string name="slog_action_manage">Log settings</string>
+    <string name="slog_search_placeholder">Search messages, lorebooks, or errors…</string>
+    <string name="slog_search_clear">Clear search</string>
+    <string name="slog_back" tools:ignore="UnusedResources">Back</string>
+    <!-- 2. 完整记录提醒条与管理半屏 (16) -->
+    <string name="slog_detail_banner_title">Full content logging is off</string>
+    <string name="slog_detail_banner_desc">Turn on to inspect full prompts and search past messages (local only, never logs API keys)</string>
+    <string name="slog_detail_banner_dismiss">Dismiss notice</string>
+    <string name="slog_manage_title">Log &amp; Privacy Settings</string>
+    <string name="slog_manage_detail_title">Record full content</string>
+    <string name="slog_manage_detail_desc">When off, only timing, cache, and stats are saved</string>
+    <string name="slog_manage_retention_title">Local retention limit</string>
+    <string name="slog_manage_retention_val" tools:ignore="PluralsCandidate">%1$d entries</string>
+    <string name="slog_manage_stored_info" tools:ignore="PluralsCandidate">Currently storing %1$d entries; oldest auto-rotate</string>
+    <string name="slog_manage_purge_title">Clear saved text only</string>
+    <string name="slog_manage_purge_desc">Deletes prompt &amp; reply bodies while keeping stats and trends</string>
+    <string name="slog_manage_clear_title">Clear all logs</string>
+    <string name="slog_manage_clear_desc">Permanently removes all entries and trend history</string>
+    <string name="slog_manage_privacy_note">API keys are never logged · Local only · Excluded from backups</string>
+    <string name="slog_manage_confirm_purge">Clear text</string>
+    <string name="slog_manage_confirm_clear">Clear all</string>
+    <!-- 3. 动态流筛选、标签与搜索摘录 (18) -->
+    <string name="slog_filter_all">All</string>
+    <string name="slog_filter_attention">Needs attention</string>
+    <string name="slog_filter_chat">Chats</string>
+    <string name="slog_filter_background">Background</string>
+    <string name="slog_filter_cache_low">Low cache</string>
+    <string name="slog_filter_char_all">All characters</string>
+    <string name="slog_badge_failed">Failed</string>
+    <string name="slog_badge_slow">Slow</string>
+    <string name="slog_badge_low_cache">Low cache</string>
+    <string name="slog_badge_thinking">Deep thinking</string>
+    <string name="slog_badge_retry">Retried %1$d×</string>
+    <string name="slog_badge_kids" tools:ignore="PluralsCandidate">+%1$d background</string>
+    <string name="slog_badge_no_text">Summary only</string>
+    <string name="slog_search_loc_prompt">Matched in prompt</string>
+    <string name="slog_search_loc_reply">Matched in reply</string>
+    <string name="slog_search_loc_tool">Matched in tool call</string>
+    <string name="slog_search_loc_error">Matched in error</string>
+    <string name="slog_search_loc_meta">Matched in character/model</string>
+    <!-- 4. 体检页 4 卡与系统保活 (24) -->
+    <string name="slog_health_overall_good">Everything looks healthy</string>
+    <string name="slog_health_overall_attention">A few things worth checking</string>
+    <string name="slog_health_overall_action">Action recommended</string>
+    <string name="slog_health_bg_title">Background survival</string>
+    <string name="slog_health_bg_battery_ok">Battery unrestricted</string>
+    <string name="slog_health_bg_battery_warn">Battery restricted; background tasks may stop</string>
+    <string name="slog_health_bg_notif_ok">Notifications allowed</string>
+    <string name="slog_health_bg_notif_warn">Notifications blocked</string>
+    <string name="slog_health_bg_btn_battery">Allow background</string>
+    <string name="slog_health_bg_btn_autostart">Autostart settings</string>
+    <string name="slog_health_bg_btn_notif">Enable alerts</string>
+    <string name="slog_health_bg_sched_ok">Scheduler clear, no recent forced stops</string>
+    <string name="slog_health_bg_sched_warn" tools:ignore="PluralsCandidate">%1$d pending · %2$d stopped by OS</string>
+    <string name="slog_health_bg_pro_expand">Show OS scheduler details</string>
+    <string name="slog_health_bg_pro_collapse">Hide OS scheduler details</string>
+    <string name="slog_health_mem_title">Deep memory engine</string>
+    <string name="slog_health_mem_loaded">Ready and active</string>
+    <string name="slog_health_mem_idle">Standby (wakes on demand, zero idle battery)</string>
+    <string name="slog_health_mem_failed">Unavailable; fell back to keyword recall</string>
+    <string name="slog_health_ai_title">AI service &amp; cache</string>
+    <string name="slog_health_ai_no_config">No AI service configured</string>
+    <string name="slog_health_ai_btn_config">Check AI config</string>
+    <string name="slog_health_ai_btn_saver">Tune smart cache</string>
+    <string name="slog_health_perf_entry">Performance collector</string>
+    <!-- 5. 升级趋势页 (20) -->
+    <string name="slog_trend_range_7d">7 days</string>
+    <string name="slog_trend_range_30d">30 days</string>
+    <string name="slog_trend_headline" tools:ignore="PluralsCandidate">%2$d calls in %1$d days · %3$d%% smooth</string>
+    <string name="slog_trend_headline_cache" tools:ignore="PluralsCandidate">%2$d calls in %1$d days · cache saved %3$d%%</string>
+    <string name="slog_trend_kpi_calls">Total activity</string>
+    <string name="slog_trend_kpi_cache">Chat cache rate</string>
+    <string name="slog_trend_kpi_smooth">Smoothness</string>
+    <string name="slog_trend_kpi_volume">Total volume</string>
+    <string name="slog_trend_cache_excellent">Great</string>
+    <string name="slog_trend_cache_good">Good</string>
+    <string name="slog_trend_cache_low">Low</string>
+    <string name="slog_trend_cache_none">Not reported</string>
+    <string name="slog_trend_chart_usage_title">Daily usage &amp; savings</string>
+    <string name="slog_trend_chart_cache_title">Chat cache hit trend</string>
+    <string name="slog_trend_day_detail" tools:ignore="UnusedResources,PluralsCandidate">Day %1$d: %2$d calls · saved %3$s · %4$d failed</string>
+    <string name="slog_trend_scene_title">By activity</string>
+    <string name="slog_trend_scene_chat">Chat &amp; Voice</string>
+    <string name="slog_trend_scene_memory">Memory &amp; Analysis</string>
+    <string name="slog_trend_scene_creation">Creation &amp; Life</string>
+    <string name="slog_trend_scene_world">World &amp; System</string>
+    <!-- 6. 趋势角色/模型 + 无损结构化 UI + 详情/阅读器公用 (22) -->
+    <string name="slog_trend_chars_title">Most active characters</string>
+    <string name="slog_trend_models_title">By model</string>
+    <string name="slog_trend_usage_a11y">%1$d-day usage chart, peak %2$s, selected day %3$d</string>
+    <string name="slog_trend_cache_a11y">%1$d-day cache hit curve with 40%% guide, selected day %2$d</string>
+    <string name="slog_struct_header_obj" tools:ignore="PluralsCandidate">Structured data · %1$d fields</string>
+    <string name="slog_struct_header_arr" tools:ignore="PluralsCandidate">Structured list · %1$d items</string>
+    <string name="slog_struct_copy_raw">Copy raw JSON</string>
+    <string name="slog_struct_bool_true">Yes</string>
+    <string name="slog_struct_bool_false">No</string>
+    <string name="slog_struct_null">None</string>
+    <string name="slog_struct_empty_str">Empty text</string>
+    <string name="slog_struct_empty_list">Empty list (0 items)</string>
+    <string name="slog_struct_expand_more" tools:ignore="PluralsCandidate">Show %1$d more</string>
+    <string name="slog_struct_collapse_more">Show fewer</string>
+    <string name="slog_pro_expand">Show technical details</string>
+    <string name="slog_pro_collapse">Hide technical details</string>
+    <string name="slog_entry_open_sent">View full prompt sent</string>
+    <string name="slog_entry_reply_title">Reply</string>
+    <string name="slog_entry_brain_title">What AI saw</string>
+    <string name="slog_entry_tools_title">Actions taken</string>
+    <string name="slog_entry_kids_title">Background tasks triggered</string>
+    <string name="slog_entry_turn_on_detail">Enable full logging</string>
+    <!-- 7. 6 工具友好名 (6) -->
+    <string name="slog_tool_record_promise">Record promise</string>
+    <string name="slog_tool_resolve_promise">Resolve promise</string>
+    <string name="slog_tool_propose_meeting">Propose future meetup</string>
+    <string name="slog_tool_calendar_action">Calendar action</string>
+    <string name="slog_tool_suggest_offline">Suggest offline meetup</string>
+    <string name="slog_tool_end_offline">End offline meetup</string>
+    <!-- 8. 8 类失败温润标题与恢复建议 (16) -->
+    <string name="slog_fail_head_timeout">Request timed out</string>
+    <string name="slog_fail_act_timeout">The provider took too long; wait a moment and send again</string>
+    <string name="slog_fail_head_bad_format">Unexpected response format</string>
+    <string name="slog_fail_act_bad_format">Check the model name and API endpoint, then try again</string>
+    <string name="slog_fail_head_rate_limited">Rate limited</string>
+    <string name="slog_fail_act_rate_limited">Wait 30 seconds or switch to a backup model</string>
+    <string name="slog_fail_head_content_blocked">Blocked by provider filter</string>
+    <string name="slog_fail_act_content_blocked">Rephrase your message or switch to another provider</string>
+    <string name="slog_fail_head_invalid_key">Invalid API key</string>
+    <string name="slog_fail_act_invalid_key">Verify your API key in AI Service settings</string>
+    <string name="slog_fail_head_insufficient_balance">Insufficient account balance</string>
+    <string name="slog_fail_act_insufficient_balance">Top up your provider account or switch models</string>
+    <string name="slog_fail_head_network">Network connection failed</string>
+    <string name="slog_fail_act_network">Check your internet or proxy connection and try again</string>
+    <string name="slog_fail_head_other">Unexpected error</string>
+    <string name="slog_fail_act_other">Expand technical details below or try another model</string>
+    <!-- 9. 44 个结构化高频字段友好名 (44) -->
+    <string name="slog_field_title">Title</string>
+    <string name="slog_field_content">Content</string>
+    <string name="slog_field_summary">Summary</string>
+    <string name="slog_field_mood">Mood</string>
+    <string name="slog_field_emotion">Emotion</string>
+    <string name="slog_field_importance">Importance</string>
+    <string name="slog_field_category">Category</string>
+    <string name="slog_field_tags">Tags</string>
+    <string name="slog_field_date">Date</string>
+    <string name="slog_field_time">Time</string>
+    <string name="slog_field_start_time">Start time</string>
+    <string name="slog_field_end_time">End time</string>
+    <string name="slog_field_location">Location</string>
+    <string name="slog_field_activity">Activity</string>
+    <string name="slog_field_reason">Reason</string>
+    <string name="slog_field_score">Score</string>
+    <string name="slog_field_delta">Delta</string>
+    <string name="slog_field_decision">Decision</string>
+    <string name="slog_field_amount">Amount</string>
+    <string name="slog_field_message">Message</string>
+    <string name="slog_field_facts">Facts</string>
+    <string name="slog_field_memories">Memories</string>
+    <string name="slog_field_promises">Promises</string>
+    <string name="slog_field_items">Items</string>
+    <string name="slog_field_action">Action</string>
+    <string name="slog_field_description">Description</string>
+    <string name="slog_field_notes">Notes</string>
+    <string name="slog_field_intensity">Intensity</string>
+    <string name="slog_field_confidence">Confidence</string>
+    <string name="slog_field_status">Status</string>
+    <string name="slog_field_type">Type</string>
+    <string name="slog_field_name">Name</string>
+    <string name="slog_field_id">ID</string>
+    <string name="slog_field_due_date">Due date</string>
+    <string name="slog_field_reminder">Reminder</string>
+    <string name="slog_field_reply">Reply</string>
+    <string name="slog_field_thought">Thought</string>
+    <string name="slog_field_scene">Scene</string>
+    <string name="slog_field_target">Target</string>
+    <string name="slog_field_duration">Duration</string>
+    <string name="slog_field_events">Events</string>
+    <string name="slog_field_schedule">Schedule</string>
+    <string name="slog_field_weather">Weather</string>
+    <string name="slog_field_result">Result</string>
+    <!-- 10. 38 个来源生活化名称 (38) -->
+    <string name="slog_src_chat">Chat</string>
+    <string name="slog_src_voice_call">Voice call</string>
+    <string name="slog_src_busy_reply">Busy reply</string>
+    <string name="slog_src_recovery_reply">Follow-up reply</string>
+    <string name="slog_src_offline_afterglow">Post-meetup chat</string>
+    <string name="slog_src_image_understanding">Understand image</string>
+    <string name="slog_src_memory_summary">Summarize memory</string>
+    <string name="slog_src_structured_memory">Archive key facts</string>
+    <string name="slog_src_in_scene_recap">Scene recap</string>
+    <string name="slog_src_offline_meeting_memory">Save meetup memory</string>
+    <string name="slog_src_our_days">Write Our Days note</string>
+    <string name="slog_src_growth_analysis">Growth reflection</string>
+    <string name="slog_src_relationship_analysis">Relationship check</string>
+    <string name="slog_src_meeting_detection">Detect future meetup</string>
+    <string name="slog_src_open_loop_scan">Track open promises</string>
+    <string name="slog_src_open_loop_message">Promise follow-up</string>
+    <string name="slog_src_promise_reconcile">Reconcile promises</string>
+    <string name="slog_src_persona_compile">Compile persona</string>
+    <string name="slog_src_persona_review">Persona review</string>
+    <string name="slog_src_affinity_sense">Sense affinity</string>
+    <string name="slog_src_moment_post">Post a Moment</string>
+    <string name="slog_src_moment_comment">Comment on Moment</string>
+    <string name="slog_src_diary_generation">Write diary</string>
+    <string name="slog_src_diary_comment">Reply to diary</string>
+    <string name="slog_src_pet_diary">Write pet diary</string>
+    <string name="slog_src_story_generation">Write story chapter</string>
+    <string name="slog_src_story_archive">Consolidate story archive</string>
+    <string name="slog_src_proactive_gift">Pick a surprise gift</string>
+    <string name="slog_src_gift_reaction">React to gift</string>
+    <string name="slog_src_world_bulletin">World bulletin</string>
+    <string name="slog_src_world_eavesdrop">World eavesdrop</string>
+    <string name="slog_src_world_lore">World lore</string>
+    <string name="slog_src_world_first_meet">World first meeting</string>
+    <string name="slog_src_schedule_generation">Plan daily schedule</string>
+    <string name="slog_src_schedule_weather_adjust">Adjust schedule for weather</string>
+    <string name="slog_src_notification_template">Draft reminder text</string>
+    <string name="slog_src_dynamic_notification">Draft proactive alert</string>
+    <string name="slog_src_salary_inference">Estimate income</string>
+    <string name="slog_src_red_packet_decision">Red packet decision</string>
+    <!-- Status & Logs v2 extra UI labels (logv2_*, independent from locked slog_/clog_ parity counts) -->
+    <string name="logv2_reader_filter_structured">Structured</string>
+    <string name="logv2_search_empty_detail_off">Full logging is off — search covers character, model, and error text only</string>
+    <string name="logv2_search_empty_no_match">No logs matched \"%1$s\"</string>
+    <string name="logv2_feed_saved_pct">Saved %1$d%%</string>
+    <string name="logv2_feed_tools_prefix">Also did: %1$s</string>
+    <string name="logv2_feed_empty_filtered">No activity under this filter</string>
+    <string name="logv2_health_smooth_24h">24h smoothness %1$d%%</string>
+    <string name="logv2_health_ai_calls_24h" tools:ignore="PluralsCandidate">%1$d calls (24h) · %2$d%% OK</string>
+    <string name="logv2_health_ai_latency">Avg latency %1$ss</string>
+    <string name="logv2_health_ai_cache_on">Smart cache on · 24h hit %1$s</string>
+    <string name="logv2_health_ai_cache_off">Smart cache off</string>
+    <string name="logv2_health_storage_title">Log storage &amp; privacy</string>
+    <string name="logv2_health_storage_manage">Manage storage &amp; privacy</string>
+    <string name="logv2_health_bg_pro_empty">No pending jobs or stopped workers</string>
+    <string name="logv2_health_bg_sched_inspect_failed">Unable to read system schedule status right now</string>
+    <string name="logv2_health_bg_job_item">Job #%1$d · %2$s</string>
+    <string name="logv2_health_bg_worker_item" tools:ignore="PluralsCandidate">%1$s · %2$s · %3$s · %4$d attempts</string>
+    <string name="logv2_trend_saved_sub">Cached &amp; saved %1$s</string>
+    <string name="logv2_trend_day_calls">Calls</string>
+    <string name="logv2_trend_day_cache">Cache</string>
+    <string name="logv2_trend_day_fail">Failed</string>
+    <string name="logv2_trend_legend_fail">Failures</string>
+    <string name="logv2_trend_char_sub">Chat %1$d · Bg %2$d</string>
+    <string name="logv2_trend_model_sub" tools:ignore="PluralsCandidate">%1$d calls · %2$s OK · %3$s cache</string>
+    <string name="logv2_entry_copy_reply">Copy reply</string>
+    <string name="logv2_entry_copy_diag">Copy diagnostics</string>
+    <string name="logv2_entry_detail_turned_on">Enabled — takes effect on the next turn</string>
+    <string name="logv2_entry_enable_saver">Turn on smart cache</string>
+    <string name="logv2_entry_http_status">HTTP status</string>
+    <string name="logv2_entry_raw_error">Raw error</string>
+    <string name="logv2_tool_marker_note">Marker mode used; no structured tools sent</string>
+    <string name="logv2_tool_none">No tool calls invoked</string>
+    <string name="logv2_tool_sent_count" tools:ignore="PluralsCandidate">%1$d tools offered</string>
+    <string name="logv2_tool_args_label">Arguments</string>
+    <string name="logv2_tool_fallback_note">Tool call failed; retried in plain text</string>
+    <string name="logv2_tool_followup_note">Tool results fed back for text reply</string>
+    <string name="logv2_reader_media_image">Image attachment</string>
+    <string name="logv2_reader_media_voice">Voice attachment</string>
+    <string name="logv2_manage_purge_body">Deletes all saved prompts and replies while keeping stats, trends, and metadata.</string>
+	<!-- Story refactor vol.2: minimalist paper streaming reader & chapter-end continue card -->
+	<string name="story_stream_new_content">↓ New text</string>
+	<string name="story_stream_writing_live">Writing Chapter %1$d</string>
+	<string name="story_stream_watch_live">Writing Ch. %1$d · Watch live ›</string>
+	<string name="story_end_card_title">What happens next?</string>
+	<string name="story_end_card_finished">Finished Ch. %1$d</string>
+	<string name="story_end_card_placeholder">Write a plot beat for the next chapter, or leave blank to let it flow…</string>
+	<string name="story_continue_next_chapter_n">Write Chapter %1$d</string>
+	<!-- tools:ignore="PluralsCandidate"：%1$d 为序数章号（第 N 章）非数量复数，属 Lint 启发式误报（登记卷二 §11） -->
+	<string name="story_continue_by_direction_n" tools:ignore="PluralsCandidate">Write Chapter %1$d with direction</string>
+	<string name="story_end_action_ending">Write finale</string>
+	<string name="story_end_completed_title">Story completed</string>
+	<string name="story_end_completed_sub">You can start a sequel anytime to continue this story</string>
 </resources>

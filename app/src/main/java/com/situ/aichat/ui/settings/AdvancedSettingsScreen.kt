@@ -15,17 +15,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
-import com.situ.aichat.prompt.memory.TextEmbedder
 import com.situ.aichat.ui.components.SettingsInfoNote
 import com.situ.aichat.ui.components.contentMaxWidth
 import com.situ.aichat.ui.designsystem.AppSettingsIcons
 import com.situ.aichat.ui.designsystem.AppTopBar
 
 /**
- * 暖陶「高级调优与诊断」页（卷二 §4.1：5 枚图标全部替换为自绘 1.7px 线性图标，0 处 Icons.Filled.*）。
+ * 暖陶「高级调优与诊断」页（自绘 1.7px 线性图标，0 处 Icons.Filled.*；上下文日志与深层记忆已迁至「状态与日志」）。
  */
 @Composable
 fun AdvancedSettingsScreen(
@@ -33,18 +30,13 @@ fun AdvancedSettingsScreen(
     onOpenPromptModules: () -> Unit,
     onOpenMemoryPrompts: () -> Unit,
     onOpenContentFilter: () -> Unit,
-    onOpenContextLog: () -> Unit,
     onOpenPerfCollect: () -> Unit,
-    overviewViewModel: SettingsOverviewViewModel = hiltViewModel(),
 ) {
-    val embedderLoadState by overviewViewModel.embedderLoadState.collectAsStateWithLifecycle()
     AdvancedSettingsContent(
-        embedderLoadState = embedderLoadState,
         onBack = onBack,
         onOpenPromptModules = onOpenPromptModules,
         onOpenMemoryPrompts = onOpenMemoryPrompts,
         onOpenContentFilter = onOpenContentFilter,
-        onOpenContextLog = onOpenContextLog,
         onOpenPerfCollect = onOpenPerfCollect,
     )
 }
@@ -52,12 +44,10 @@ fun AdvancedSettingsScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AdvancedSettingsContent(
-    embedderLoadState: TextEmbedder.LoadState,
     onBack: () -> Unit,
     onOpenPromptModules: () -> Unit,
     onOpenMemoryPrompts: () -> Unit,
     onOpenContentFilter: () -> Unit,
-    onOpenContextLog: () -> Unit,
     onOpenPerfCollect: () -> Unit,
 ) {
     val scrollState = rememberScrollState()
@@ -111,18 +101,11 @@ internal fun AdvancedSettingsContent(
 
             SettingsGroupCard(stringResource(R.string.settings_adv_group_diagnostics)) {
                 SettingsRow(
-                    icon = AppSettingsIcons.LogReceipt,
-                    title = stringResource(R.string.settings_context_log_title),
-                    subtitle = stringResource(R.string.settings_adv_context_log_sub),
-                    onClick = onOpenContextLog,
-                )
-                SettingsRow(
                     icon = AppSettingsIcons.SpeedGauge,
                     title = stringResource(R.string.perf_title),
                     subtitle = stringResource(R.string.settings_adv_perf_sub),
                     onClick = onOpenPerfCollect,
                 )
-                EmbedderStatusRow(embedderLoadState)
             }
         }
     }

@@ -47,16 +47,27 @@ class StorySettingsCreativeRowsTest {
     }
 
     @Test
-    fun 章长_四档按字数反查() {
+    fun 章长_五档阈值稳定映射含八千字史诗档与老书自定义字数() {
         assertEquals(StoryChapterLength.SHORT, chapterLengthOf(500))
+        assertEquals(StoryChapterLength.SHORT, chapterLengthOf(999))
+        assertEquals(StoryChapterLength.MEDIUM, chapterLengthOf(1000))
+        assertEquals(StoryChapterLength.MEDIUM, chapterLengthOf(1234))
         assertEquals(StoryChapterLength.MEDIUM, chapterLengthOf(1500))
+        assertEquals(StoryChapterLength.MEDIUM, chapterLengthOf(2249))
+        assertEquals(StoryChapterLength.LONG, chapterLengthOf(2250))
         assertEquals(StoryChapterLength.LONG, chapterLengthOf(3000))
+        assertEquals(StoryChapterLength.LONG, chapterLengthOf(3999))
+        assertEquals(StoryChapterLength.EXTRA_LONG, chapterLengthOf(4000))
         assertEquals(StoryChapterLength.EXTRA_LONG, chapterLengthOf(5000))
+        assertEquals(StoryChapterLength.EXTRA_LONG, chapterLengthOf(6499))
+        assertEquals(StoryChapterLength.SUPER_LONG, chapterLengthOf(6500))
+        assertEquals(StoryChapterLength.SUPER_LONG, chapterLengthOf(8000))
+        assertEquals(StoryChapterLength.SUPER_LONG, chapterLengthOf(12000))
     }
 
     @Test
-    fun 章长_非四档字数回中档_与既有回显口径一致() {
-        assertEquals(StoryChapterLength.MEDIUM, chapterLengthOf(1234))
+    fun 章长_非正数回中档() {
         assertEquals(StoryChapterLength.MEDIUM, chapterLengthOf(0))
+        assertEquals(StoryChapterLength.MEDIUM, chapterLengthOf(-100))
     }
 }

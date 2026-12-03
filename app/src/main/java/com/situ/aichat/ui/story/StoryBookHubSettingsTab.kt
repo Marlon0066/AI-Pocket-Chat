@@ -2,6 +2,17 @@
 
 package com.situ.aichat.ui.story
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,20 +21,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,27 +45,25 @@ import com.situ.aichat.data.local.entity.StoryCharacterRoleEntity
 import com.situ.aichat.data.local.entity.StoryEntity
 import com.situ.aichat.story.StoryEditableField
 import com.situ.aichat.story.StoryGlobalCraftValues
+import com.situ.aichat.ui.components.LocalAppHaptics
+import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.ui.designsystem.AppActionIcons
 import com.situ.aichat.ui.designsystem.AppButton
 import com.situ.aichat.ui.designsystem.AppButtonStyle
 import com.situ.aichat.ui.designsystem.AppDialog
 import com.situ.aichat.ui.designsystem.AppDialogTone
 import com.situ.aichat.ui.designsystem.AppTheme
+import com.situ.aichat.ui.designsystem.AppTypography
 
-/** 设定 Tab 的全部回调（一处登记，免得入口函数长成 20 个形参）。 */
+/** 人物与设定 Tab 的全部回调。 */
 internal class StoryHubSettingsCallbacks(
     val onOpenField: (StoryEditableField) -> Unit,
-    /** 「全局写作偏好 →」：跳 App 设置的故事创作子屏（卷四把全局项迁走后，书页只留这一个指路牌）。 */
     val onOpenGlobalSettings: () -> Unit,
     val onUpdateDraft: (((StorySettingsDraft) -> StorySettingsDraft)) -> Unit,
     val onSaveRole: (StoryCharacterRoleEntity) -> Unit,
     val onDeleteRole: (String) -> Unit,
-    /** null = 没有故事创作 API 配置 → 角色弹层不给「AI 起草」钮。 */
     val onDraftPersona: (suspend (role: StoryCharacterRoleEntity, name: String, description: String) -> String?)?,
-    val onChapterChoicesChange: (Boolean) -> Unit,
-    val onSceneSnapshotChange: (Boolean) -> Unit,
     val onWorldInfoChange: (Boolean) -> Unit,
-    val onReminderChange: (Boolean) -> Unit,
     val onSaveTemplate: (String) -> Unit,
     val onArchive: () -> Unit,
     val onDelete: () -> Unit,
@@ -61,11 +72,8 @@ internal class StoryHubSettingsCallbacks(
 )
 
 /**
- * 书页「设定」Tab（故事二期卷二·mockup 屏 2·提案 §8）：**全部本书级**四组。
- *
- * 写法 / 角色 / 生成开关 / 连载与管理 —— 七个文本设定每行右侧一枚三态值标（[HubValueLabel]），点开进统一编辑页。
- * 卷二的过渡组「全局（暂驻）」已随卷四迁家整组删除：温度 / 段序 / 全局忌口现住 App 设置「故事 → 故事创作」，
- * 书页只在「连载与管理」组留一行「全局写作偏好 →」指过去（图纸 §4.3）。
+ * 剧组手账 Tab 2「人物与设定」（故事重构卷三 §4.2）：
+ * 80/20 双层渐进披露写作偏好 + 参演角色 + 世界书联动（有书才显）+ 创作与管理（6 项 + 存模板 + 归档/删除）。
  */
 internal fun LazyListScope.storyHubSettingsItems(
     story: StoryEntity,
@@ -73,7 +81,6 @@ internal fun LazyListScope.storyHubSettingsItems(
     roles: List<StoryCharacterRoleEntity>,
     globals: StoryGlobalCraftValues,
     hasWorldBooks: Boolean,
-    reminderEnabled: Boolean,
     templateCount: Int,
     callbacks: StoryHubSettingsCallbacks,
 ) {
@@ -81,13 +88,13 @@ internal fun LazyListScope.storyHubSettingsItems(
     item(key = "settings_roles") {
         StoryRolesSection(story.id, roles, callbacks.onSaveRole, callbacks.onDeleteRole, callbacks.onDraftPersona)
     }
-    item(key = "settings_toggles") { ToggleGroup(story, hasWorldBooks, callbacks) }
-    item(key = "settings_serial") {
-        SerialManageGroup(story, draft, reminderEnabled, templateCount, callbacks)
+    if (hasWorldBooks) {
+        item(key = "settings_worldbook") { WorldBookToggleGroup(story, callbacks.onWorldInfoChange) }
     }
+    item(key = "settings_serial") { SerialManageGroup(story, draft, templateCount, callbacks) }
 }
 
-/** 写法组：七个文本设定，每行一枚三态值标，点开一律进统一编辑页（全案唯一编辑长相）。 */
+/** 写作偏好组：高频 4 项明面 + 低频 3 项默认折叠手风琴带自定义计数徽章。 */
 @Composable
 private fun CraftGroup(
     story: StoryEntity,
@@ -95,82 +102,128 @@ private fun CraftGroup(
     onOpenField: (StoryEditableField) -> Unit,
 ) {
     val prompts = rememberStoryPrompts(story)
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val reduceMotion = rememberReduceMotion()
+    val haptics = LocalAppHaptics.current
+    val customizedCount = storyHubCustomizedAdvancedCount(story, prompts)
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = if (reduceMotion) snap() else tween(200, easing = FastOutSlowInEasing),
+        label = "advancedCraftArrow",
+    )
+
     SettingsGroup(stringResource(R.string.story_hub_group_craft)) {
-        val craftFields = storyHubCraftFields()
-        craftFields.forEachIndexed { index, field ->
+        storyHubPrimaryCraftFields.forEachIndexed { index, field ->
             if (index > 0) RowDivider()
             CraftRow(
                 label = stringResource(field.titleRes),
-                isNew = storyHubCraftFieldIsNew(field),
                 trailing = { HubValueLabel(field.valueLabel(story, globals, prompts)) },
                 onClick = { onOpenField(field) },
             )
         }
+        RowDivider()
+        AdvancedCraftAccordionHeader(
+            customizedCount = customizedCount,
+            arrowRotation = rotation,
+            onToggle = {
+                haptics.light()
+                expanded = !expanded
+            },
+        )
+        AnimatedVisibility(
+            visible = expanded,
+            enter = if (reduceMotion) EnterTransition.None else expandVertically(tween(220)) + fadeIn(tween(180)),
+            exit = if (reduceMotion) ExitTransition.None else shrinkVertically(tween(200)) + fadeOut(tween(150)),
+        ) {
+            Column {
+                storyHubAdvancedCraftFields.forEach { field ->
+                    RowDivider()
+                    CraftRow(
+                        label = stringResource(field.titleRes),
+                        trailing = { HubValueLabel(field.valueLabel(story, globals, prompts)) },
+                        onClick = { onOpenField(field) },
+                    )
+                }
+            }
+        }
     }
 }
 
-/** 写法行：标题（可挂 NEW）+ 值标 + ›。造型与 [NavRow] 同尺寸，只把右值换成带样式的值标。 */
 @Composable
-private fun CraftRow(label: String, isNew: Boolean, trailing: @Composable () -> Unit, onClick: () -> Unit) {
+private fun AdvancedCraftAccordionHeader(
+    customizedCount: Int,
+    arrowRotation: Float,
+    onToggle: () -> Unit,
+) {
     val c = AppTheme.colors
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onToggle)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(R.string.story_hub_advanced_craft_toggle), style = AppTheme.typography.body, color = c.text.primary)
+            Text(
+                stringResource(R.string.story_hub_advanced_craft_sub),
+                style = AppTypography.caption.copy(fontSize = 11.sp),
+                color = c.text.tertiary,
+            )
+        }
+        val badge = if (customizedCount > 0) {
+            stringResource(R.string.story_hub_advanced_craft_custom_count, customizedCount)
+        } else {
+            stringResource(R.string.story_hub_advanced_craft_all_default)
+        }
+        HubTagChip(badge, highlighted = customizedCount > 0)
+        Icon(
+            AppActionIcons.ChevronDown,
+            contentDescription = null,
+            tint = c.text.tertiary,
+            modifier = Modifier.size(18.dp).rotate(arrowRotation),
+        )
+    }
+}
+
+@Composable
+private fun CraftRow(label: String, trailing: @Composable () -> Unit, onClick: () -> Unit) {
+    val c = AppTheme.colors
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(label, style = AppTheme.typography.body, color = c.text.primary)
-        if (isNew) HubTagChip(stringResource(R.string.story_hub_tag_new), highlighted = true)
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) { trailing() }
         Icon(AppActionIcons.ChevronRight, contentDescription = null, tint = c.text.tertiary)
     }
 }
 
-/** 生成开关组：三个本书级开关（世界观注入只在绑定角色挂了设定集时出现·契约 §4）。 */
+/** 世界书联动组（仅当绑定角色挂有世界书时渲染）。 */
 @Composable
-private fun ToggleGroup(story: StoryEntity, hasWorldBooks: Boolean, cb: StoryHubSettingsCallbacks) {
-    val prompts = rememberStoryPrompts(story)
+private fun WorldBookToggleGroup(story: StoryEntity, onWorldInfoChange: (Boolean) -> Unit) {
     SettingsGroup(stringResource(R.string.story_hub_group_toggles)) {
         SwitchRow(
-            title = stringResource(R.string.story_toggle_choices),
-            subtitle = stringResource(R.string.story_toggle_choices_sub),
-            checked = storyChapterChoicesOn(prompts),
-            onChange = cb.onChapterChoicesChange,
+            title = stringResource(R.string.story_settings_world_title),
+            subtitle = stringResource(R.string.story_settings_world_sub),
+            checked = story.worldInfoEnabled,
+            onChange = onWorldInfoChange,
         )
-        RowDivider()
-        SwitchRow(
-            title = stringResource(R.string.story_toggle_snapshot),
-            subtitle = stringResource(R.string.story_toggle_snapshot_sub),
-            checked = storySceneSnapshotOn(prompts),
-            onChange = cb.onSceneSnapshotChange,
-        )
-        if (hasWorldBooks) {
-            RowDivider()
-            SwitchRow(
-                title = stringResource(R.string.story_settings_world_title),
-                subtitle = stringResource(R.string.story_settings_world_sub),
-                checked = story.worldInfoEnabled,
-                onChange = cb.onWorldInfoChange,
-            )
-        }
     }
 }
 
-/**
- * 连载与管理组：创作设定七行 + 存模板 + 追更/解锁/提醒 + 归档 + 删除；完结或暂停的书在卡外追两枚连载操作钮
- * （条件与文案同现状）。删除是破坏性动作，用 error 字色 + 确认弹窗。
- */
+/** 创作与管理组：6 项创作设定 + 存模板 + 完结归档 + 删除本书 + 全局写作偏好指路链；仅完结书卡外显示续写/重开。 */
 @Composable
 private fun SerialManageGroup(
     story: StoryEntity,
     d: StorySettingsDraft,
-    reminderEnabled: Boolean,
     templateCount: Int,
     cb: StoryHubSettingsCallbacks,
 ) {
-    var showTimePicker by remember { mutableStateOf(false) }
-    var showReminderChooser by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    val chase = storyDraftChase(d)
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SettingsGroup(
@@ -179,49 +232,17 @@ private fun SerialManageGroup(
         ) {
             StoryHubCreativeRows(d, cb.onUpdateDraft, templateCount, story.title, cb.onSaveTemplate)
             RowDivider()
-            SwitchRow(
-                title = stringResource(R.string.story_settings_mode_chase),
-                subtitle = stringResource(R.string.story_settings_chase_sub),
-                checked = chase,
-            ) { on -> cb.onUpdateDraft { storyDraftWithChase(it, on) } }
-            if (chase) {
-                RowDivider()
-                NavRow(
-                    stringResource(R.string.story_settings_unlock_time),
-                    storyUnlockTimeText(d),
-                ) { showTimePicker = true }
-                RowDivider()
-                NavRow(
-                    stringResource(R.string.story_settings_reminder),
-                    stringResource(storyReminderLabelRes(reminderEnabled)),
-                ) { showReminderChooser = true }
-            }
-            RowDivider()
             NavRow(stringResource(R.string.story_hub_archive_row), "", onClick = cb.onArchive)
             RowDivider()
             DangerRow(stringResource(R.string.story_hub_delete_row)) { confirmDelete = true }
             RowDivider()
-            // 全局项已迁 App 设置（卷四）：组尾留一条弱化指路链（mockup 屏2 glink·非常规行），免得在书里找不到温度/段序/忌口。
             GlobalPrefsLink(cb.onOpenGlobalSettings)
         }
-        storySerialOps(story)?.let { ops -> SerialOpsButtons(ops, cb.onContinue, cb.onRestart) }
+        if (storyHubShowCompletedOps(story)) {
+            CompletedOpsButtons(cb.onContinue, cb.onRestart)
+        }
     }
 
-    if (showTimePicker) {
-        UnlockTimeDialog(
-            initialHour = d.unlockHour,
-            initialMinute = d.unlockMinute,
-            onConfirm = { h, m -> cb.onUpdateDraft { it.copy(unlockHour = h, unlockMinute = m) }; showTimePicker = false },
-            onDismiss = { showTimePicker = false },
-        )
-    }
-    if (showReminderChooser) {
-        ReminderChooserDialog(
-            current = reminderEnabled,
-            onSelect = { cb.onReminderChange(it); showReminderChooser = false },
-            onDismiss = { showReminderChooser = false },
-        )
-    }
     if (confirmDelete) {
         AppDialog(
             onDismissRequest = { confirmDelete = false },
@@ -236,11 +257,10 @@ private fun SerialManageGroup(
     }
 }
 
-/** 破坏性行：与 [NavRow] 同尺寸，字色走 error（= AppButton danger 同一 token 同一语义）。 */
 @Composable
 private fun DangerRow(label: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(14.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -249,26 +269,20 @@ private fun DangerRow(label: String, onClick: () -> Unit) {
     }
 }
 
-/** 连载操作两钮（「只搬不改」自退役的 `SerialOpsGroup`：条件、文案、造型逐字照旧，只是不再自带组头）。 */
 @Composable
-private fun SerialOpsButtons(ops: StorySerialOps, onContinue: () -> Unit, onRestart: () -> Unit) {
+private fun CompletedOpsButtons(onContinue: () -> Unit, onRestart: () -> Unit) {
     val c = AppTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (ops == StorySerialOps.COMPLETED) {
-            AppButton(onClick = onContinue, style = AppButtonStyle.Primary, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.story_settings_continue)) }
-            AppButton(onClick = onRestart, style = AppButtonStyle.Tonal, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.story_settings_restart)) }
-            Text(stringResource(R.string.story_settings_ops_footer_completed), style = AppTheme.typography.secondary, color = c.text.secondary)
-        } else {
-            AppButton(onClick = onContinue, style = AppButtonStyle.Primary, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.story_settings_resume)) }
-            Text(stringResource(R.string.story_settings_ops_footer_paused), style = AppTheme.typography.secondary, color = c.text.secondary)
+        AppButton(onClick = onContinue, style = AppButtonStyle.Primary, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.story_settings_continue))
         }
+        AppButton(onClick = onRestart, style = AppButtonStyle.Tonal, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.story_settings_restart))
+        }
+        Text(stringResource(R.string.story_settings_ops_footer_completed), style = AppTheme.typography.secondary, color = c.text.secondary)
     }
 }
 
-/**
- * 「全局写作偏好 →」组尾弱化指路链（mockup 屏2 `glink`：12sp 深陶半粗小字、上接 [RowDivider] 发丝线，
- * **非**常规导航行）——全局项迁去 App 设置后，书页只留这条尾注指过去；48dp 最小触达兜 a11y 军规。
- */
 @Composable
 private fun GlobalPrefsLink(onClick: () -> Unit) {
     Box(
@@ -281,36 +295,4 @@ private fun GlobalPrefsLink(onClick: () -> Unit) {
             color = AppTheme.colors.accent.text,
         )
     }
-}
-
-/** 解锁时间选择对话框（「只搬不改」自退役的故事设定屏）。 */
-@Composable
-private fun UnlockTimeDialog(initialHour: Int, initialMinute: Int, onConfirm: (Int, Int) -> Unit, onDismiss: () -> Unit) {
-    val state = rememberTimePickerState(initialHour = initialHour, initialMinute = initialMinute, is24Hour = true)
-    AppDialog(
-        onDismissRequest = onDismiss,
-        title = stringResource(R.string.story_settings_unlock_time),
-        confirmText = stringResource(R.string.action_confirm),
-        onConfirm = { onConfirm(state.hour, state.minute) },
-        dismissText = stringResource(R.string.action_cancel),
-        onDismiss = onDismiss,
-        content = { TimePicker(state = state) },
-    )
-}
-
-/** 更新提醒选择对话框（「只搬不改」自退役的故事设定屏）。 */
-@Composable
-private fun ReminderChooserDialog(current: Boolean, onSelect: (Boolean) -> Unit, onDismiss: () -> Unit) {
-    AppDialog(
-        onDismissRequest = onDismiss,
-        title = stringResource(R.string.story_settings_reminder),
-        dismissText = stringResource(R.string.action_cancel),
-        onDismiss = onDismiss,
-        content = {
-            Column {
-                ChoiceOptionRow(stringResource(R.string.story_settings_reminder_on), selected = current) { onSelect(true) }
-                ChoiceOptionRow(stringResource(R.string.action_close), selected = !current) { onSelect(false) }
-            }
-        },
-    )
 }

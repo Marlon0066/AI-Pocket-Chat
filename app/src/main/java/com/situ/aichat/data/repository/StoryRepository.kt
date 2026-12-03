@@ -186,6 +186,18 @@ class StoryRepository @Inject constructor(
     /** 自定义提示词 JSON 列级写（ST7c·设置页事后编辑，见 [StoryDao.updateCustomPrompts]）。 */
     suspend fun updateCustomPrompts(id: String, json: String?) = dao.updateCustomPrompts(id, json)
 
+    /** 用户手账编辑《故事总档》（单列 + updatedAt，经 [db.storyArchiveVectorDao] 代理）。 */
+    suspend fun updateMasterArchiveUserEdit(id: String, archive: String?, now: Long) =
+        db.storyArchiveVectorDao().updateMasterArchiveUserEdit(id, archive, now)
+
+    /** 单书自动整理周期覆写（null = 跟随全局，经 [db.storyArchiveVectorDao] 代理）。 */
+    suspend fun updateArchiveIntervalOverride(id: String, interval: Int?) =
+        db.storyArchiveVectorDao().updateArchiveIntervalOverride(id, interval)
+
+    /** 实时观察某故事已建端侧本地向量的章节数（经 [db.storyArchiveVectorDao] 代理）。 */
+    fun observeEmbeddedChapterCount(storyId: String): Flow<Int> =
+        db.storyArchiveVectorDao().observeEmbeddedChapterCount(storyId)
+
     /** 清空某故事全部章节解锁时间（追更→自由，见 [StoryDao.clearChapterUnlocks]）。 */
     suspend fun clearChapterUnlocks(storyId: String) = dao.clearChapterUnlocks(storyId)
 

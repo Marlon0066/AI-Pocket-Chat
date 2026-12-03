@@ -6,6 +6,7 @@ import com.situ.aichat.diagnostics.CacheComparison
 import com.situ.aichat.diagnostics.LogRequestShape
 import com.situ.aichat.prompt.ContextSegment
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -244,5 +245,27 @@ class LogReaderRowsTest {
         assertEquals("t4", at(readerRowOf(items, s.hits[2])))
         assertEquals("a5.0", at(readerRowOf(items, s.hits[3])))
         assertEquals(-1, readerRowOf(items, LogReaderHit(9, 0, 0, 1)))
+    }
+
+    @Test
+    fun structuredLongPiece_singleTextBlock_noToggle_searchHitMapsDirectly() {
+        val longValue = "背景故事".repeat(260) + "关键线索" + "结尾说明".repeat(120)
+        val rawJson = """{"title":"长设定","detail":"$longValue"}"""
+        assertTrue("前提：超过 1200 字折叠线与 400 字分块线", rawJson.length > 1500)
+        val v = view(listOf(user(1, "普通消息"), ai(2, rawJson)))
+        assertTrue("前提：已被识别为结构化片段", (2 to 0) in v.structuredPieces)
+
+        val normalRows = readerRows(v, ctl())
+        val blocks = normalRows.map { it.row }.filterIsInstance<LogReaderRow.TextBlock>().filter { it.message == 2 }
+        assertEquals("长结构化 JSON 只产出单个整段 TextBlock，零幽灵空块", listOf(LogReaderRow.TextBlock(2, 0, 0, rawJson.length, ellipsis = false)), blocks)
+        assertTrue("结构化卡片自带折叠，不产出冗余外层 Toggle", normalRows.none { (it.row as? LogReaderRow.Toggle)?.message == 2 })
+
+        val search = searchReader(v, "关键线索")
+        assertEquals(1, search.hits.size)
+        assertTrue("前提：命中位置 > 800 字", search.hits.single().start > 800)
+        val searchRows = readerRows(v, ctl(search = search, onlyHits = true))
+        val hitIdx = readerRowOf(searchRows, search.hits.single())
+        assertTrue("深处命中精确映射到唯一 TextBlock", hitIdx >= 0)
+        assertEquals("b2.0.0", searchRows[hitIdx].key)
     }
 }

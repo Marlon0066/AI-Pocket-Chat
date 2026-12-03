@@ -19,14 +19,11 @@ import com.situ.aichat.story.StoryFieldValueStyle
 import com.situ.aichat.story.StoryGenerationService
 import com.situ.aichat.story.StoryGenerationTaskManager
 import com.situ.aichat.story.StoryGlobalCraftValues
-import com.situ.aichat.story.StoryReadingProgressStore
-import com.situ.aichat.story.StoryUnlockNotificationScheduler
 import com.situ.aichat.story.StoryWorldInfoService
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -59,8 +56,6 @@ class StoryBookHubViewModelTest {
     private val generationService = mockk<StoryGenerationService>()
     private val taskManager = mockk<StoryGenerationTaskManager>(relaxed = true)
     private val worldInfoService = mockk<StoryWorldInfoService>(relaxed = true)
-    private val readingProgressStore = mockk<StoryReadingProgressStore>(relaxed = true)
-    private val unlockScheduler = mockk<StoryUnlockNotificationScheduler>(relaxed = true)
     private val functionRouter = mockk<ApiFunctionRouter>()
     private val apiConfigs = mockk<ApiConfigRepository>()
     private val settingsRepository = mockk<SettingsRepository>(relaxed = true)
@@ -101,12 +96,10 @@ class StoryBookHubViewModelTest {
             generationService,
             taskManager,
             worldInfoService,
-            readingProgressStore,
             archiver,
-            StoryDeleter(repo, unlockScheduler), // 真删除件吃同一批 mock（e8 两例仍断言 repo 真删 + 撤闹钟联动）
-            unlockScheduler,
+            StoryDeleter(repo),
             mockk(relaxed = true), // StoryPersonaDrafter
-            mockk(relaxed = true), // StoryOutlineOrchestrator（本组用例不碰重排）
+            mockk(relaxed = true), // StoryArchiveCoordinator
             functionRouter,
             apiConfigs,
             settingsRepository,
@@ -139,10 +132,10 @@ class StoryBookHubViewModelTest {
     @Test fun e1_空书_不给继续阅读钮_副行只剩状态文案() {
         val empty = StoryEntity(id = "s1", cachedChapterCount = 0, cachedLatestChapterNumber = null)
         assertFalse(storyHubShowContinue(empty))
-        assertEquals(StoryHubProgress(null, null), storyHubProgress(empty))
+        assertEquals(StoryHubProgress(null), storyHubProgress(empty))
     }
 
-    @Test fun e1_空书_八节全落空态_值标不谎报已自定义() {
+    @Test fun e1_空书_总档落空态_值标不谎报已自定义() {
         val empty = StoryEntity(id = "s1")
         for (field in StoryEditableField.entries.filter { it.kind == StoryFieldKind.ARCHIVE }) {
             assertNull("$field 空书应无内容", field.currentValue(empty))
@@ -154,47 +147,14 @@ class StoryBookHubViewModelTest {
         }
     }
 
-    @Test fun 头部副行_有章报章号_有弧起点再报本弧第几章() {
-        val story = StoryEntity(id = "s1", cachedChapterCount = 23, cachedLatestChapterNumber = 23, currentArcStartChapter = 18)
-        // 第 23 章、弧从 18 起 → 本弧第 6 章（23 − 18 + 1）
-        assertEquals(StoryHubProgress(23, 6), storyHubProgress(story))
-    }
-
-    @Test fun 头部副行_没有弧起点时不报本弧() {
-        val story = StoryEntity(id = "s1", cachedChapterCount = 4, cachedLatestChapterNumber = 4, currentArcStartChapter = null)
-        assertEquals(StoryHubProgress(4, null), storyHubProgress(story))
+    @Test fun 头部副行_有章报章号() {
+        val story = StoryEntity(id = "s1", cachedChapterCount = 23, cachedLatestChapterNumber = 23)
+        assertEquals(StoryHubProgress(23), storyHubProgress(story))
     }
 
     @Test fun 头部副行_缓存章数为零时不信残留的章号() {
-        // 删光章节但 cachedLatestChapterNumber 还留着旧值时，副行不许报一个已经不存在的章
         val story = StoryEntity(id = "s1", cachedChapterCount = 0, cachedLatestChapterNumber = 7)
-        assertEquals(StoryHubProgress(null, null), storyHubProgress(story))
-    }
-
-    // ── E12：下一章节拍卡三态 ──
-
-    @Test fun e12_节拍卡_AI预排与已由你修改两种标签() {
-        assertEquals(
-            R.string.story_hub_tag_ai_planned,
-            storyHubBeatsTagRes(StoryEntity(id = "s1", pendingChapterBeats = "预排的节拍", pendingBeatsUserEdited = false)),
-        )
-        assertEquals(
-            R.string.story_hub_tag_user_edited,
-            storyHubBeatsTagRes(StoryEntity(id = "s1", pendingChapterBeats = "我改的节拍", pendingBeatsUserEdited = true)),
-        )
-    }
-
-    @Test fun e12_节拍卡_空态不给点开_有内容才给() {
-        assertNull(storyHubBeatsText(StoryEntity(id = "s1", pendingChapterBeats = null)))
-        assertNull("纯空白视同没有", storyHubBeatsText(StoryEntity(id = "s1", pendingChapterBeats = "   ")))
-        assertEquals("预排的节拍", storyHubBeatsText(StoryEntity(id = "s1", pendingChapterBeats = "预排的节拍")))
-    }
-
-    @Test fun e12_节拍卡_只读没有编辑入口_不接导演台写路() {
-        // 本卷只显示，绝不调 updateChapterBeatsUserEdited（那是卷三导演台的写口·图纸 §0.③）
-        val vm = vm(StoryEntity(id = "s1", pendingChapterBeats = "预排"))
-        idle()
-        coVerify(exactly = 0) { repo.updateChapterBeatsUserEdited(any(), any(), any()) }
+        assertEquals(StoryHubProgress(null), storyHubProgress(story))
     }
 
     // ── E13：老书首开书页，纯读零副作用 ──
@@ -265,7 +225,6 @@ class StoryBookHubViewModelTest {
         idle()
 
         coVerify(exactly = 1) { repo.deleteStory("s1") }
-        verify(exactly = 1) { unlockScheduler.cancelUnlocks("s1", any()) }
         assertEquals(1, exits.size)
     }
 
@@ -279,29 +238,20 @@ class StoryBookHubViewModelTest {
 
         assertEquals("库锁住了", vm.error.value)
         assertTrue("删失败还留在书页上，别把用户弹走还以为删掉了", exits.isEmpty())
-        verify(exactly = 0) { unlockScheduler.cancelUnlocks(any(), any()) }
     }
 
     // ── 档案读值：直接来自 story 热流快照，编辑页保存后自动回流 ──
 
-    @Test fun 档案读值_直接来自story快照_八节各取各列() {
+    @Test fun 档案读值_直接来自story快照_总档与写法各取其值() {
         val story = StoryEntity(
             id = "s1",
-            storyOutline = "大纲",
-            intimacyLedger = "关系史",
-            sceneLedger = "台账",
-            sceneState = "状态",
-            characterStates = "现状",
-            openThreads = "伏笔",
-            storySummary = "摘要",
-            storyBible = "圣经",
+            storyMasterArchive = "【剧情脉络】第一章起事",
             customPromptsJson = CustomStoryPrompts.encode(CustomStoryPrompts(sceneBeats = "本书节拍")),
         )
         val vm = vm(story)
         idle()
         val observed = vm.story.value!!
-        assertEquals("大纲", StoryEditableField.OUTLINE.currentValue(observed))
-        assertEquals("圣经", StoryEditableField.BIBLE.currentValue(observed))
+        assertEquals("【剧情脉络】第一章起事", StoryEditableField.MASTER_ARCHIVE.currentValue(observed))
         assertEquals("本书节拍", StoryEditableField.SCENE_BEATS.currentValue(observed))
     }
 }

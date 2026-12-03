@@ -54,8 +54,9 @@ object LogSource {
     const val DIARY_GENERATION = "日记生成"
     const val DIARY_COMMENT = "日记评论"
 
-    // MARK: - 故事（iOS-parity）
+    // MARK: - 故事（iOS-parity + 故事重构卷一总档整理）
     const val STORY_GENERATION = "故事生成"
+    const val STORY_ARCHIVE = "故事总档整理"
 
     // MARK: - 图片理解（iOS-parity·ApiFunction.IMAGE_UNDERSTANDING）
     const val IMAGE_UNDERSTANDING = "图片理解"
@@ -98,7 +99,7 @@ object LogSource {
         NOTIFICATION_TEMPLATE, DYNAMIC_NOTIFICATION,
         MOMENT_POST, MOMENT_COMMENT,
         DIARY_GENERATION, DIARY_COMMENT,
-        STORY_GENERATION,
+        STORY_GENERATION, STORY_ARCHIVE,
         SCHEDULE_GENERATION, SCHEDULE_WEATHER_ADJUST,
         PROACTIVE_GIFT, GIFT_REACTION,
         IMAGE_UNDERSTANDING,

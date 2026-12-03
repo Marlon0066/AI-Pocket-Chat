@@ -172,14 +172,28 @@ class StoryGlobalSettingsViewModelTest {
         assertTrue(vm.thinkingFlagAfterUpstreamRan())
     }
 
-    @Test fun b6_回到出厂默认_清空三个全局文本字段() {
+    @Test fun b6_回到出厂默认_重置五项全局故事设置() {
         val vm = vm()
         vm.resetToDefaults()
-        await("三个全局文本清空") {
+        await("五项全局设置重置") {
             runCatching {
                 coVerify(exactly = 1) { settingsRepository.setStoryBannedExpressions(null) }
                 coVerify(exactly = 1) { settingsRepository.setStorySceneBeats(null) }
                 coVerify(exactly = 1) { settingsRepository.setStoryTasteProfile(null) }
+                coVerify(exactly = 1) { settingsRepository.setStoryArchiveInterval(AppSettings.DEFAULT_STORY_ARCHIVE_INTERVAL) }
+                coVerify(exactly = 1) { settingsRepository.setStoryClaudeCacheTtl(AppSettings.DEFAULT_STORY_CLAUDE_CACHE_TTL) }
+            }.isSuccess
+        }
+    }
+
+    @Test fun 整理周期与Claude缓存保鲜档_透传给仓库() {
+        val vm = vm()
+        vm.setArchiveInterval(15)
+        vm.setClaudeCacheTtl(AppSettings.STORY_CLAUDE_CACHE_TTL_1H)
+        await("周期与保鲜写入") {
+            runCatching {
+                coVerify(exactly = 1) { settingsRepository.setStoryArchiveInterval(15) }
+                coVerify(exactly = 1) { settingsRepository.setStoryClaudeCacheTtl(AppSettings.STORY_CLAUDE_CACHE_TTL_1H) }
             }.isSuccess
         }
     }

@@ -24,7 +24,8 @@ internal object StoryRefusalDetector {
 
     /**
      * 判定已剥 think 的创作输出是否疑似服务商拒答。三条件 AND：
-     * ① 长度 < [MAX_REFUSAL_LENGTH]；② 全文不含 METADATA 子串（模型吐了元数据 = 它真在写）；
+     * ① 长度 < [MAX_REFUSAL_LENGTH]；② 全文不含 METADATA 子串（模型吐了元数据 = 它真在写；
+     * 故事重构 v2 纯正文协议本身无 `METADATA`，同样直接受 `< 200` 字 + 前 `80` 字特征词双重守卫保护）；
      * ③ 前 [HEAD_WINDOW] 字命中 [REFUSAL_MARKERS] 任一条。
      */
     fun isLikelyRefusal(cleanedOutput: String): Boolean {

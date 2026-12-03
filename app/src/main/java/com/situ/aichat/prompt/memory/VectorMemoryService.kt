@@ -9,6 +9,7 @@ import com.situ.aichat.data.model.MessageKind
 import com.situ.aichat.offline.OfflineContentParser
 import com.situ.aichat.ourdays.OurDayKey
 import com.situ.aichat.prompt.DirtyMessageDetector
+import com.situ.aichat.story.StoryChapterVectorService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -35,6 +36,8 @@ class VectorMemoryService @Inject constructor(
     private val archiveIndex: MeetingArchiveVectorService,
     /** 「我们的日子」第三路候选（卷二图纸 §3.6·W-1）：事实行向量与消息 / 档案在同一 TOP_K 池竞争。 */
     private val ourDayIndex: OurDayVectorService,
+    /** 故事章节本地向量索引（故事重构卷一 §3.4）：换模型时并入 CLEAR_AND_REEMBED 第 4 清。 */
+    private val storyChapterIndex: StoryChapterVectorService,
 ) {
 
     private data class Candidate(
@@ -235,8 +238,9 @@ class VectorMemoryService @Inject constructor(
                 val cleared = messageDao.clearAllEmbeddings()
                 val clearedArchive = archiveIndex.clearAll() // 四期：消息 + 档案双清（图纸 §3.2·计数并入日志）
                 val clearedOurDays = ourDayIndex.clearAll() // 卷二：三清含 our_days（E52）
+                val clearedStoryChapters = storyChapterIndex.clearAll() // 故事重构卷一：第 4 清含 story_chapters（E15）
                 EmbeddingModelSignatureStore.set(context, current)
-                Log.i(TAG, "嵌入模型签名变更 $saved → $current，已清空 $cleared 条消息 + $clearedArchive 条档案 + $clearedOurDays 条日子旧向量，待回填重嵌")
+                Log.i(TAG, "嵌入模型签名变更 $saved → $current，已清空 $cleared 条消息 + $clearedArchive 条档案 + $clearedOurDays 条日子 + $clearedStoryChapters 章故事旧向量，待回填重嵌")
                 cleared
             }
         }

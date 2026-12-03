@@ -30,7 +30,7 @@ class ImageEmbeddingDeferralTest {
     private fun service(): VectorMemoryService {
         every { embedder.isAvailable } returns true
         coEvery { embedder.embed(any()) } returns FloatArray(8) { 0.1f }
-        return VectorMemoryService(messageDao, conversationDao, embedder, archiveIndex, ourDayIndex)
+        return VectorMemoryService(messageDao, conversationDao, embedder, archiveIndex, ourDayIndex, mockk(relaxed = true))
     }
 
     private fun imageMessage(summary: String, embedding: ByteArray? = null) = MessageEntity(

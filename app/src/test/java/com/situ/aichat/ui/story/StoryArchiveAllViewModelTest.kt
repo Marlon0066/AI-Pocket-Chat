@@ -5,12 +5,10 @@ import com.situ.aichat.data.local.entity.StoryEntity
 import com.situ.aichat.data.repository.StoryRepository
 import com.situ.aichat.story.StoryDeleter
 import com.situ.aichat.story.StoryStatus
-import com.situ.aichat.story.StoryUnlockNotificationScheduler
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -24,16 +22,13 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * 结局档案全览 VM T2（2026-08-04 归档长按删除卷）：archived 流只含已完结（读侧回归钉）+
- * deleteStory 委托共用删除件（级联删库+撤解锁闹钟·真 [StoryDeleter] 吃同一批 mock）+ 仓库抛错吞掉不崩
- * （VM 存活可再删）。MockK 假仓库，viewModelScope 由 Robolectric 主循环驱动（照 StoryBookshelfViewModelTest 先例）。
+ * 结局档案全览 VM T2：archived 流只含已完结 + deleteStory 委托共用 [StoryDeleter] 级联删库 + 仓库抛错吞掉不崩。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class StoryArchiveAllViewModelTest {
 
     private val repo = mockk<StoryRepository>()
-    private val unlockScheduler = mockk<StoryUnlockNotificationScheduler>(relaxed = true)
 
     private fun story(id: String, status: String) = StoryEntity(id = id, title = "书$id", status = status)
 
@@ -56,8 +51,7 @@ class StoryArchiveAllViewModelTest {
                 story("s4", StoryStatus.COMPLETED),
             ),
         )
-        val viewModel = StoryArchiveAllViewModel(repo, StoryDeleter(repo, unlockScheduler))
-        // WhileSubscribed 惰性流：先挂订阅者再等值到位。
+        val viewModel = StoryArchiveAllViewModel(repo, StoryDeleter(repo))
         val scope = CoroutineScope(Dispatchers.Main)
         scope.launch { viewModel.archived.collect {} }
         await("archived 流出值") { viewModel.archived.value.isNotEmpty() }
@@ -67,28 +61,25 @@ class StoryArchiveAllViewModelTest {
     }
 
     @Test
-    fun 删除_委托仓库级联删除_并撤该书解锁闹钟() {
+    fun 删除_委托仓库级联删除() {
         every { repo.observeStoriesLite() } returns flowOf(emptyList())
         var deleted = false
-        coEvery { repo.getChapterNumbers("s1") } returns listOf(4)
         coEvery { repo.deleteStory("s1") } answers { deleted = true }
-        val viewModel = StoryArchiveAllViewModel(repo, StoryDeleter(repo, unlockScheduler))
+        val viewModel = StoryArchiveAllViewModel(repo, StoryDeleter(repo))
 
         viewModel.deleteStory("s1")
         await("删除写库") { deleted }
 
         coVerify(exactly = 1) { repo.deleteStory("s1") }
-        verify(exactly = 1) { unlockScheduler.cancelUnlocks("s1", listOf(4)) }
     }
 
     @Test
     fun 删除_仓库抛错_吞掉不崩且可再删() {
         every { repo.observeStoriesLite() } returns flowOf(emptyList())
-        coEvery { repo.getChapterNumbers(any()) } returns emptyList()
         coEvery { repo.deleteStory("bad") } throws RuntimeException("disk io")
         var deleted = false
         coEvery { repo.deleteStory("ok") } answers { deleted = true }
-        val viewModel = StoryArchiveAllViewModel(repo, StoryDeleter(repo, unlockScheduler))
+        val viewModel = StoryArchiveAllViewModel(repo, StoryDeleter(repo))
 
         viewModel.deleteStory("bad")
         shadowOf(Looper.getMainLooper()).idle()
@@ -97,8 +88,5 @@ class StoryArchiveAllViewModelTest {
 
         coVerify(exactly = 1) { repo.deleteStory("bad") }
         coVerify(exactly = 1) { repo.deleteStory("ok") }
-        // 失败那本闹钟一个不撤（书还在网格上，追更提醒不能丢）；成功那本照撤。
-        verify(exactly = 0) { unlockScheduler.cancelUnlocks("bad", any()) }
-        verify(exactly = 1) { unlockScheduler.cancelUnlocks("ok", any()) }
     }
 }

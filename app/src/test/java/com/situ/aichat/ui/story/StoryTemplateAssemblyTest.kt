@@ -38,8 +38,8 @@ class StoryTemplateAssemblyTest {
         assertTrue(f.includeUserRole)
         assertEquals("入场默认以主角身份", StoryRoleType.PROTAGONIST, f.userRoleType)
         assertEquals("入场 = 吃模板人称（此模板 third）", StoryNarrativePerson.THIRD, f.narrativePerson)
-        // J3：权重 / 章长不问，吃默认（卷二·单模式化：连载模式字段已随枚举整体退役，故不再断言）
-        assertEquals(StoryChatInfluenceWeight.MEDIUM, f.chatInfluenceWeight)
+        // 卷三：聊天影响默认 NONE，章长吃默认 MEDIUM
+        assertEquals(StoryChatInfluenceWeight.NONE, f.chatInfluenceWeight)
         assertEquals(StoryChapterLength.MEDIUM, f.chapterLength)
     }
 

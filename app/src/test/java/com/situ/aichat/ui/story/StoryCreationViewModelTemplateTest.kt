@@ -128,7 +128,8 @@ class StoryCreationViewModelTemplateTest {
                 writingRules = "铁律",
                 pacingPreference = "慢热",
                 bannedExpressions = "忌口",
-                chapterChoicesEnabled = false,
+                sceneBeats = "节拍",
+                tasteProfile = "画像",
             ),
         ),
     )
@@ -199,14 +200,16 @@ class StoryCreationViewModelTemplateTest {
         assertEquals("铁律", p.writingRules)
         assertEquals("慢热", p.pacingPreference)
         assertEquals("忌口只住模板串里，copy-merge 丢了就红", "忌口", p.bannedExpressions)
-        assertEquals(false, p.chapterChoicesEnabled)
+        assertEquals("节拍", p.sceneBeats)
+        assertEquals("画像", p.tasteProfile)
+        assertNull(p.chapterChoicesEnabled)
     }
 
     @Test
     fun E9_老模板payload含已删的沉浸标记键_照样套用且其余字段不丢() {
-        // 2026-08-03 之前存下的模板：customPromptsJson 里还带着 immersiveMarkupEnabled。
+        // 2026-08-03 之前存下的模板：customPromptsJson 里还带着 immersiveMarkupEnabled 与 chapterChoicesEnabled。
         val legacyPrompts =
-            """{"genreTechniques":"技法","bannedExpressions":"忌口","chapterChoicesEnabled":false,"immersiveMarkupEnabled":false}"""
+            """{"genreTechniques":"技法","bannedExpressions":"忌口","sceneBeats":"老节拍","chapterChoicesEnabled":false,"immersiveMarkupEnabled":false}"""
         val legacyPayload = payload.copy(customPromptsJson = legacyPrompts)
         coEvery { templateDao.byUuid("t1") } returns row(json = UserStoryTemplatePayload.encode(legacyPayload))
 
@@ -219,7 +222,8 @@ class StoryCreationViewModelTemplateTest {
         val p = CustomStoryPrompts.decode(s.customPromptsJson)!!
         assertEquals("技法", p.genreTechniques)
         assertEquals("忌口", p.bannedExpressions)
-        assertEquals(false, p.chapterChoicesEnabled)
+        assertEquals("老节拍", p.sceneBeats)
+        assertNull(p.chapterChoicesEnabled)
         assertFalse("已删字段不许被写回新书", s.customPromptsJson!!.contains("immersiveMarkupEnabled"))
     }
 

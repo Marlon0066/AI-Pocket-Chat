@@ -34,8 +34,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 琉璃 2.0 卷六·三·下甲 T2-R1–R5：琉璃阅读器外框——顶部胶囊（R3）/ ⋮ 玻璃菜单 / 底部可拖进度坞（图纸 §4.3）。
- * zh 串以 `values-zh-rCN` 原文为准（「故事菜单」「未命名章节」「%1$d%% · 还剩 %2$d 分钟」「开启续篇」）。
+ * T2-4（故事重构卷二 §7）：琉璃阅读器外框——顶部胶囊 / 瘦身 ⋮ 玻璃菜单（无「阅读动画」、含「本章小结」）/ 底部可拖进度坞。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "zh-rCN-w411dp-h891dp")
@@ -59,21 +58,25 @@ class LiuliStoryReaderChromeTest {
     private class CapsuleSpy {
         var back = 0
         var bookHub = 0
-        val toggles = mutableListOf<Boolean>()
+        var editSummary = 0
         val fontSizes = mutableListOf<Int>()
         val menuChanges = mutableListOf<Boolean>()
     }
 
-    private fun showCapsule(spy: CapsuleSpy, title: String? = "对面楼的灯", withBookHub: Boolean = true, animations: Boolean = true) = show {
+    private fun showCapsule(
+        spy: CapsuleSpy,
+        title: String? = "对面楼的灯",
+        withBookHub: Boolean = true,
+        withEditSummary: Boolean = true,
+    ) = show {
         LiuliStoryReaderCapsule(
             visible = true,
             storyTitle = title,
             chapter = ch2,
-            readingAnimationsEnabled = animations,
             fontSizeIndex = 1,
             onBack = { spy.back++ },
             onOpenBookHub = if (withBookHub) ({ spy.bookHub++ }) else null,
-            onToggleAnimations = { spy.toggles += it },
+            onEditChapterSummary = if (withEditSummary) ({ spy.editSummary++ }) else null,
             onSetFontSizeIndex = { spy.fontSizes += it },
             onMenuExpandedChange = { spy.menuChanges += it },
         )
@@ -96,31 +99,40 @@ class LiuliStoryReaderChromeTest {
     }
 
     @Test
-    fun r3_menu_bookHub_toggle_fontSize_keepMenuOpen() {
+    fun r3_menu_noAnimationToggle_hasSummaryAndBookHub_fontSizeKeepsOpen() {
         val spy = CapsuleSpy()
-        showCapsule(spy, animations = true)
+        showCapsule(spy)
         compose.onNodeWithContentDescription("故事菜单").performClick()
         assertEquals(listOf(true), spy.menuChanges)
 
-        compose.onNodeWithText("阅读动画").performClick()
-        assertEquals(listOf(false), spy.toggles)
-        compose.onNodeWithText("字号").assertIsDisplayed() // 拨开关不关菜单（活预览）
+        // 卷二 §4.5：「阅读动画」已彻底移除
+        compose.onNodeWithText("阅读动画").assertDoesNotExist()
+        compose.onNodeWithText("本章小结").assertIsDisplayed()
 
+        // 切字号不关菜单（活预览）
         compose.onNodeWithText("大").performClick()
         assertEquals(listOf(2), spy.fontSizes)
         compose.onNodeWithText("字号").assertIsDisplayed()
 
-        compose.onNodeWithText("书页").performClick()
+        // 点「本章小结」回调并关菜单
+        compose.onNodeWithText("本章小结").performClick()
+        assertEquals(1, spy.editSummary)
+        assertEquals("点本章小结关菜单", false, spy.menuChanges.last())
+
+        // 重开菜单点「剧组手账」回调并关菜单
+        compose.onNodeWithContentDescription("故事菜单").performClick()
+        compose.onNodeWithText("剧组手账").performClick()
         assertEquals(1, spy.bookHub)
-        assertEquals("点书页关菜单", false, spy.menuChanges.last())
+        assertEquals("点剧组手账关菜单", false, spy.menuChanges.last())
     }
 
     @Test
-    fun r3_noStoryId_noBookHubRow() {
-        showCapsule(CapsuleSpy(), withBookHub = false)
+    fun r3_noStoryIdOrStreaming_hidesUnavailableRows() {
+        showCapsule(CapsuleSpy(), withBookHub = false, withEditSummary = false)
         compose.onNodeWithContentDescription("故事菜单").performClick()
-        compose.onNodeWithText("阅读动画").assertIsDisplayed()
-        compose.onNodeWithText("书页").assertDoesNotExist()
+        compose.onNodeWithText("剧组手账").assertDoesNotExist()
+        compose.onNodeWithText("本章小结").assertDoesNotExist()
+        compose.onNodeWithText("字号").assertIsDisplayed()
     }
 
     private class DockSpy {

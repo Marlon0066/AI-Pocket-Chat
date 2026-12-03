@@ -9,16 +9,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** 写好了、等用户点「翻开」的那一章（琉璃阅读器 R2）。 */
+/** 写好了、等用户点「翻开」的那一章（暖陶与琉璃双脸统一）。 */
 data class StoryReadyChapter(val chapterId: String, val chapterNumber: Int)
 
 /**
- * 阅读器「生成完成后翻不翻章」协作者（琉璃 2.0 卷六·三·下甲·自 [StoryReaderViewModel] init 块只搬出逻辑体，VM 只留接线）。
+ * 阅读器「生成完成后无缝交接 / 礼貌提示翻开」协作者（故事重构卷二 §2.2 / §3.2）。
  *
- * - [autoJump] = true（默认·暖陶脸）：**逐字节同原行为**——活跃生成 非空 → 空时查最新章，≠ 当前章就跳过去。
- * - [autoJump] = false（琉璃脸 R2「可接着读」）：不跳；最新章的章号**等于刚才在写的章号**（= 真写出来了，不是失败回落）
- *   时放进 [ready]，由「第 N 章写好了 · 翻开 ›」让用户自己翻。
- * - 清 [ready]：新一轮开写 / 当前章变成它（点了翻开，或用户自己用 ‹ › / 章节列表翻过去）/ [openReady]。
+ * - [isViewingLiveStream] 返回 `true`（读者正在看当前流式直播正文）：写完落库那刻直接无缝切换
+ *   [currentChapterId] 至最新章，并先发布 [handedOffLiveChapterId] 让 [StoryReaderScrollPersistence]
+ *   跳过 `scrollToItem(0, 0)`，保持读者眼前阅读位置纹丝不动；
+ * - [isViewingLiveStream] 返回 `false`（读者在翻旧章）：绝不强切页面，最新章章号等于刚才所写章号时
+ *   发布 [ready]，由底部「第 N 章写好了 · 翻开 ›」胶囊等用户主动点击；
+ * - 生成失败回落（无新章或最新章号不等于所写章号）：不切章、不出 [ready]。
  */
 internal class StoryReaderGenerationWatcher(
     private val scope: CoroutineScope,
@@ -26,15 +28,15 @@ internal class StoryReaderGenerationWatcher(
     private val storyId: StateFlow<String?>,
     private val latestChapterMeta: suspend (String) -> StoryChapterEntity?,
     private val currentChapterId: MutableStateFlow<String>,
+    private val isViewingLiveStream: () -> Boolean,
 ) {
-    /** 由脸在进页事里声明（`StoryReaderEffects`）；主线程读写。 */
-    var autoJump: Boolean = true
-
     private val _ready = MutableStateFlow<StoryReadyChapter?>(null)
     val ready: StateFlow<StoryReadyChapter?> = _ready.asStateFlow()
 
+    private val _handedOffLiveChapterId = MutableStateFlow<String?>(null)
+    val handedOffLiveChapterId: StateFlow<String?> = _handedOffLiveChapterId.asStateFlow()
+
     fun start() {
-        // 生成完成（活跃生成 非空→空）→ 跳到最新章（= iOS onChange progress nil 跳 latest）。
         scope.launch {
             var wasGenerating = false
             var writingNumber: Int? = null
@@ -48,11 +50,12 @@ internal class StoryReaderGenerationWatcher(
                     val sid = storyId.value
                     if (sid != null) {
                         val latest = latestChapterMeta(sid)
-                        if (latest != null && latest.id != currentChapterId.value) {
-                            if (autoJump) {
+                        if (latest != null && latest.id != currentChapterId.value && latest.chapterNumber == writingNumber) {
+                            if (isViewingLiveStream()) {
+                                _handedOffLiveChapterId.value = latest.id
                                 currentChapterId.value = latest.id
-                                Log.i(TAG, "生成完成，跳到最新章 #${latest.chapterNumber}")
-                            } else if (latest.chapterNumber == writingNumber) {
+                                Log.i(TAG, "直播写完无缝交接 #${latest.chapterNumber}")
+                            } else {
                                 _ready.value = StoryReadyChapter(latest.id, latest.chapterNumber)
                             }
                         }
@@ -61,10 +64,15 @@ internal class StoryReaderGenerationWatcher(
                 wasGenerating = nowGenerating
             }
         }
-        // 用户自己翻到了那一章 → 胶囊已无意义。
+        // 用户自己翻到了写好的那一章 → 胶囊已无意义。
         scope.launch {
             currentChapterId.collect { id -> if (_ready.value?.chapterId == id) _ready.value = null }
         }
+    }
+
+    /** 消费一次性直播无缝交接标记（由 [StoryReaderScrollPersistence] 跳过回顶后调用）。 */
+    fun consumeLiveHandoff() {
+        _handedOffLiveChapterId.value = null
     }
 
     /** 点「翻开」：翻到写好的那章并清胶囊（没有就不动）。 */

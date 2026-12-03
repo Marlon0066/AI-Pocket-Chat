@@ -58,7 +58,7 @@ class LogReaderSearchTest {
         assertEquals(
             mapOf(
                 LogReaderFilter.ALL to 5, LogReaderFilter.SYSTEM to 1, LogReaderFilter.USER to 2,
-                LogReaderFilter.ASSISTANT to 2, LogReaderFilter.ADDED to 2, LogReaderFilter.TOOL to 0,
+                LogReaderFilter.ASSISTANT to 2, LogReaderFilter.STRUCTURED to 0, LogReaderFilter.ADDED to 2, LogReaderFilter.TOOL to 0,
             ),
             s.countsBy(mixed),
         )

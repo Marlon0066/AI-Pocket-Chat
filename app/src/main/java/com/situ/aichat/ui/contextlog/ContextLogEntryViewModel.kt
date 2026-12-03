@@ -1,5 +1,6 @@
 package com.situ.aichat.ui.contextlog
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -11,33 +12,46 @@ import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.diagnostics.CacheComparison
 import com.situ.aichat.diagnostics.LogAnalysisReader
 import com.situ.aichat.diagnostics.LogListRow
+import com.situ.aichat.diagnostics.LogMessageBrief
 import com.situ.aichat.diagnostics.LogReplayRequest
 import com.situ.aichat.diagnostics.LogRequestShape
 import com.situ.aichat.diagnostics.LogSendAdaptation
 import com.situ.aichat.diagnostics.LogSource
 import com.situ.aichat.diagnostics.LogToolInfo
 import com.situ.aichat.prompt.ContextSegment
+import com.situ.aichat.ui.contextlog.model.LOW_CACHE_THRESHOLD_PERCENT
 import com.situ.aichat.ui.contextlog.model.LogContextMap
 import com.situ.aichat.ui.contextlog.model.LogFailureView
 import com.situ.aichat.ui.contextlog.model.LogFormat
+import com.situ.aichat.ui.contextlog.model.LogFriendlyCopy
 import com.situ.aichat.ui.contextlog.model.LogKid
 import com.situ.aichat.ui.contextlog.model.LogMiniMapModel
+import com.situ.aichat.ui.contextlog.model.LogRichSegment
+import com.situ.aichat.ui.contextlog.model.LogSceneGroup
+import com.situ.aichat.ui.contextlog.model.LogStructuredNode
 import com.situ.aichat.ui.contextlog.model.LogTurnQuote
 import com.situ.aichat.ui.contextlog.model.LogTurnQuoteText
 import com.situ.aichat.ui.contextlog.model.MAIN_SOURCES
+import com.situ.aichat.ui.contextlog.model.RECENT_LIMIT
+import com.situ.aichat.ui.contextlog.model.SLOW_TURN_THRESHOLD_MILLIS
 import com.situ.aichat.ui.contextlog.model.buildContextMap
 import com.situ.aichat.ui.contextlog.model.buildFailureView
 import com.situ.aichat.ui.contextlog.model.buildMiniMap
+import com.situ.aichat.ui.contextlog.model.extractStructuredSegments
+import com.situ.aichat.ui.contextlog.model.parseStructuredJsonOrNull
 import com.situ.aichat.ui.contextlog.model.segmentsPurgedOf
 import com.situ.aichat.ui.contextlog.model.turnAnchorOf
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.time.ZoneId
 import javax.inject.Inject
@@ -67,10 +81,19 @@ data class ContextLogEntryUiState(
     val cacheSaverEnabled: Boolean = false,
     /** requestJson 非空且导得出（坏 JSON 导不出）。 */
     val canExportReplay: Boolean = false,
+    /** TA 的回复富文本分段（JSON 自动拆为无损结构化卡片，Dispatchers.Default 预算）。 */
+    val replySegments: List<LogRichSegment> = emptyList(),
+    /** 工具调用参数无损结构化 AST（按 `toolInfo.calls` 下标索引）。 */
+    val toolCallStructuredArgs: Map<Int, LogStructuredNode?> = emptyMap(),
+    val isSlowTurn: Boolean = false,
+    val isLowCache: Boolean = false,
+    @param:StringRes val friendlySourceRes: Int? = null,
+    @param:StringRes val friendlyFailureHeadlineRes: Int? = null,
+    @param:StringRes val friendlyFailureActionRes: Int? = null,
 )
 
 /**
- * 条目页 VM（四期·图纸四 §3.4·取代旧 `ContextLogDetailViewModel`）：路由带 id，一次性读（不随新日志刷新·§3.11）。
+ * 条目页 VM（四期·图纸四 §3.4 + 卷二 §3.3 统一详情）：路由带 id，一次性读（不随新日志刷新）。
  */
 @HiltViewModel
 class ContextLogEntryViewModel @Inject constructor(
@@ -84,11 +107,22 @@ class ContextLogEntryViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val entryId: Long = savedStateHandle.get<String>(ARG_ID)?.toLongOrNull() ?: -1L
+    private val detailEnabledOverride = MutableStateFlow<Boolean?>(null)
 
-    // 复核 R1：装配里要解码请求体 / 逆解析全文 / 试导出（单条可达 20 万字），不能在主线程做——整条流挪到 Default。
+    // 复核 R1：装配里要解码请求体 / 逆解析全文 / 试导出 / JSON 预解析（单条可达 20 万字），不能在主线程做——整条流挪到 Default。
     val state: StateFlow<ContextLogEntryUiState> =
-        flow { emit(load()) }.flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ContextLogEntryUiState())
+        combine(
+            flow { emit(load()) }.flowOn(Dispatchers.Default),
+            detailEnabledOverride,
+        ) { base, override ->
+            if (override != null) base.copy(detailEnabled = override) else base
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ContextLogEntryUiState())
+
+    /** 一键开启完整内容记录（卷二 §3.3）：写库并同步刷新本地态。 */
+    fun enableDetailLogging() {
+        detailEnabledOverride.value = true
+        viewModelScope.launch { settingsRepository.setLogDetailEnabled(true) }
+    }
 
     /** 导出文本与文件名（`requestJson` 空或坏 → null）。在 Dispatchers.Default 调。 */
     fun replayExport(entry: LogEntryEntity): Pair<String, String>? =
@@ -97,7 +131,7 @@ class ContextLogEntryViewModel @Inject constructor(
     private suspend fun load(): ContextLogEntryUiState {
         val entry = logDao.getById(entryId) ?: return ContextLogEntryUiState(loaded = true)
         val comparison = analysisReader.compareWithPrevious(entry)
-        val rows = logDao.recent(ContextLogViewModel.RECENT_LIMIT).first()
+        val rows = logDao.recent(RECENT_LIMIT).first()
         val title = entry.conversationUuid?.let { conversationRepository.get(it)?.title }
         val turnRows = entry.turnId?.let { t -> rows.filter { it.turnId == t } }.orEmpty()
         val mains = turnRows.filter { it.source in MAIN_SOURCES }.sortedWith(ROW_ORDER)
@@ -193,6 +227,18 @@ internal fun buildEntryUiState(
 ): ContextLogEntryUiState {
     val segmentsPurged = segmentsPurgedOf(entry)
     val map = shape?.let { buildContextMap(it, segments, comparison, segmentsPurged) }
+    val cacheRate = LogFormat.cacheRate(entry.cacheHitTokens.toLong(), entry.cacheMissTokens.toLong())
+    val failure = buildFailureView(entry, rows, nowMillis, zone)
+    val replySegments = entry.responseContent?.takeIf { it.isNotBlank() }?.let(::extractStructuredSegments).orEmpty()
+    val toolCallStructuredArgs = toolInfo?.calls
+        ?.mapIndexed { index, call -> index to call.argsPreview?.let(::parseStructuredJsonOrNull) }
+        ?.toMap()
+        .orEmpty()
+    val isSlowTurn = (entry.durationMillis ?: 0L) >= SLOW_TURN_THRESHOLD_MILLIS
+    val isLowCache = entry.isSuccess &&
+        entry.source in LogSceneGroup.CHAT_AND_VOICE.sources &&
+        cacheRate != null &&
+        cacheRate < LOW_CACHE_THRESHOLD_PERCENT
     return ContextLogEntryUiState(
         loaded = true,
         entry = entry,
@@ -200,16 +246,39 @@ internal fun buildEntryUiState(
         conversationTitle = conversationTitle,
         quote = quote,
         providerLabel = entry.providerType?.let(LogFormat::providerName),
-        cacheRatePercent = LogFormat.cacheRate(entry.cacheHitTokens.toLong(), entry.cacheMissTokens.toLong()),
+        cacheRatePercent = cacheRate,
         comparison = comparison,
         map = map,
         miniMap = map?.let(::buildMiniMap),
         adaptation = adaptation,
         kids = kids,
         toolInfo = toolInfo,
-        failure = buildFailureView(entry, rows, nowMillis, zone),
+        failure = failure,
         detailEnabled = detailEnabled,
         cacheSaverEnabled = cacheSaverEnabled,
         canExportReplay = entry.requestJson.isNotEmpty() && LogReplayRequest.exportText(entry, 0L) != null,
+        replySegments = replySegments,
+        toolCallStructuredArgs = toolCallStructuredArgs,
+        isSlowTurn = isSlowTurn,
+        isLowCache = isLowCache,
+        friendlySourceRes = LogFriendlyCopy.sourceLabelRes(entry.source),
+        friendlyFailureHeadlineRes = failure?.kind?.let(LogFriendlyCopy::failureHeadRes),
+        friendlyFailureActionRes = failure?.kind?.let(LogFriendlyCopy::failureActionRes),
     )
+}
+
+/** 消息轻投影第二步的上界余量：本轮各行最大时刻之后再多取 1 分钟（回复可能晚于调用落库）。 */
+internal const val BRIEF_TAIL_MILLIS = 60_000L
+
+/** 两步消息轻投影：按锚点 uuid 取最早时刻，再取 [conversationUuid] 区间内消息（升序）。 */
+internal suspend fun readLogBriefs(
+    messageRepository: MessageRepository,
+    anchors: Collection<String>,
+    conversationUuid: String?,
+    toMillis: Long?,
+): List<LogMessageBrief> {
+    if (anchors.isEmpty()) return emptyList()
+    val from = messageRepository.logBriefsByUuids(anchors.toList()).minOfOrNull { it.timestamp } ?: return emptyList()
+    if (conversationUuid == null || toMillis == null) return emptyList()
+    return messageRepository.logBriefsInRange(conversationUuid, from, toMillis)
 }

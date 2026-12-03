@@ -66,7 +66,7 @@ interface StoryDao {
     @Query(
         "SELECT id, title, genre, coverColorScheme, createdAt, updatedAt, writingStyle, " +
             "chapterLengthPreference, maxChapters, autoExtendCount, chatInfluenceWeight, narrativePerson, " +
-            "updateMode, unlockHour, unlockMinute, worldInfoEnabled, status, lastCompressedAtChapter, " +
+            "updateMode, unlockHour, unlockMinute, worldInfoEnabled, status, lastCompressedAtChapter, lastArchiveChapter, " +
             "lastBibleCompressedAtChapter, pendingBeatsUserEdited, currentArcStartChapter, requestedEndingType, " +
             "finaleEndingType, finalEndingType, cachedChapterCount, cachedLatestChapterNumber, " +
             "cachedLatestChapterTitle, cachedLatestChapterCreatedAt, cachedHasPendingChoice " +
@@ -79,7 +79,7 @@ interface StoryDao {
     @Query(
         "SELECT id, title, genre, coverColorScheme, createdAt, updatedAt, writingStyle, " +
             "chapterLengthPreference, maxChapters, autoExtendCount, chatInfluenceWeight, narrativePerson, " +
-            "updateMode, unlockHour, unlockMinute, worldInfoEnabled, status, lastCompressedAtChapter, " +
+            "updateMode, unlockHour, unlockMinute, worldInfoEnabled, status, lastCompressedAtChapter, lastArchiveChapter, " +
             "lastBibleCompressedAtChapter, pendingBeatsUserEdited, currentArcStartChapter, requestedEndingType, " +
             "finaleEndingType, finalEndingType, cachedChapterCount, cachedLatestChapterNumber, " +
             "cachedLatestChapterTitle, cachedLatestChapterCreatedAt, cachedHasPendingChoice " +
@@ -555,7 +555,7 @@ interface StoryDao {
      * 定向 UPDATE 而非整行 @Update：用户改小结时同章可能正被生成链写别的列（D1 教训，同 [updateUserChoice]）。
      * 空白输入由调用方归 null（= 回落「无小结」，前情滑窗的 mapNotNull 自然跳过该章）。
      */
-    @Query("UPDATE story_chapters SET chapterSummary = :summary WHERE id = :id")
+    @Query("UPDATE story_chapters SET chapterSummary = :summary, embedding = NULL WHERE id = :id")
     suspend fun updateChapterSummary(id: String, summary: String?)
 
     /**
@@ -577,7 +577,7 @@ interface StoryDao {
             "scenes = :scenes, hasChoice = :hasChoice, choicePrompt = :choicePrompt, " +
             "choiceOptions = :choiceOptions, userChoice = :userChoice, choiceMadeAt = :choiceMadeAt, " +
             "aiSuggestedEnding = :aiSuggestedEnding, chapterSummary = :chapterSummary, " +
-            "previousDraftJson = :previousDraftJson WHERE id = :id",
+            "previousDraftJson = :previousDraftJson, embedding = NULL WHERE id = :id",
     )
     @Suppress("LongParameterList")
     suspend fun swapChapterDraft(

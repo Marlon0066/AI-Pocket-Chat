@@ -53,12 +53,24 @@ class StoryGlobalSettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setStoryCreationTemperature(value) }
     }
 
-    /** B-6：将全局文字忌口、场面节拍与口味画像清空回出厂默认（单本书覆盖不受影响）。 */
+    /** 全局《故事总档》自动整理周期（3..30，钳位在仓库侧）。 */
+    fun setArchiveInterval(interval: Int) {
+        viewModelScope.launch { settingsRepository.setStoryArchiveInterval(interval) }
+    }
+
+    /** 全局 OpenRouter Claude 缓存保鲜档位（auto / 5m / 1h / off）。 */
+    fun setClaudeCacheTtl(ttl: String) {
+        viewModelScope.launch { settingsRepository.setStoryClaudeCacheTtl(ttl) }
+    }
+
+    /** 恢复出厂默认：清空三项全局文本，并复位整理周期（10 章）与 Claude 保鲜档（智能）。 */
     fun resetToDefaults() {
         viewModelScope.launch {
             settingsRepository.setStoryBannedExpressions(null)
             settingsRepository.setStorySceneBeats(null)
             settingsRepository.setStoryTasteProfile(null)
+            settingsRepository.setStoryArchiveInterval(AppSettings.DEFAULT_STORY_ARCHIVE_INTERVAL)
+            settingsRepository.setStoryClaudeCacheTtl(AppSettings.DEFAULT_STORY_CLAUDE_CACHE_TTL)
         }
     }
 }

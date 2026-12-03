@@ -3,14 +3,25 @@ package com.situ.aichat.story
 import com.situ.aichat.util.ThinkTagStripper
 
 /**
- * 清理 LLM 创作输出里的「思考」标签——转发 [ThinkTagStripper]（单源，三条规则见其 KDoc）。
+ * 清理 LLM 创作输出里的「思考」标签与句末截断检测（纯函数单源）。
  *
- * 语义升级（2026-07-11 用户拍板，取代原 1:1 iOS `cleanContentThinkingTags` 的「孤立标签只删标签」行为）：
- * 未闭合开标签 = 输出在思考中途被截断，删到串尾；孤闭合标签 = 前文全是思考，连前文一起删。
- * 剥空 = 纯思考响应，调用方须走失败/重试路径（创作流抛 EmptyResponse、压缩两路计失败重试、
- * 大纲 ifEmpty 跳过、落库口 [StoryChapterMaterializer] 空稿守卫）。
+ * 思考标签清理转发 [ThinkTagStripper]；句末截断检测自已退役 `StoryGenerationParsing` 内收，
+ * 供主创作流判断是否需要热前缀多轮续写。
  */
 internal object StoryTextCleaning {
 
+    private val SENTENCE_ENDING_CHARS: Set<Char> = setOf(
+        '。', '！', '？', '…', '」', '】', '）',
+        '”', '’',
+        '.', '!', '?', '"', '\'', ')', ']',
+    )
+
     fun cleanContentThinkingTags(content: String): String = ThinkTagStripper.strip(content)
+
+    /** 检测章节内容是否被截断（未以正常句末标点结尾）；空内容视为截断（true）。 */
+    fun isContentTruncated(content: String): Boolean {
+        val trimmed = content.trim()
+        val lastChar = trimmed.lastOrNull() ?: return true
+        return lastChar !in SENTENCE_ENDING_CHARS
+    }
 }

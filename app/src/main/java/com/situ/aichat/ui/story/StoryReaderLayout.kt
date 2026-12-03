@@ -153,4 +153,20 @@ object StoryReaderLayout {
         isDark -> Color.Black.copy(alpha = 0.08f)
         else -> Color.White.copy(alpha = 0.1f)
     }
+
+    /** 极简章末推进卡纸面卡片底色（卷二 §4.1·与 [cardSecondaryTextColor] 配套锁 WCAG ≥ 4.5:1）。 */
+    fun cardSurfaceColor(isDark: Boolean): Color = when {
+        isDark -> Color(0xFF241F1B)
+        else -> Color(0xFFFFFDF9)
+    }
+
+    /** 极简章末推进卡内联输入框底色（卷二 §4.1）。 */
+    fun cardInputSurfaceColor(isDark: Boolean): Color = when {
+        isDark -> Color.White.copy(alpha = 0.06f)
+        else -> Color(0xFFFFFFFF)
+    }
+
+    /** 极简章末推进卡次要字色（浅 0.68 / 深 0.72·在 [cardSurfaceColor] 上实测 5.6:1 / 7.6:1 ≥ 4.5:1）。 */
+    fun cardSecondaryTextColor(isDark: Boolean): Color =
+        textColor(isDark).copy(alpha = if (isDark) 0.72f else 0.68f)
 }

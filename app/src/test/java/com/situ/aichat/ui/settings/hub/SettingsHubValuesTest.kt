@@ -15,8 +15,8 @@ import java.io.File
 class SettingsHubValuesTest {
 
     @Test
-    fun `设置主页目录锁定 15 项（2 大卡 + 4 组 11 核心 + 2 页脚）`() {
-        assertEquals(15, SettingsHubEntry.entries.size)
+    fun `设置主页目录锁定 16 项（2 大卡 + 4 组 12 核心 + 2 页脚）`() {
+        assertEquals(16, SettingsHubEntry.entries.size)
         assertEquals(listOf(SettingsHubEntry.AI_SERVICE, SettingsHubEntry.APPEARANCE), SettingsHubEntry.heroEntries)
         assertEquals(listOf(SettingsHubEntry.ADVANCED, SettingsHubEntry.ABOUT), SettingsHubEntry.footerEntries)
         assertEquals(
@@ -31,7 +31,14 @@ class SettingsHubValuesTest {
         assertEquals(3, SettingsHubEntry.entriesIn(SettingsHubGroup.INTERACTION).size)
         assertEquals(2, SettingsHubEntry.entriesIn(SettingsHubGroup.MEMORY_AND_LORE).size)
         assertEquals(4, SettingsHubEntry.entriesIn(SettingsHubGroup.LIFE_AND_CREATION).size)
-        assertEquals(2, SettingsHubEntry.entriesIn(SettingsHubGroup.SYSTEM_AND_DATA).size)
+        assertEquals(
+            listOf(
+                SettingsHubEntry.NOTIFICATIONS,
+                SettingsHubEntry.STATUS_AND_LOG,
+                SettingsHubEntry.BACKUP,
+            ),
+            SettingsHubEntry.entriesIn(SettingsHubGroup.SYSTEM_AND_DATA),
+        )
     }
 
     @Test
@@ -88,6 +95,35 @@ class SettingsHubValuesTest {
         val backup = trailingValueFor(SettingsHubEntry.BACKUP, snap, true, "1.8.0", formattedBackupDate = { "9月28日" })!!
         assertEquals(R.string.settings_hub_val_backup_last, backup.textRes)
         assertEquals(listOf("9月28日"), backup.formatArgs)
+
+        // 状态与日志三态回显：24h 有失败 > 后台未豁免 > 一切正常
+        val slogFail = trailingValueFor(
+            SettingsHubEntry.STATUS_AND_LOG,
+            snap.copy(recentFailures24h = 3),
+            isBatteryExempt = false,
+            versionName = "1.8.0",
+        )!!
+        assertEquals(R.string.slog_hub_sub_fail, slogFail.textRes)
+        assertEquals(listOf(3), slogFail.formatArgs)
+        assertTrue(slogFail.warning)
+
+        val slogBgWarn = trailingValueFor(
+            SettingsHubEntry.STATUS_AND_LOG,
+            snap.copy(recentFailures24h = 0),
+            isBatteryExempt = false,
+            versionName = "1.8.0",
+        )!!
+        assertEquals(R.string.slog_hub_sub_bg_warn, slogBgWarn.textRes)
+        assertTrue(slogBgWarn.warning)
+
+        val slogOk = trailingValueFor(
+            SettingsHubEntry.STATUS_AND_LOG,
+            snap.copy(recentFailures24h = 0),
+            isBatteryExempt = true,
+            versionName = "1.8.0",
+        )!!
+        assertEquals(R.string.slog_hub_sub_ok, slogOk.textRes)
+        assertFalse(slogOk.warning)
 
         assertNull(trailingValueFor(SettingsHubEntry.ADVANCED, snap, true, "1.8.0"))
         val world = trailingValueFor(SettingsHubEntry.WORLD, snap.copy(worldVividnessTier = AppSettings.WORLD_VIVIDNESS_RICH), true, "1.8.0")!!

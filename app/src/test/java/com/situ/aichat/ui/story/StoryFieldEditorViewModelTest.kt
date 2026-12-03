@@ -111,7 +111,7 @@ class StoryFieldEditorViewModelTest {
         assertFalse(plain.state.value!!.showModeSegment)
         assertEquals("我的身份", plain.state.value!!.text)
 
-        val archive = vm(StoryEditableField.SUMMARY.key, story(summary = "前情"))
+        val archive = vm(StoryEditableField.MASTER_ARCHIVE.key, StoryEntity(id = "s1", title = "晚风与她", storyMasterArchive = "前情"))
         assertEquals(StoryFieldMode.CUSTOM, archive.state.value!!.mode)
         assertFalse(archive.state.value!!.showModeSegment)
         assertTrue(archive.state.value!!.isArchive)
@@ -124,7 +124,7 @@ class StoryFieldEditorViewModelTest {
             StoryCraftSections.SCENE_BEATS_DEFAULT,
             vm(StoryEditableField.SCENE_BEATS.key).state.value!!.factoryDefault,
         )
-        assertNull(vm(StoryEditableField.SUMMARY.key).state.value!!.factoryDefault)
+        assertNull(vm(StoryEditableField.MASTER_ARCHIVE.key).state.value!!.factoryDefault)
         assertNull(vm(StoryEditableField.TASTE_PROFILE.key).state.value!!.factoryDefault)
     }
 
@@ -236,42 +236,29 @@ class StoryFieldEditorViewModelTest {
         assertEquals("慢炖", CustomStoryPrompts.decode(readBack())!!.pacingPreference)
     }
 
-    // ── 保存分派：档案族走单列定向写 ──
+    // ── 保存分派：档案族走总档单列定向写 ──
 
-    @Test fun 保存_档案八节_逐个走各自的单列定向写() {
-        val cases = listOf(
-            StoryEditableField.OUTLINE to { coVerify(exactly = 1) { repo.updateStoryOutlineUserEdit("s1", "文", any()) } },
-            StoryEditableField.CURRENT_ARC to { coVerify(exactly = 1) { repo.updateCurrentArcUserEdit("s1", "文", any()) } },
-            StoryEditableField.INTIMACY to { coVerify(exactly = 1) { repo.updateIntimacyLedger("s1", "文", any()) } },
-            StoryEditableField.SCENE_LEDGER to { coVerify(exactly = 1) { repo.updateSceneLedger("s1", "文", any()) } },
-            StoryEditableField.SCENE_STATE to { coVerify(exactly = 1) { repo.updateSceneState("s1", "文", any()) } },
-            StoryEditableField.CHARACTER_STATES to { coVerify(exactly = 1) { repo.updateCharacterStates("s1", "文", any()) } },
-            StoryEditableField.OPEN_THREADS to { coVerify(exactly = 1) { repo.updateOpenThreads("s1", "文", any()) } },
-            StoryEditableField.SUMMARY to { coVerify(exactly = 1) { repo.updateStorySummaryUserEdit("s1", "文", any()) } },
-            StoryEditableField.BIBLE to { coVerify(exactly = 1) { repo.updateStoryBible("s1", "文") } },
-        )
-        for ((field, verify) in cases) {
-            val vm = vm(field.key)
-            vm.setText("文")
-            assertTrue("$field 保存应成功", runBlocking { vm.save() })
-            verify()
-        }
+    @Test fun 保存_总档字段_走单列定向写() {
+        val vm = vm(StoryEditableField.MASTER_ARCHIVE.key)
+        vm.setText("文")
+        assertTrue(runBlocking { vm.save() })
+        coVerify(exactly = 1) { repo.updateMasterArchiveUserEdit("s1", "文", any()) }
         // 档案族绝不走 customPrompts 那条写路
         coVerify(exactly = 0) { repo.updateCustomPrompts(any(), any()) }
     }
 
     @Test fun 保存_档案字段清空_归null不落空串() {
-        val vm = vm(StoryEditableField.SUMMARY.key, story(summary = "旧摘要"))
+        val vm = vm(StoryEditableField.MASTER_ARCHIVE.key, StoryEntity(id = "s1", storyMasterArchive = "旧总档"))
         vm.setText("   ")
         assertTrue(runBlocking { vm.save() })
-        coVerify(exactly = 1) { repo.updateStorySummaryUserEdit("s1", null, any()) }
+        coVerify(exactly = 1) { repo.updateMasterArchiveUserEdit("s1", null, any()) }
     }
 
     // ── E3：防重入 + 失败不返回 ──
 
     @Test fun e3_保存失败_返回false并置错误() {
-        coEvery { repo.updateStorySummaryUserEdit(any(), any(), any()) } throws IllegalStateException("磁盘满了")
-        val vm = vm(StoryEditableField.SUMMARY.key)
+        coEvery { repo.updateMasterArchiveUserEdit(any(), any(), any()) } throws IllegalStateException("磁盘满了")
+        val vm = vm(StoryEditableField.MASTER_ARCHIVE.key)
         vm.setText("文")
         assertFalse(runBlocking { vm.save() })
         assertEquals("磁盘满了", vm.error.value)
@@ -279,17 +266,16 @@ class StoryFieldEditorViewModelTest {
     }
 
     @Test fun e3_保存期间重复点_第二次直接短路() {
-        val vm = vm(StoryEditableField.SUMMARY.key)
+        val vm = vm(StoryEditableField.MASTER_ARCHIVE.key)
         vm.setText("文")
-        // 第一次写库时在仓库内部再点一次保存：saving 为真 → 必须短路，不产生第二次写
         var reentered: Boolean? = null
-        coEvery { repo.updateStorySummaryUserEdit(any(), any(), any()) } answers {
+        coEvery { repo.updateMasterArchiveUserEdit(any(), any(), any()) } answers {
             assertTrue("写库期间 saving 应为真", vm.saving.value)
             reentered = runBlocking { vm.save() }
         }
         assertTrue(runBlocking { vm.save() })
         assertEquals(false, reentered)
-        coVerify(exactly = 1) { repo.updateStorySummaryUserEdit("s1", "文", any()) }
+        coVerify(exactly = 1) { repo.updateMasterArchiveUserEdit("s1", "文", any()) }
     }
 
     // ── 全局忌口变体（不是本书字段：落 DataStore·三态原样存）──

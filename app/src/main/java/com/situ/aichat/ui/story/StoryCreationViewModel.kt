@@ -88,8 +88,7 @@ data class StoryCreationForm(
     val pacingPreference: String = "",
     val writingStyle: String = StoryCreationCatalog.writingStyles.first(),
     val chapterLength: StoryChapterLength = StoryChapterLength.MEDIUM,
-    // 卷二·单模式化：serialMode / customMaxChaptersText 两字段随「连载模式」选择行整体退役（故事恒无限连载）。
-    val chatInfluenceWeight: String = StoryCreationCatalog.DEFAULT_CHAT_INFLUENCE,
+    val chatInfluenceWeight: String = StoryChatInfluenceWeight.NONE,
     val narrativePerson: String = StoryNarrativePerson.SECOND,
     /** 模板开书预填的书名（非空则作最终标题，见 [StoryCreationLogic.resolvedTitle]）；自定义流为 null。 */
     val presetTitle: String? = null,

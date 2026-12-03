@@ -14,8 +14,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
 // ── 阅读器章节内滚动位置持久化（恢复 / 防抖保存 / 切章 flush 三效应）──
-// 从 StoryReaderScreen 抽出（只搬不改·参数与原局部变量同名，效应体字节级不变）。
 // 「接近顶部不保存」阈值与 iOS 映射见 story/StoryScrollRestoreLogic；存取经 StoryReaderViewModel 委托 store。
+// 卷二 §2.2：新增 [skipResetChapterId] / [onConsumeSkipReset]——直播写完无缝交接给落库章时跳过 scrollToItem(0, 0) 保读者原位。
 
 @Composable
 internal fun StoryReaderScrollPersistence(
@@ -23,18 +23,27 @@ internal fun StoryReaderScrollPersistence(
     currentChapter: StoryChapterEntity?,
     listState: LazyListState,
     viewModel: StoryReaderViewModel,
+    skipResetChapterId: String? = null,
+    onConsumeSkipReset: () -> Unit = {},
 ) {
-    // 滚动恢复（仅首个打开的章节）/ 切章滚到顶。
+    // 滚动恢复（仅首个打开的章节）/ 直播交接免回顶 / 普通切章滚到顶。
     var resumedOnce by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(chapterKey) {
         val ch = currentChapter ?: return@LaunchedEffect
+        val isLiveHandoff = skipResetChapterId != null && skipResetChapterId == ch.id
         if (!resumedOnce) {
             resumedOnce = true
-            val pos = viewModel.loadScroll(ch.id)
-            if (pos != null) {
-                delay(80)
-                listState.scrollToItem(pos.index, pos.offset)
+            if (isLiveHandoff) {
+                onConsumeSkipReset()
+            } else {
+                val pos = viewModel.loadScroll(ch.id)
+                if (pos != null) {
+                    delay(80)
+                    listState.scrollToItem(pos.index, pos.offset)
+                }
             }
+        } else if (isLiveHandoff) {
+            onConsumeSkipReset()
         } else {
             listState.scrollToItem(0, 0)
         }

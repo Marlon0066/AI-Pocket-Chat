@@ -5,11 +5,13 @@ import com.situ.aichat.data.local.dao.WorldBookDao
 import com.situ.aichat.data.local.entity.StoryChapterEntity
 import com.situ.aichat.data.local.entity.StoryCharacterRoleEntity
 import com.situ.aichat.data.local.entity.StoryEntity
+import com.situ.aichat.data.local.entity.WorldBookEntryEntity
 import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.worldbook.ScanMessage
 import com.situ.aichat.worldbook.WorldBookVectorService
 import com.situ.aichat.worldbook.WorldInfoActivationInput
 import com.situ.aichat.worldbook.WorldInfoActivator
+import com.situ.aichat.worldbook.expandInlineEntityMacros
 import com.situ.aichat.worldbook.toWorldInfoSettings
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -36,6 +38,16 @@ import kotlin.coroutines.cancellation.CancellationException
  * 失败兜底：激活链路任何异常（协程取消除外）→ Log.w 后返回 null——世界书故障绝不许弄死章节生成。
  * 诊断日志照世界书惯例：只打激活条目数 + 标题 + 字数，设定内容全文绝不进日志。
  */
+/**
+ * 世界书双层缓存分层结果（故事重构卷一 §3.3）：
+ * - [staticConstant]：蓝灯常驻条目（独立 1,200 字预算），进 `messages[0]` 绝对静止底座吃 90% 缓存；
+ * - [dynamicTriggered]：关键词/向量动态触发条目（独立 1,500 字预算），置末条 `user` 尾针不击穿前缀。
+ */
+data class StoryWorldInfoSplit(
+    val staticConstant: String? = null,
+    val dynamicTriggered: String? = null,
+)
+
 @Singleton
 class StoryWorldInfoService @Inject constructor(
     private val worldBookDao: WorldBookDao,
@@ -64,6 +76,130 @@ class StoryWorldInfoService @Inject constructor(
             Log.w(TAG, "世界书激活失败，本章按无世界书继续生成", e)
             null
         }
+    }
+
+    /**
+     * v2 世界书双层缓存分层注入（故事重构卷一 §3.3）：
+     * 1. 蓝灯常驻条目独立预算 [CONSTANT_BUDGET_CHARS]（1,200 字），按确定性序排布，永不被动态条目挤出；
+     * 2. 动态条目（关键词/向量/递归）独立预算 [DYNAMIC_BUDGET_CHARS]（1,500 字），扫描上章尾 1,500 字 + 本章走向。
+     * 任何非取消异常静默降级返回双空，绝不阻塞写章。
+     */
+    suspend fun buildSplitWorldInfo(
+        story: StoryEntity,
+        roles: List<StoryCharacterRoleEntity>,
+        latestChapter: StoryChapterEntity?,
+        userDirection: String?,
+    ): StoryWorldInfoSplit {
+        if (!story.worldInfoEnabled) return StoryWorldInfoSplit()
+        val characterIds = roles.mapNotNull { role -> role.characterId?.takeIf { it.isNotBlank() } }.distinct()
+        if (characterIds.isEmpty()) return StoryWorldInfoSplit()
+        return try {
+            activateSplit(story, roles, characterIds, latestChapter, userDirection)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "故事世界书分层激活失败，按无世界书继续生成", e)
+            StoryWorldInfoSplit()
+        }
+    }
+
+    private suspend fun activateSplit(
+        story: StoryEntity,
+        roles: List<StoryCharacterRoleEntity>,
+        characterIds: List<String>,
+        latestChapter: StoryChapterEntity?,
+        userDirection: String?,
+    ): StoryWorldInfoSplit {
+        val books = characterIds
+            .flatMap { worldBookDao.activeBooksForCharacter(it) }
+            .distinctBy { it.uuid }
+        if (books.isEmpty()) return StoryWorldInfoSplit()
+        val entries = worldBookDao.entriesForBooks(books.map { it.uuid })
+        if (entries.isEmpty()) return StoryWorldInfoSplit()
+
+        val userName = roles.firstOrNull { it.isUserRole }?.roleName.orEmpty()
+        val charName = roles.firstOrNull { !it.isUserRole }?.roleName.orEmpty()
+
+        // 1. 常驻层（蓝灯）：确定性排序 + 独立 1,200 字预算，不受动态条目挤压
+        val constantEntries = entries
+            .filter { it.enabled && it.constant && it.position != 7 && it.content.isNotBlank() }
+            .sortedWith(
+                compareBy<WorldBookEntryEntity> { it.bookUuid }
+                    .thenBy { it.insertionOrder }
+                    .thenBy { it.uid },
+            )
+        val keptConstants = mutableListOf<String>()
+        var constantUsed = 0
+        for (entry in constantEntries) {
+            val expanded = expandInlineEntityMacros(entry.content, charName, userName).trim()
+            if (expanded.isEmpty()) continue
+            if (entry.ignoreBudget || constantUsed + expanded.length <= CONSTANT_BUDGET_CHARS) {
+                keptConstants += expanded
+                constantUsed += expanded.length
+            }
+        }
+        val staticConstant = keptConstants.joinToString("\n").ifBlank { null }
+
+        // 2. 动态层（关键词 / 向量 / 递归）：独立 1,500 字预算，彻底移除已废弃的 pendingChapterBeats
+        val dynamicEntries = entries.filter { it.enabled && !it.constant && it.position != 7 }
+        val dynamicTriggered = if (dynamicEntries.isEmpty()) {
+            null
+        } else {
+            val tailSegment = latestChapter?.let { StoryTextSanitizer.sanitize(it.content).takeLast(TAIL_SEGMENT_CHARS) }
+            val scanText = if (latestChapter == null) {
+                listOfNotNull(story.worldSetting, story.plotDirection, userDirection)
+            } else {
+                listOfNotNull(tailSegment, userDirection)
+            }.filter { it.isNotBlank() }.joinToString("\n")
+
+            val appSettings = settingsRepository.getAppSettings()
+            val settings = appSettings.toWorldInfoSettings().copy(
+                scanDepth = 1,
+                budgetChars = DYNAMIC_BUDGET_CHARS,
+            )
+            val vectorCandidates = dynamicEntries.filter { it.vectorized }
+            val vectorMatched = if (vectorCandidates.isEmpty() || scanText.isBlank()) {
+                emptySet()
+            } else {
+                worldBookVectorService.matchedEntryUuids(
+                    candidates = vectorCandidates,
+                    queryText = scanText,
+                    thresholdPercent = appSettings.vectorSearchThreshold,
+                )
+            }
+            val result = activator.activate(
+                WorldInfoActivationInput(
+                    books = books,
+                    entries = dynamicEntries,
+                    messages = listOf(ScanMessage(text = scanText)),
+                    conversationMessageCount = CHAPTER_MESSAGE_COUNT,
+                    conversationUuid = story.id,
+                    timedStates = emptyList(),
+                    vectorMatchedEntryUuids = vectorMatched,
+                    settings = settings,
+                    characterName = charName,
+                    userName = userName,
+                ),
+            )
+            val d = result.diagnostics
+            if (keptConstants.isNotEmpty() || d.activated.isNotEmpty() || d.droppedByBudget.isNotEmpty()) {
+                Log.i(
+                    TAG,
+                    "故事(${story.id.take(8)}) 世界书分层：常驻 ${keptConstants.size} 条(${constantUsed}字)，动态 ${d.activated.size} 条，裁掉 ${d.droppedByBudget.size} 条",
+                )
+            }
+            if (result.isEmpty) {
+                null
+            } else {
+                buildList {
+                    add(result.before)
+                    add(result.after)
+                    add(result.suffix)
+                    result.atDepth.forEach { add(it.content) }
+                }.filter { it.isNotBlank() }.joinToString("\n").ifBlank { null }
+            }
+        }
+        return StoryWorldInfoSplit(staticConstant = staticConstant, dynamicTriggered = dynamicTriggered)
     }
 
     /**
@@ -162,8 +298,14 @@ class StoryWorldInfoService @Inject constructor(
         /** 续章扫描的上一章正文尾段长度（剥标签后取末尾，契约 §4「~1500 字」）。 */
         const val TAIL_SEGMENT_CHARS = 1500
 
-        /** 故事侧世界书独立字符预算（契约 §4 / D3 拍板：2000 字，不吃聊天侧全局预算）。 */
+        /** 故事侧世界书独立字符预算（v1 旧口保留）。 */
         const val BUDGET_CHARS = 2000
+
+        /** v2 蓝灯常驻层独立预算（进 messages[0] 底座·§9② 锁定）。 */
+        const val CONSTANT_BUDGET_CHARS = 1200
+
+        /** v2 动态触发层独立预算（进末条 user 尾针·§9② 锁定）。 */
+        const val DYNAMIC_BUDGET_CHARS = 1500
 
         /** 时效不参与：作 delay 判定的消息计数取超大值 ⇒ 恒可触发（不用 Int.MAX_VALUE 防 sticky 锚点加法溢出）。 */
         const val CHAPTER_MESSAGE_COUNT = Int.MAX_VALUE / 2

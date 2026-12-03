@@ -35,12 +35,16 @@ fun searchReader(view: LogReaderView, query: String): LogReaderSearch {
 }
 
 /** 当前筛选下可见的命中（保持顺序）：被芯片滤掉的消息不参与「第几处 / 共几处」和上下跳。 */
-fun LogReaderSearch.visibleHits(view: LogReaderView, filter: LogReaderFilter): List<LogReaderHit> =
-    hits.filter { filter.matches(view.messages[it.message - 1]) }
+fun LogReaderSearch.visibleHits(view: LogReaderView, filter: LogReaderFilter): List<LogReaderHit> {
+    val structured = view.structuredMessageIndices
+    return hits.filter { filter.matches(view.messages[it.message - 1], structured) }
+}
 
 /** 各筛选类里的命中数（芯片计数）。 */
-fun LogReaderSearch.countsBy(view: LogReaderView): Map<LogReaderFilter, Int> =
-    LogReaderFilter.entries.associateWith { f -> hits.count { f.matches(view.messages[it.message - 1]) } }
+fun LogReaderSearch.countsBy(view: LogReaderView): Map<LogReaderFilter, Int> {
+    val structured = view.structuredMessageIndices
+    return LogReaderFilter.entries.associateWith { f -> hits.count { f.matches(view.messages[it.message - 1], structured) } }
+}
 
 /** 一行文字 [from, to) 里的高亮：同一条同一片、与区间相交的命中，裁到交集后减 [from]。 */
 fun highlightsIn(hits: List<LogReaderHit>, message: Int, piece: Int, from: Int, to: Int, current: LogReaderHit?): List<LogHighlight> =

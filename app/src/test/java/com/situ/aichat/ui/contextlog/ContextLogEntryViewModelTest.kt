@@ -1,6 +1,9 @@
 package com.situ.aichat.ui.contextlog
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
+import com.situ.aichat.R
 import com.situ.aichat.data.local.dao.LogDao
 import com.situ.aichat.data.local.entity.ConversationEntity
 import com.situ.aichat.data.local.entity.LogEntryEntity
@@ -15,8 +18,13 @@ import com.situ.aichat.diagnostics.LogAnalysisReader
 import com.situ.aichat.diagnostics.LogListRow
 import com.situ.aichat.diagnostics.LogMessageBrief
 import com.situ.aichat.diagnostics.LogSource
+import com.situ.aichat.diagnostics.LogToolCall
+import com.situ.aichat.diagnostics.LogToolInfo
+import com.situ.aichat.ui.contextlog.model.LogRichSegment
+import com.situ.aichat.ui.contextlog.model.LogStructuredNode
 import com.situ.aichat.ui.contextlog.model.LogTurnQuoteText
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +33,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -47,7 +56,7 @@ class ContextLogEntryViewModelTest {
     private val reader = mockk<LogAnalysisReader>()
     private val messages = mockk<MessageRepository>()
     private val conversations = mockk<ConversationRepository>()
-    private val settings = mockk<SettingsRepository>()
+    private val settings = mockk<SettingsRepository>(relaxed = true)
 
     private val entry = LogEntryEntity(
         id = 1, timestampMillis = 10_000, source = LogSource.CHAT, characterName = "林晚", conversationUuid = "c1",
@@ -81,15 +90,23 @@ class ContextLogEntryViewModelTest {
         )
     }
 
+    private val created = mutableListOf<ContextLogEntryViewModel>()
+
     @After
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        created.forEach { it.viewModelScope.cancel() }
+        created.clear()
+        dispatcher.scheduler.advanceUntilIdle()
+        Dispatchers.resetMain()
+    }
 
     private fun load(id: String, e: LogEntryEntity?) = runTest(dispatcher) {
         coEvery { logDao.getById(id.toLong()) } returns e
-        val vm = ContextLogEntryViewModel(SavedStateHandle(mapOf("id" to id)), logDao, reader, messages, conversations, settings, json)
+        val vm = ContextLogEntryViewModel(SavedStateHandle(mapOf("id" to id)), logDao, reader, messages, conversations, settings, json).also(created::add)
         backgroundScope.launch { vm.state.collect {} }
         // 装配在 Dispatchers.Default 上跑（复核 R1·不占主线程）→ 不能只推虚拟时钟，等真的装好那一帧。
         result = vm.state.first { it.loaded }
+        vm.viewModelScope.cancel()
     }
 
     private var result: ContextLogEntryUiState? = null
@@ -161,5 +178,41 @@ class ContextLogEntryViewModelTest {
         load("11", t2)
         assertEquals("第二轮把没回复的两条都带上了", LogTurnQuoteText(listOf(com.situ.aichat.ui.contextlog.model.LogMediaTag.IMAGE), "在吗"), result!!.quote)
         assertEquals("图片理解已归第一轮", emptyList<Long>(), result!!.kids.map { it.id })
+    }
+
+    @Test
+    fun structuredReplyAndToolArgs_slowAndLowCache_andEnableDetail() = runTest(dispatcher) {
+        val toolJson = json.encodeToString(
+            LogToolInfo.serializer(),
+            LogToolInfo(
+                mode = LogToolInfo.MODE_TOOL,
+                calls = listOf(LogToolCall(name = "record_promise", argsPreview = """{"title":"看日落","date":"2026-12-03"}""")),
+            ),
+        )
+        val richEntry = entry.copy(
+            durationMillis = 16_500L,
+            cacheHitTokens = 20,
+            cacheMissTokens = 80,
+            responseContent = """{"mood":"期待","summary":"约好明天看日落"}""",
+            toolInfoJson = toolJson,
+        )
+        every { settings.appSettings } returns flowOf(AppSettings(logDetailEnabled = false, cacheSaverEnabled = true))
+        coEvery { logDao.getById(1L) } returns richEntry
+        val vm = ContextLogEntryViewModel(SavedStateHandle(mapOf("id" to "1")), logDao, reader, messages, conversations, settings, json).also(created::add)
+        backgroundScope.launch { vm.state.collect {} }
+        val s = vm.state.first { it.loaded }
+
+        assertTrue(s.isSlowTurn)
+        assertTrue(s.isLowCache)
+        assertEquals(R.string.slog_src_chat, s.friendlySourceRes)
+        assertEquals(1, s.replySegments.size)
+        assertTrue(s.replySegments.single() is LogRichSegment.Structured)
+        assertTrue(s.toolCallStructuredArgs[0] is LogStructuredNode.Obj)
+        assertFalse(s.detailEnabled)
+
+        vm.enableDetailLogging()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.detailEnabled)
+        coVerify(exactly = 1) { settings.setLogDetailEnabled(true) }
     }
 }

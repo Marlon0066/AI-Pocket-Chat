@@ -157,7 +157,7 @@ class LogReaderModelTest {
         assertEquals(
             mapOf(
                 LogReaderFilter.ALL to 6, LogReaderFilter.SYSTEM to 0, LogReaderFilter.USER to 2,
-                LogReaderFilter.ASSISTANT to 2, LogReaderFilter.ADDED to 2, LogReaderFilter.TOOL to 1,
+                LogReaderFilter.ASSISTANT to 2, LogReaderFilter.STRUCTURED to 0, LogReaderFilter.ADDED to 2, LogReaderFilter.TOOL to 1,
             ),
             view.counts,
         )
@@ -181,5 +181,20 @@ class LogReaderModelTest {
         assertEquals("实际请求 → 实际发出的消息按全文格式排（E30）", LogContextFormat.render(adapted), readerCopyAllText(view, entry))
         val rendered = view.copy(source = LogReaderSource.RENDERED)
         assertEquals("兜底 → fullContext 原样", "不该用它", readerCopyAllText(rendered, entry))
+    }
+
+    @Test
+    fun structuredPieces_precomputedAndFilterable() {
+        val base = LogSentView(
+            listOf(
+                msg(1, LogSentRole.USER, text("普通文本消息")),
+                msg(2, LogSentRole.ASSISTANT, text("""{"mood":"开心","score":8}""")),
+            ),
+        )
+        val view = buildReaderView(base, LogReaderSource.RENDERED, null, emptyList(), noPrev, null, null, truncated = false)
+        assertEquals(setOf(2 to 0), view.structuredPieces.keys)
+        assertEquals(1, view.counts[LogReaderFilter.STRUCTURED])
+        assertTrue(LogReaderFilter.STRUCTURED.matches(view.messages[1], view.structuredMessageIndices))
+        assertFalse(LogReaderFilter.STRUCTURED.matches(view.messages[0], view.structuredMessageIndices))
     }
 }

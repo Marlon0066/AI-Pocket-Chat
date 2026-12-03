@@ -37,6 +37,7 @@ class LiuliStoryBookshelfPageTest {
     val compose = createComposeRule()
 
     private var creates = 0
+    private var globalSettings = 0
     private val opened = mutableListOf<String>()
     private val archived = mutableListOf<String>()
     private val deleted = mutableListOf<String>()
@@ -44,10 +45,10 @@ class LiuliStoryBookshelfPageTest {
     private val callbacks = LiuliShelfCallbacks(
         onBack = {},
         onCreate = { creates++ },
+        onOpenGlobalSettings = { globalSettings++ },
         onOpenStory = { opened += it },
         onContinueReading = {},
         onRetry = {},
-        onTogglePause = {},
         onArchive = { archived += it },
         onOpenSettings = {},
         onDelete = { deleted += it },
@@ -74,7 +75,7 @@ class LiuliStoryBookshelfPageTest {
         compose.waitForIdle()
     }
 
-    @Test fun B1_空书架出空态且文字钮与圆钮都去开新故事() {
+    @Test fun B1_空书架出空态且文字钮与圆钮都去开新故事_顶栏可进全局设置() {
         show(emptyList())
         compose.onNodeWithText("还没有故事").assertExists()
         compose.onNodeWithText("开新故事").performClick()
@@ -83,12 +84,16 @@ class LiuliStoryBookshelfPageTest {
         compose.onNodeWithContentDescription("创建新故事").performClick()
         compose.waitForIdle()
         assertEquals(2, creates)
+        compose.onNodeWithContentDescription("故事创作").performClick()
+        compose.waitForIdle()
+        assertEquals(1, globalSettings)
     }
 
-    @Test fun B2_连载追更书长按四项_删除与归档都经确认_点书名进章节() {
+    @Test fun B2_在读书长按三项无暂停_删除与归档都经确认_点书名进章节() {
         show(listOf(lamp))
         longPress("对面楼的灯")
-        listOf("暂停连载", "完结归档", "查看设定", "删除故事").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("完结归档", "查看设定", "删除故事").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onAllNodesWithText("暂停连载").assertCountEquals(0)
         compose.onNodeWithText("删除故事").performClick()
         compose.waitForIdle()
         // 确认框正文 = 书名（书卡上也有一处书名）。

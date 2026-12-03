@@ -143,6 +143,7 @@ class ChatImageSenderTest {
             embedder,
             mockk<MeetingArchiveVectorService>(relaxed = true),
             mockk<com.situ.aichat.prompt.memory.OurDayVectorService>(relaxed = true), // 卷二第 5 参
+            mockk(relaxed = true), // 故事重构卷一第 6 参 storyChapterIndex
         )
     }
 

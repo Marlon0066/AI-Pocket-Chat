@@ -13,12 +13,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,6 +42,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.situ.aichat.ui.components.contentMaxWidth
 import com.situ.aichat.ui.contextlog.LogNoticeTone
 import com.situ.aichat.ui.contextlog.LogPillTone
 import com.situ.aichat.ui.designsystem.AppSpacing
@@ -42,10 +51,13 @@ import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.liuli.designsystem.LiuliChip
 import com.situ.aichat.ui.liuli.designsystem.LiuliShapes
 import com.situ.aichat.ui.liuli.designsystem.liuliCardMaterial
+import com.situ.aichat.ui.liuli.page.LiuliLargeTitle
+import com.situ.aichat.ui.liuli.page.LiuliPage
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
 import com.situ.aichat.ui.liuli.page.LiuliRowBase
 import com.situ.aichat.ui.liuli.page.LiuliRowTitleColumn
 import com.situ.aichat.ui.liuli.page.LiuliRowValue
+import com.situ.aichat.ui.liuli.page.rememberLargeTitleCollapsed
 import com.situ.aichat.ui.theme.LocalIsDarkTheme
 
 /*
@@ -79,6 +91,7 @@ fun LiuliLogPill(text: String, tone: LogPillTone, modifier: Modifier = Modifier)
     val c = AppTheme.colors
     val (bg, fg) = when (tone) {
         LogPillTone.SUCCESS -> c.status.successContainer to c.status.onSuccess
+        LogPillTone.WARNING -> c.status.warningContainer to c.status.onWarning
         LogPillTone.ERROR -> c.status.errorContainer to c.status.onError
         LogPillTone.NEUTRAL -> c.surface.sunken to c.text.secondary
         LogPillTone.USER -> c.accent.container to c.accent.onContainer
@@ -156,3 +169,24 @@ val LiuliLogItemGap = AppSpacing.m
 /** 组内细分隔之外的纵向空隙（统计卡 / 提示框之后）。 */
 @Composable
 fun LiuliLogGap() = Spacer(Modifier.height(LiuliLogItemGap))
+
+/** 琉璃日志子页统一列表页壳（大标题 + 滚动收起 + 底部安全区）。 */
+@Composable
+internal fun LiuliLogPage(
+    title: String,
+    onBack: () -> Unit,
+    listState: LazyListState = rememberLazyListState(),
+    content: LazyListScope.() -> Unit,
+) {
+    val bottomInset = LiuliPageGeometry.pageBottom + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    LiuliPage(title = title, onBack = onBack, collapsed = rememberLargeTitleCollapsed(listState)) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().contentMaxWidth(),
+            state = listState,
+            contentPadding = PaddingValues(top = LiuliPageGeometry.navRow, bottom = bottomInset),
+        ) {
+            item(key = "large-title") { LiuliLargeTitle(title) }
+            content()
+        }
+    }
+}

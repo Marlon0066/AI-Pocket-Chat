@@ -1,66 +1,52 @@
 package com.situ.aichat.ui.liuli.story
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.StoryCharacterRoleEntity
 import com.situ.aichat.data.local.entity.StoryEntity
+import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.story.StoryEditableField
 import com.situ.aichat.story.StoryGlobalCraftValues
 import com.situ.aichat.ui.components.contentMaxWidth
-import com.situ.aichat.ui.designsystem.AppActionIcons
-import com.situ.aichat.ui.designsystem.AppTheme
-import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.liuli.designsystem.LiuliButton
 import com.situ.aichat.ui.liuli.designsystem.LiuliButtonStyle
 import com.situ.aichat.ui.liuli.designsystem.LiuliDialog
-import com.situ.aichat.ui.liuli.designsystem.LiuliMaterials
 import com.situ.aichat.ui.liuli.designsystem.LiuliSegmented
 import com.situ.aichat.ui.liuli.designsystem.LiuliSegmentedStyle
 import com.situ.aichat.ui.liuli.designsystem.LiuliSpinner
-import com.situ.aichat.ui.liuli.designsystem.LiuliTheme
+import com.situ.aichat.ui.liuli.page.LiuliGroup
 import com.situ.aichat.ui.liuli.page.LiuliPage
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
+import com.situ.aichat.ui.liuli.page.LiuliRadioRow
+import com.situ.aichat.ui.liuli.page.LiuliValueRow
 import com.situ.aichat.ui.liuli.page.rememberLargeTitleCollapsed
 import com.situ.aichat.ui.story.StoryBookHubEffects
 import com.situ.aichat.ui.story.StoryHubBookHeader
@@ -75,9 +61,9 @@ import com.situ.aichat.ui.story.storyHubTabLabelRes
 import com.situ.aichat.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.launch
 
-internal val HUB_ITEM_GAP = 10.dp // 列表项缝（= 暖陶 spacedBy 10）；设定 Tab 卡外操作钮之间同缝
-private val REGEN_ICON = 16.dp // 重排行转圈 16（= 暖陶 AppLoadingRingSize.Small 直径）
-/** 书页要画的数据（无 VM 页的入参·测试直接造）。 */
+internal val HUB_ITEM_GAP = 10.dp
+
+/** 剧组手账要画的数据（无 VM 页入参·测试直接造）。 */
 @Immutable
 internal data class LiuliHubData(
     val story: StoryEntity?,
@@ -85,15 +71,16 @@ internal data class LiuliHubData(
     val roles: List<StoryCharacterRoleEntity>,
     val globals: StoryGlobalCraftValues,
     val hasWorldBooks: Boolean,
-    val reminderEnabled: Boolean,
     val templateCount: Int,
-    val regenerating: Boolean,
+    val consolidating: Boolean = false,
+    val isGenerating: Boolean = false,
+    val embeddedChapterCount: Int = 0,
+    val globalArchiveInterval: Int = AppSettings.DEFAULT_STORY_ARCHIVE_INTERVAL,
+    val claudeCacheTtl: String = AppSettings.DEFAULT_STORY_CLAUDE_CACHE_TTL,
 )
 
 /**
- * 琉璃书页（琉璃 2.0 卷六·三·上 §4.9·设计稿 S3）：与暖陶 [com.situ.aichat.ui.story.StoryBookHubScreen] 共用同一个 VM、
- * 进页事 / 关闭（先落库、失败不返回 + BackHandler）/ 回调接线 / 档案八节与头部内容件；封面头与切换条移进列表，
- * 往上滑收成胶囊「书页」+ 玻璃切换条；档案卡换半透明卡、设定 Tab 换琉璃分组卡与行族。
+ * 琉璃随身剧组手账 / 书页（故事重构卷三 §4.1）：与暖陶共用 VM 与 Tab 1 四件套，切换条与卡片走琉璃材质。
  */
 @Composable
 internal fun LiuliStoryBookHubScreen(
@@ -110,47 +97,44 @@ internal fun LiuliStoryBookHubScreen(
     val settings by viewModel.appSettings.collectAsStateWithLifecycle()
     val hasWorldBooks by viewModel.hasWorldBooks.collectAsStateWithLifecycle()
     val hasCreationConfig by viewModel.hasCreationConfig.collectAsStateWithLifecycle()
-    val reminderEnabled by viewModel.reminderEnabled.collectAsStateWithLifecycle()
     val templateCount by viewModel.userTemplateCount.collectAsStateWithLifecycle()
-    val regenerating by viewModel.regenerating.collectAsStateWithLifecycle()
+    val embeddedChapterCount by viewModel.embeddedChapterCount.collectAsStateWithLifecycle()
+    val consolidating by viewModel.consolidating.collectAsStateWithLifecycle()
+    val isGenerating by viewModel.isGenerating.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     StoryBookHubEffects(viewModel, story, onStoryGone)
     val close = rememberStoryHubClose(viewModel, scope, onBack)
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
-    var beatsDialog by remember { mutableStateOf(false) }
     LiuliStoryBookHubPage(
-        data = LiuliHubData(story, draft, roles, storyHubGlobals(settings), hasWorldBooks, reminderEnabled, templateCount, regenerating),
+        data = LiuliHubData(
+            story = story,
+            draft = draft,
+            roles = roles,
+            globals = storyHubGlobals(settings),
+            hasWorldBooks = hasWorldBooks,
+            templateCount = templateCount,
+            consolidating = consolidating,
+            isGenerating = isGenerating,
+            embeddedChapterCount = embeddedChapterCount,
+            globalArchiveInterval = settings.sanitizedStoryArchiveInterval,
+            claudeCacheTtl = settings.storyClaudeCacheTtl,
+        ),
         tabIndex = tabIndex,
         onTabChange = { tabIndex = it },
         onClose = close,
         onContinue = { scope.launch { viewModel.latestChapterId()?.let(onOpenChapter) } },
         onOpenField = { field -> onOpenField(field.key) },
-        onOpenBeats = { beatsDialog = true },
-        // 由屏幕协程 await（照 persist 房规）：VM scope 会随路由 pop 取消，重排要跑数十秒
-        onRegenerateOutline = { scope.launch { viewModel.regenerateOutline() } },
+        onConsolidate = { scope.launch { viewModel.consolidateMasterArchive() } },
+        onSetIntervalOverride = viewModel::setArchiveIntervalOverride,
         settingsCallbacks = storyHubSettingsCallbacks(viewModel, scope, hasCreationConfig, onOpenField, onOpenGlobalSettings, onBack),
         listState = rememberLazyListState(),
     )
 
-    if (beatsDialog) {
-        LiuliDialog(
-            onDismissRequest = { beatsDialog = false }, title = stringResource(R.string.story_hub_beats_dialog_title),
-            confirmText = stringResource(R.string.action_close), onConfirm = { beatsDialog = false },
-            content = {
-                Text(
-                    story?.pendingChapterBeats.orEmpty(),
-                    style = AppTypography.secondary,
-                    color = LiuliTheme.onGlass.secondary,
-                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                )
-            },
-        )
-    }
     error?.let { LiuliStoryAlert(stringResource(R.string.story_settings_save_failed), it, viewModel::dismissError) }
 }
 
-/** 无 VM 的书页（测试直接驱动它）。 */
+/** 无 VM 的剧组手账页（测试直接驱动它）。 */
 @Composable
 internal fun LiuliStoryBookHubPage(
     data: LiuliHubData,
@@ -159,8 +143,8 @@ internal fun LiuliStoryBookHubPage(
     onClose: () -> Unit,
     onContinue: () -> Unit,
     onOpenField: (StoryEditableField) -> Unit,
-    onOpenBeats: () -> Unit,
-    onRegenerateOutline: () -> Unit,
+    onConsolidate: () -> Unit,
+    onSetIntervalOverride: (Int?) -> Unit,
     settingsCallbacks: StoryHubSettingsCallbacks,
     listState: LazyListState,
 ) {
@@ -192,48 +176,87 @@ internal fun LiuliStoryBookHubPage(
             if (tabIndex == 0) {
                 storyHubArchiveItems(
                     story = s,
+                    globalArchiveInterval = data.globalArchiveInterval,
+                    claudeCacheTtl = data.claudeCacheTtl,
+                    embeddedChapterCount = data.embeddedChapterCount,
+                    consolidating = data.consolidating,
+                    isGenerating = data.isGenerating,
                     onOpenField = onOpenField,
-                    onOpenBeats = onOpenBeats,
-                    regenerating = data.regenerating,
-                    onRegenerateOutline = onRegenerateOutline,
+                    onConsolidate = onConsolidate,
+                    onSetIntervalOverride = onSetIntervalOverride,
                     cardSurface = { Modifier.liuliStoryCard(LocalIsDarkTheme.current) },
-                    regenRow = { r, onClick -> LiuliStoryRegenRow(r, onClick) },
-                    regenConfirm = { ok, no -> LiuliStoryRegenConfirm(ok, no) },
+                    consolidateButton = { enabled, busy, onClick -> LiuliConsolidateButton(enabled, busy, onClick) },
+                    intervalCard = { label, onClick -> LiuliBookIntervalCard(label, onClick) },
+                    intervalDialog = { cur, global, options, onSelect, onDismiss ->
+                        LiuliBookIntervalDialog(cur, global, options, onSelect, onDismiss)
+                    },
                 )
             } else {
                 data.draft?.let { d ->
-                    liuliStoryHubSettingsItems(s, d, data.roles, data.globals, data.hasWorldBooks, data.reminderEnabled, data.templateCount, settingsCallbacks)
+                    liuliStoryHubSettingsItems(s, d, data.roles, data.globals, data.hasWorldBooks, data.templateCount, settingsCallbacks)
                 }
             }
         }
     }
 }
 
-/** 大纲卡第三区的重排动作行（取代暖陶 `OutlineRegenRow`·其余值同暖陶）：执行中灰字 + 转圈 + 禁点。 */
 @Composable
-private fun LiuliStoryRegenRow(regenerating: Boolean, onClick: () -> Unit) {
-    val c = AppTheme.colors
-    Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(0.5.dp).background(LiuliMaterials.divider(LocalIsDarkTheme.current)))
-    Row(
-        Modifier.fillMaxWidth().clickable(enabled = !regenerating, onClick = onClick).padding(top = 10.dp).heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun LiuliConsolidateButton(enabled: Boolean, consolidating: Boolean, onClick: () -> Unit) {
+    LiuliButton(
+        onClick = onClick,
+        enabled = enabled && !consolidating,
+        style = LiuliButtonStyle.Glass,
+        modifier = Modifier.defaultMinSize(minWidth = 84.dp, minHeight = 48.dp),
     ) {
-        if (regenerating) LiuliSpinner(size = REGEN_ICON) else Icon(AppActionIcons.Refresh, contentDescription = null, tint = c.accent.text, modifier = Modifier.size(REGEN_ICON))
-        Spacer(Modifier.width(8.dp))
-        Text(
-            stringResource(if (regenerating) R.string.story_outline_regen_running else R.string.story_outline_regen_row),
-            style = AppTypography.body.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-            color = if (regenerating) c.text.tertiary else c.accent.text,
+        if (consolidating) {
+            LiuliSpinner(size = 14.dp)
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.story_master_archive_running))
+        } else {
+            Text(stringResource(R.string.story_master_archive_action))
+        }
+    }
+}
+
+@Composable
+private fun LiuliBookIntervalCard(currentLabel: String, onClick: () -> Unit) {
+    LiuliGroup {
+        LiuliValueRow(
+            title = stringResource(R.string.story_book_archive_interval_title),
+            value = currentLabel,
+            onClick = onClick,
+            divider = false,
         )
     }
 }
 
-/** 重排确认（非破坏性·确认钮不走危险色·同暖陶）。 */
 @Composable
-private fun LiuliStoryRegenConfirm(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun LiuliBookIntervalDialog(
+    currentOverride: Int?,
+    globalInterval: Int,
+    options: List<Int?>,
+    onSelect: (Int?) -> Unit,
+    onDismiss: () -> Unit,
+) {
     LiuliDialog(
-        onDismissRequest = onDismiss, title = stringResource(R.string.story_outline_regen_title), body = stringResource(R.string.story_outline_regen_body),
-        confirmText = stringResource(R.string.story_outline_regen_confirm), onConfirm = onConfirm,
-        dismissText = stringResource(R.string.action_cancel), onDismiss = onDismiss,
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.story_book_archive_interval_title),
+        dismissText = stringResource(R.string.action_cancel),
+        onDismiss = onDismiss,
+        content = {
+            Column {
+                options.forEachIndexed { idx, option ->
+                    val label = option?.let { stringResource(R.string.story_global_archive_interval_value, it) }
+                        ?: stringResource(R.string.story_book_archive_interval_follow, globalInterval)
+                    LiuliRadioRow(
+                        title = label,
+                        selected = option == currentOverride,
+                        onSelect = { onSelect(option) },
+                        divider = idx > 0,
+                        notifyWhenSelected = true,
+                    )
+                }
+            }
+        },
     )
 }

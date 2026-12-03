@@ -2,6 +2,7 @@ package com.situ.aichat.ui.contextlog.shared
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
@@ -36,6 +39,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -58,6 +62,7 @@ import com.situ.aichat.ui.contextlog.model.LogReaderHit
 import com.situ.aichat.ui.contextlog.model.LogReaderItem
 import com.situ.aichat.ui.contextlog.model.LogReaderRow
 import com.situ.aichat.ui.contextlog.model.LogReaderView
+import com.situ.aichat.ui.contextlog.model.LogRichSegment
 import com.situ.aichat.ui.contextlog.model.LogSentMessage
 import com.situ.aichat.ui.contextlog.model.LogSentPiece
 import com.situ.aichat.ui.contextlog.model.LogSentRole
@@ -70,9 +75,8 @@ import com.situ.aichat.ui.designsystem.LogReaderColors
 import com.situ.aichat.ui.designsystem.logReaderColors
 
 private val W640 = FontWeight(640)
-
-/** 节正文 / 「展开全部原文」的起点：对齐节名（行内距 + 箭头 + 间距）。 */
 private val SectionTextStart = AppSpacing.s + 16.dp + AppSpacing.xs
+private val MediaPillShape = RoundedCornerShape(999.dp)
 
 /** 命中高亮（§4.6 锁定）：命中底色；当前处加深，深色时当前处的字用底色（金底上读得清）。 */
 fun highlighted(text: String, highlights: List<LogHighlight>, colors: LogReaderColors, currentOn: Color): AnnotatedString =
@@ -100,7 +104,7 @@ fun readerHeaderTail(m: LogSentMessage): String = buildString {
     if (m.chars > 0) append(" · ").append(stringResource(R.string.clog_msg_chars, LogFormat.grouped(m.chars.toLong())))
 }
 
-/** 目录区底（surface.sunken）的形状：顶段圆上两角、底段圆下两角、单段四角（8dp = AppShapes.small）、中段直角（§4.4）。 */
+/** 目录区底（surface.sunken）的形状。 */
 fun readerTocShape(pos: LogCardPos): Shape = when (pos) {
     LogCardPos.TOP -> RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
     LogCardPos.BOTTOM -> RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)
@@ -121,13 +125,21 @@ fun LogCopyIconButton(onClick: () -> Unit, contentDescription: String) {
 }
 
 /**
- * 消息卡一行的内容（§4.5·两张脸共用）：按行类型分发，高亮按 §4.6 口径就地算（`highlightsIn(nav, …)`）；
- * 行壳（分段卡 / 分隔线 / 上下留白 / 目录底）由脸给，表头徽标走 [pill] 槽（暖陶 LogPill / 琉璃 LiuliLogPill）。
+ * 消息卡一行的内容（卷二 §4.6 升级·两张脸共用）：
+ * 命中 `view.structuredPieces` 的正文片段走无损 [LogStructuredCard] 混排（支持高亮与复制原 JSON），
+ * 媒体占位符（`[图片]`/`[语音]`）渲染为紧凑媒体胶囊，其余长文本沿用 400 字分块懒加载。
  */
 @Composable
 fun LogReaderRowContent(
-    item: LogReaderItem, view: LogReaderView, nav: List<LogReaderHit>, current: LogReaderHit?, c: LogReaderControls,
-    onCopyMessage: (LogSentMessage) -> Unit, pill: @Composable (LogSentMessage) -> Unit,
+    item: LogReaderItem,
+    view: LogReaderView,
+    nav: List<LogReaderHit>,
+    current: LogReaderHit?,
+    c: LogReaderControls,
+    onCopyMessage: (LogSentMessage) -> Unit,
+    activeQuery: String = "",
+    onCopyRawJson: ((String) -> Unit)? = null,
+    pill: @Composable (LogSentMessage) -> Unit,
 ) {
     val colors = logReaderColors()
     val on = if (AppTheme.colors.isDark) AppTheme.colors.surface.base else Color.Unspecified
@@ -140,14 +152,33 @@ fun LogReaderRowContent(
             TimePillRow(hl(t, row.message, 0, 0, t.length), row.message)
         }
         is LogReaderRow.TextBlock -> {
+            val structured = view.structuredPieces[row.message to row.piece]
+            if (structured != null) {
+                if (row.start == 0) {
+                    StructuredPieceView(structured, activeQuery, onCopyRawJson)
+                }
+                return
+            }
             val t = pieceText(msg(row.message).pieces[row.piece])
-            val s = hl(t.substring(row.start, row.end), row.message, row.piece, row.start, row.end)
-            SelectionContainer { Text(if (row.ellipsis) s + AnnotatedString("…") else s, style = AppTheme.typography.secondary, color = AppTheme.colors.text.primary) }
+            val slice = t.substring(row.start, row.end)
+            val trimmed = slice.trim()
+            val imgToken = stringResource(R.string.clog_quote_image)
+            val voiceToken = stringResource(R.string.clog_quote_voice)
+            when {
+                !row.ellipsis && row.start == 0 && row.end == t.length && trimmed == imgToken ->
+                    MediaAttachmentPill(Icons.Outlined.Image, stringResource(R.string.logv2_reader_media_image))
+                !row.ellipsis && row.start == 0 && row.end == t.length && trimmed == voiceToken ->
+                    MediaAttachmentPill(Icons.Outlined.GraphicEq, stringResource(R.string.logv2_reader_media_voice))
+                else -> {
+                    val s = hl(slice, row.message, row.piece, row.start, row.end)
+                    SelectionContainer { Text(if (row.ellipsis) s + AnnotatedString("…") else s, style = AppTheme.typography.secondary, color = AppTheme.colors.text.primary) }
+                }
+            }
         }
         is LogReaderRow.Added -> {
             val piece = msg(row.message).pieces[row.piece] as LogSentPiece.Added
             val visible = visiblePieceText(piece, row.expanded)
-            val shown = if (visible.length != piece.text.length) visible.length - 1 else visible.length // 去掉折叠追加的「…」
+            val shown = if (visible.length != piece.text.length) visible.length - 1 else visible.length
             AddedBox(piece, hl(visible, row.message, row.piece, 0, shown))
         }
         is LogReaderRow.Section -> {
@@ -188,7 +219,32 @@ fun LogReaderRowContent(
     }
 }
 
-/** 表头：徽标 +「 #N · N 字」+ 复制钮；行高 ≥ 48dp（阅读器与回复全文页共用）。 */
+@Composable
+private fun StructuredPieceView(segments: List<LogRichSegment>, activeQuery: String, onCopyRawJson: ((String) -> Unit)?) {
+    LogRichSegmentsBlock(
+        segments = segments,
+        highlightQuery = activeQuery,
+        onCopyRawJson = onCopyRawJson,
+    )
+}
+
+@Composable
+private fun MediaAttachmentPill(icon: ImageVector, label: String) {
+    val colors = AppTheme.colors
+    Row(
+        modifier = Modifier
+            .clip(MediaPillShape)
+            .background(colors.surface.sunken)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.text.secondary, modifier = Modifier.size(14.dp))
+        Text(label, style = AppTheme.typography.caption, color = colors.text.secondary)
+    }
+}
+
+/** 表头：徽标 +「 #N · N 字」+ 复制钮；行高 ≥ 48dp。 */
 @Composable
 fun LogReaderHeaderRow(m: LogSentMessage, pill: @Composable (LogSentMessage) -> Unit, onCopy: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -198,7 +254,6 @@ fun LogReaderHeaderRow(m: LogSentMessage, pill: @Composable (LogSentMessage) -> 
     }
 }
 
-/** 时间标记居中胶囊（文字 = 片段原文，含【时间 · …】）+ 右侧「 #N」。 */
 @Composable
 private fun TimePillRow(text: AnnotatedString, index: Int) {
     val accent = AppTheme.colors.accent.text
@@ -219,7 +274,6 @@ private fun TimePillRow(text: AnnotatedString, index: Int) {
     }
 }
 
-/** 「App 附加」虚线框（原图纸四 AddedBox 视觉逐值不变·正文可选中 + 高亮）。 */
 @Composable
 private fun AddedBox(piece: LogSentPiece.Added, text: AnnotatedString) {
     val accent = AppTheme.colors.accent.text
@@ -227,7 +281,7 @@ private fun AddedBox(piece: LogSentPiece.Added, text: AnnotatedString) {
         Modifier.fillMaxWidth()
             .clip(AppTheme.shapes.small)
             .background(AppTheme.colors.accent.primary.copy(alpha = 0.10f))
-            .drawBehind { dashedOutline(accent, 8.dp.toPx()) } // = AppShapes.small 的圆角
+            .drawBehind { dashedOutline(accent, 8.dp.toPx()) }
             .padding(horizontal = AppSpacing.s, vertical = AppSpacing.xs),
     ) {
         Text(
@@ -243,7 +297,6 @@ private fun AddedBox(piece: LogSentPiece.Added, text: AnnotatedString) {
     }
 }
 
-/** 1dp 虚线圆角描边（dash 4 / 4dp）：附加框与时间胶囊共用。 */
 private fun DrawScope.dashedOutline(color: Color, corner: Float) {
     val w = 1.dp.toPx()
     drawRoundRect(
@@ -253,7 +306,6 @@ private fun DrawScope.dashedOutline(color: Color, corner: Float) {
     )
 }
 
-/** 目录一节：箭头 + 节名（未分段 → 「未分段内容（世界书等）」）+（「这段变了」）+ 字数；点击开合。 */
 @Composable
 private fun SectionRow(section: LogOutlineSection, open: Boolean, onToggle: () -> Unit) {
     val colors = AppTheme.colors
@@ -284,10 +336,6 @@ private fun SectionRow(section: LogOutlineSection, open: Boolean, onToggle: () -
     }
 }
 
-/**
- * 强调色文字钮行（触达 ≥ 48dp·settingsRowSubtitle W640·accent.text）：「展开 / 收起」（原图纸四展开钮逐值不变）与目录
- * 「展开全部原文 / 收起」共用；[start] = 文字起点缩进，[label] = 读屏动作名（null = 不设）。
- */
 @Composable
 private fun TextButtonRow(text: String, modifier: Modifier, start: Dp, label: String?, onClick: () -> Unit) {
     Box(

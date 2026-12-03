@@ -40,6 +40,7 @@ data class SettingsHubSnapshot(
     val activeNotifCategoryCount: Int? = null,
     val autoBackupEnabled: Boolean = false,
     val lastBackupAt: Long = 0L,
+    val recentFailures24h: Int = 0,
 )
 
 /** 纯逻辑映射出的行尾回显描述：资源串或字面量 + 可选警示色标记。 */
@@ -145,6 +146,21 @@ fun trailingValueFor(
         )
         else -> SettingsHubTrailingValue(
             textRes = if (snapshot.notificationsEnabled) R.string.settings_state_on else R.string.settings_state_off,
+        )
+    }
+    SettingsHubEntry.STATUS_AND_LOG -> when {
+        snapshot.recentFailures24h > 0 -> SettingsHubTrailingValue(
+            textRes = R.string.slog_hub_sub_fail,
+            formatArgs = listOf(snapshot.recentFailures24h),
+            warning = true,
+        )
+        !isBatteryExempt -> SettingsHubTrailingValue(
+            textRes = R.string.slog_hub_sub_bg_warn,
+            warning = true,
+        )
+        else -> SettingsHubTrailingValue(
+            textRes = R.string.slog_hub_sub_ok,
+            warning = false,
         )
     }
     SettingsHubEntry.BACKUP -> when {

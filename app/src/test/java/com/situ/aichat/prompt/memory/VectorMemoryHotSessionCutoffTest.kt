@@ -34,7 +34,7 @@ class VectorMemoryHotSessionCutoffTest {
 
     @Before
     fun setUp() {
-        service = VectorMemoryService(messageDao, conversationDao, embedder, archiveIndex, ourDayIndex)
+        service = VectorMemoryService(messageDao, conversationDao, embedder, archiveIndex, ourDayIndex, mockk(relaxed = true))
         every { embedder.embed(queryText) } returns vec
         coEvery { archiveIndex.retrieval(any(), any(), any()) } returns
             MeetingArchiveVectorService.Retrieval(emptyList(), emptySet())

@@ -83,18 +83,8 @@ enum class StoryEditableField(
     SCENE_BEATS("sceneBeats", StoryFieldKind.CRAFT_TRI, R.string.story_field_beats_name),
     TASTE_PROFILE("tasteProfile", StoryFieldKind.CRAFT_TRI, R.string.story_field_taste_name),
 
-    // ── 档案组（档案 Tab·顺序 = 图纸 §4.2 的 ①③④⑤⑥⑦⑧）──
-    OUTLINE("storyOutline", StoryFieldKind.ARCHIVE, R.string.story_field_outline_name),
-
-    /** 卡①第二行（R1 复核 D-9 修复·旧设定屏「当前剧情弧线」编辑口回归）：注入端=前情回顾「## 当前剧情弧线」段与弧线大纲「上一个弧线概述」段。 */
-    CURRENT_ARC("currentArc", StoryFieldKind.ARCHIVE, R.string.story_settings_arc_title),
-    INTIMACY("intimacyLedger", StoryFieldKind.ARCHIVE, R.string.story_field_intimacy_name),
-    SCENE_LEDGER("sceneLedger", StoryFieldKind.ARCHIVE, R.string.story_field_scene_ledger_name),
-    SCENE_STATE("sceneState", StoryFieldKind.ARCHIVE, R.string.story_field_scene_state_name),
-    CHARACTER_STATES("characterStates", StoryFieldKind.ARCHIVE, R.string.story_field_states_name),
-    OPEN_THREADS("openThreads", StoryFieldKind.ARCHIVE, R.string.story_field_threads_name),
-    SUMMARY("storySummary", StoryFieldKind.ARCHIVE, R.string.story_field_summary_name),
-    BIBLE("storyBible", StoryFieldKind.ARCHIVE, R.string.story_field_bible_name),
+    // ── 档案组（卷三：9 项旧档案归一为单源 MASTER_ARCHIVE）──
+    MASTER_ARCHIVE("masterArchive", StoryFieldKind.ARCHIVE, R.string.story_field_master_archive_name),
     ;
 
     /**
@@ -104,15 +94,7 @@ enum class StoryEditableField(
      *   传 null = 本函数自己解，与不传这个参数的老调用点**逐字节等价**。
      */
     fun currentValue(story: StoryEntity, prompts: CustomStoryPrompts? = null): String? = when (this) {
-        OUTLINE -> story.storyOutline
-        CURRENT_ARC -> story.currentArc
-        INTIMACY -> story.intimacyLedger
-        SCENE_LEDGER -> story.sceneLedger
-        SCENE_STATE -> story.sceneState
-        CHARACTER_STATES -> story.characterStates
-        OPEN_THREADS -> story.openThreads
-        SUMMARY -> story.storySummary
-        BIBLE -> story.storyBible
+        MASTER_ARCHIVE -> story.storyMasterArchive
         else -> (prompts ?: CustomStoryPrompts.decode(story.customPromptsJson))?.let { craftValue(it) }
     }
 

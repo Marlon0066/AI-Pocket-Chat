@@ -84,14 +84,6 @@ class StoryReadingProgressStore @Inject constructor(
 
     fun setFontSizeIndex(index: Int) = prefs.edit { putInt(KEY_FONT_SIZE_INDEX, index) }
 
-    /**
-     * 每部故事「更新提醒」总闸（追更解锁通知·默认开·ST7c 契约 §6.5 更新与解锁）。关 = 不为该故事排解锁通知
-     * （[com.situ.aichat.story.StoryUnlockNotificationScheduler.scheduleUnlock] 处 gate）。per-story 键，无需 DB 迁移。
-     */
-    fun unlockReminderEnabled(storyId: String): Boolean = prefs.getBoolean(REMINDER_PREFIX + storyId, true)
-
-    fun setUnlockReminderEnabled(storyId: String, enabled: Boolean) = prefs.edit { putBoolean(REMINDER_PREFIX + storyId, enabled) }
-
     // MARK: - 章节内滚动位置（11.1i，1:1 iOS saveScrollOffset/loadScrollOffset，Compose 模型映射见 StoryScrollRestoreLogic）
 
     /**
@@ -139,6 +131,5 @@ class StoryReadingProgressStore @Inject constructor(
         const val SCROLL_CHAPTER_SUFFIX = ".chapter"
         const val KEY_READING_ANIMATIONS = "storyReading.animationsEnabled"
         const val KEY_FONT_SIZE_INDEX = "storyReading.fontSizeIndex"
-        const val REMINDER_PREFIX = "storyReading.reminder."
     }
 }

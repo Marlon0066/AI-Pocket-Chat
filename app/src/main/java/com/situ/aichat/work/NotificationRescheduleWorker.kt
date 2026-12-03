@@ -9,7 +9,6 @@ import com.situ.aichat.meeting.MeetupNotificationService
 import com.situ.aichat.notification.CalendarNotificationScheduler
 import com.situ.aichat.notification.NotificationScheduler
 import com.situ.aichat.pet.PetReminderScheduler
-import com.situ.aichat.story.StoryUnlockNotificationScheduler
 import com.situ.aichat.world.notify.WorldNotifyService
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -24,9 +23,6 @@ import dagger.assisted.AssistedInject
  *
  * P6.3：同时重排**日历事件通知**（[CalendarNotificationScheduler]）——精确闹钟同样不跨重启保留，
  * 故开机 / 每日 / 启动都需重烤一遍。
- *
- * P11 11.1g：同时重排**故事章节解锁通知**（[StoryUnlockNotificationScheduler]）——精确闹钟不跨重启，
- * 开机后按 DB 里仍未解锁的章重烤（对齐 iOS `UNCalendarNotificationTrigger` 跨重启存活；回前台另有 g-2 兜底）。
  *
  * 13.7c：同时重排**宠物饿/病提醒**（[PetReminderScheduler]）——精确闹钟不跨重启，开机后按宠物当前状态预测重烤
  * （前台另有 [com.situ.aichat.pet.PetReminderSync] 兜：无 UI 进程的开机场景靠本 worker）。
@@ -45,7 +41,6 @@ class NotificationRescheduleWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val scheduler: NotificationScheduler,
     private val calendarNotificationScheduler: CalendarNotificationScheduler,
-    private val storyUnlockNotificationScheduler: StoryUnlockNotificationScheduler,
     private val petReminderScheduler: PetReminderScheduler,
     private val meetupNotificationService: MeetupNotificationService,
     private val worldNotifyService: WorldNotifyService,
@@ -54,7 +49,6 @@ class NotificationRescheduleWorker @AssistedInject constructor(
     override suspend fun doWork(): Result = try {
         scheduler.scheduleAll()
         calendarNotificationScheduler.refreshForForeground()
-        storyUnlockNotificationScheduler.refreshAllUnlockNotifications(System.currentTimeMillis())
         petReminderScheduler.rescheduleAll()
         meetupNotificationService.rescheduleAll()
         worldNotifyService.rescheduleArrivals(System.currentTimeMillis())

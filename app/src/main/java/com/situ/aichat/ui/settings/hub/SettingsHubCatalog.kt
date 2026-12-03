@@ -24,7 +24,7 @@ enum class SettingsHubGroup(@param:StringRes val titleRes: Int) {
 }
 
 /**
- * 设置主页全部 15 个入口（2 大卡 + 11 分组 = 13 核心 + 2 页脚）唯一真相源。
+ * 设置主页全部 16 个入口（2 大卡 + 12 分组 = 14 核心 + 2 页脚）唯一真相源。
  * 全族使用自绘 1.7px 圆头线性图标，0 处 `Icons.Filled.*`（卷二 §4.1 / §9）。
  */
 enum class SettingsHubEntry(
@@ -120,13 +120,20 @@ enum class SettingsHubEntry(
         keywordsRes = R.array.settings_kw_story,
     ),
 
-    // ── ④ 系统与数据（2）──
+    // ── ④ 系统与数据（3）──
     NOTIFICATIONS(
         group = SettingsHubGroup.SYSTEM_AND_DATA,
         titleRes = R.string.notif_bg_page_title,
         icon = AppMomentIcons.Bell,
         tileTone = LiuliTileTone.Gold,
         keywordsRes = R.array.settings_kw_notifications,
+    ),
+    STATUS_AND_LOG(
+        group = SettingsHubGroup.SYSTEM_AND_DATA,
+        titleRes = R.string.slog_title,
+        icon = AppSettingsIcons.StatusPulse,
+        tileTone = LiuliTileTone.Mint,
+        keywordsRes = R.array.settings_kw_status_and_log,
     ),
     BACKUP(
         group = SettingsHubGroup.SYSTEM_AND_DATA,

@@ -19,6 +19,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * D-3 上下文日志 UI 共享件 + 取值口径（状态圈 / 时间·耗时格式 / 主名与来源徽标判定）。
@@ -64,4 +65,25 @@ fun StatusGlyph(isSuccess: Boolean, modifier: Modifier = Modifier) {
             modifier = Modifier.size(15.dp),
         )
     }
+}
+
+/** 缓存命中率汇总（供省钱卡 `CacheSaverCardState` 共用）：[ratePercent] 四舍五入整数百分比，[entryCount] 参与条目数。 */
+data class CacheSummary(val ratePercent: Int, val entryCount: Int)
+
+/** 加权聚合有效成功请求的缓存命中率（无有效样本返回 null）。 */
+internal fun cacheSummaryOf(entries: List<LogListRow>): CacheSummary? {
+    var hit = 0L
+    var miss = 0L
+    var count = 0
+    for (e in entries) {
+        if (!e.isSuccess) continue
+        val h = e.cacheHitTokens
+        val m = e.cacheMissTokens
+        if (h + m <= 0) continue
+        hit += h
+        miss += m
+        count++
+    }
+    if (count == 0) return null
+    return CacheSummary(ratePercent = (hit * 100.0 / (hit + miss)).roundToInt(), entryCount = count)
 }

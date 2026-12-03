@@ -175,20 +175,15 @@ object StoryCraftSections {
     }
 
     /**
-     * 主节拍段（物料 A / 全局 / 本书覆盖三选一）+ 段尾的台账提醒（物料 G·图纸 J7 寄生在此段尾——
-     * 本书关掉主节拍时提醒随之消失，不另起孤段）。
-     *
-     * @param sceneLedger 故事的场景台账（空 = 还没写过重点场景 → 无提醒）
+     * 主节拍段（物料 A / 全局 / 本书覆盖三选一）。
      */
     fun appendSceneBeats(
         lines: MutableList<String>,
         story: StoryEntity,
         globalSceneBeats: String?,
-        sceneLedger: String?,
     ) {
         val beats = resolvedSceneBeats(story, globalSceneBeats) ?: return
         lines.add(beats)
-        StoryLedgers.latestSceneLine(sceneLedger)?.let { lines.add(sceneLedgerReminder(it)) }
         lines.add("")
     }
 

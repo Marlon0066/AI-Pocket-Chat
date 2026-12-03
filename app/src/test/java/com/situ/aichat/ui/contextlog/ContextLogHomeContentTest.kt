@@ -1,167 +1,195 @@
 package com.situ.aichat.ui.contextlog
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.situ.aichat.R
+import com.situ.aichat.data.local.entity.LogDailyStatEntity
+import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.model.AppSkin
-import com.situ.aichat.diagnostics.FailureRateAlert
-import com.situ.aichat.diagnostics.LlmFailureKind
-import com.situ.aichat.diagnostics.LogCategory
+import com.situ.aichat.diagnostics.BgWorkHealthSnapshot
 import com.situ.aichat.diagnostics.LogListRow
 import com.situ.aichat.diagnostics.LogSource
-import com.situ.aichat.ui.contextlog.model.LogCharacterRowModel
-import com.situ.aichat.ui.contextlog.model.LogConversationTabState
-import com.situ.aichat.ui.contextlog.model.LogDayKind
+import com.situ.aichat.prompt.memory.TextEmbedder
+import com.situ.aichat.ui.contextlog.LogPageFixtures.at
+import com.situ.aichat.ui.contextlog.model.LogFeedFilter
 import com.situ.aichat.ui.contextlog.model.LogHomeTab
-import com.situ.aichat.ui.contextlog.model.LogTodayStats
-import com.situ.aichat.ui.contextlog.model.LogTrendState
-import com.situ.aichat.ui.contextlog.model.SYSTEM_KEY
 import com.situ.aichat.ui.contextlog.model.TrendRange
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * T2-7 / T2-8（四期·图纸四 §4.1·内容层）：按对话四格 / 角色行元信息三种日格式逐字 / 失败药丸 / 系统任务行 / 告警类名后缀；
- * 分段点选；全部流水失败行「类名 · 短句」与原因芯片；趋势范围芯片与空态；「⋯」菜单两项。用例写在这里，两张脸各一个子类
- * （琉璃子类在 `ui/liuli/contextlog`）；唯一的脸差 = 今天四格的读法（[assertTodayStats]）。
+ * T2-3 / T2-4（状态与日志重构·卷二 §4.1–§4.4·E1 / E8）：
+ * 暖陶与琉璃首页共用用例：三段切换（动态 / 体检 / 趋势）、顶部详录关闭条切换开关与点 × 隐藏、
+ * 搜索空态详录关一键开启、管理半屏弹层二次确认（清空全文 / 全部清空）。
  */
 internal abstract class LogHomeContentCases : LogPageTestBase() {
 
     @Composable
     abstract fun Content(
         state: ContextLogHomeUiState,
-        onOpenCharacter: (String) -> Unit,
-        onOpenEntry: (Long, Boolean) -> Unit,
-        onOpenSettings: () -> Unit,
+        onOpenEntry: (Long) -> Unit,
         onSelectTab: (LogHomeTab) -> Unit,
-        onCategory: (LogCategory) -> Unit,
-        onReason: (LlmFailureKind?) -> Unit,
-        onRange: (TrendRange) -> Unit,
-        onShowFailures: () -> Unit,
+        onSelectFilter: (LogFeedFilter) -> Unit,
+        onSetDetailEnabled: (Boolean) -> Unit,
+        onPurgeFullText: () -> Unit,
         onClearAll: () -> Unit,
     )
 
-    /** 今天四格：暖陶逐格是字，琉璃统计卡整卡一句读屏文案。 */
-    abstract fun assertTodayStats()
+    private fun res(id: Int): String = RuntimeEnvironment.getApplication().getString(id)
 
-    private fun at(d: Int, h: Int, m: Int = 0) = LogPageFixtures.at(d, h, m)
-
-    private fun row(key: String, name: String, last: Long, day: LogDayKind, turns: Int = 0, voice: Int = 0, bg: Int = 0, rate: Int? = null, failures: Int = 0, top: List<String> = emptyList(), calls: Int = 0) =
-        LogCharacterRowModel(key, name, null, last, day, turns, voice, bg, rate, failures, top, calls)
-
-    private val conversation = LogConversationTabState(
-        empty = false,
-        today = LogTodayStats(calls = 46, failures = 2, cacheRatePercent = 18, totalTokens = 382_000),
-        characters = listOf(
-            row("a", "林晚", at(27, 21, 52), LogDayKind.TODAY, turns = 12, voice = 1, bg = 3, rate = 41, failures = 2),
-            row("b", "阿来", at(26, 21, 5), LogDayKind.YESTERDAY, turns = 3),
-            row("name:旧人", "旧人", at(20, 10), LogDayKind.EARLIER, bg = 2),
+    private fun sampleState(
+        tab: LogHomeTab = LogHomeTab.FEED,
+        detailEnabled: Boolean = false,
+        searchActive: Boolean = false,
+        searchQuery: String = "",
+        rows: List<LogListRow> = listOf(
+            LogListRow(
+                id = 11, timestampMillis = at(27, 21, 50), characterName = "林晚", modelName = "deepseek-chat",
+                isSuccess = true, source = LogSource.CHAT, messageCount = 8, durationMillis = 1_500,
+                cacheHitTokens = 800, cacheMissTokens = 200,
+            ),
+            LogListRow(
+                id = 12, timestampMillis = at(27, 21, 51), characterName = "林晚", modelName = "deepseek-chat",
+                isSuccess = false, source = LogSource.DIARY_GENERATION, failureKind = "network",
+            ),
         ),
-        system = row(SYSTEM_KEY, "", at(27, 5), LogDayKind.TODAY, bg = 5, top = listOf(LogSource.DIARY_GENERATION, LogSource.MOMENT_POST), calls = 5),
-    )
+    ): ContextLogHomeUiState {
+        val today = "2026-09-27"
+        val stats = listOf(
+            LogDailyStatEntity(today, "deepseek-chat", LogSource.CHAT, calls = 5, failures = 0, promptTokens = 1000, completionTokens = 200, cacheHitTokens = 800, cacheMissTokens = 200),
+        )
+        return buildUnifiedHomeUiState(
+            rows = rows,
+            stats = stats,
+            characters = emptyList(),
+            settings = AppSettings(logDetailEnabled = detailEnabled, logRetentionCount = 200),
+            activeConfigLabel = "DeepSeek · deepseek-chat",
+            embedderState = TextEmbedder.LoadState.NOT_ATTEMPTED,
+            systemEnv = SystemEnvState(isBatteryExempt = true, notificationsGranted = true),
+            rememberedRaw = tab.raw,
+            tabOverride = tab,
+            feedFilter = LogFeedFilter.ALL,
+            selectedCharacterKey = null,
+            trendRange = TrendRange.WEEK,
+            selectedTrendDayIndex = -1,
+            searchActive = searchActive,
+            searchQuery = searchQuery,
+            searchLoading = false,
+            searchResults = emptyList(),
+            todayKey = today,
+            nowMillis = at(27, 22, 0),
+            zone = LogPageFixtures.zone,
+        )
+    }
 
-    private fun show(state: ContextLogHomeUiState) = host {
+    private fun show(initial: ContextLogHomeUiState) = host {
+        var state by remember { mutableStateOf(initial) }
         Content(
             state = state,
-            onOpenCharacter = { events += "char:$it" },
-            onOpenEntry = { id, failed -> events += "entry:$id:$failed" },
-            onOpenSettings = { events += "settings" },
-            onSelectTab = { events += "tab:${it.raw}" },
-            onCategory = { events += "cat:${it.name}" },
-            onReason = { events += "reason:${it?.raw}" },
-            onRange = { events += "range:${it.name}" },
-            onShowFailures = { events += "failures" },
+            onOpenEntry = { events += "entry:$it" },
+            onSelectTab = { next ->
+                events += "tab:${next.raw}"
+                state = state.copy(tab = next)
+            },
+            onSelectFilter = { f ->
+                events += "filter:${f.name}"
+                state = state.copy(feedFilter = f)
+            },
+            onSetDetailEnabled = { on ->
+                events += "detail:$on"
+                state = state.copy(detailEnabled = on)
+            },
+            onPurgeFullText = { events += "purge" },
             onClearAll = { events += "clear" },
         )
     }
 
     @Test
-    fun conversation_statsRowsMetaPillSystemAlert() {
-        show(
-            ContextLogHomeUiState(
-                loaded = true, conversation = conversation,
-                // 按对话读自己的告警（复核 R1：恒对全量算，不随全部流水的「失败」筛选隐去）；flow 里的故意留空
-                conversationAlerts = listOf(FailureRateAlert(LogSource.STORY_GENERATION, 3, 4, 75)),
-                flow = ContextLogUiState(loaded = true),
-                alertKinds = mapOf(LogSource.STORY_GENERATION to LlmFailureKind.TIMEOUT),
+    fun tabs_switchBetweenFeedHealthAndTrend() {
+        show(sampleState(tab = LogHomeTab.FEED, detailEnabled = true))
+        assertTrue("动态流默认渲染记录", compose.onAllNodes(hasText("林晚", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+
+        compose.onNodeWithText(res(R.string.slog_tab_health), useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertTrue(events.contains("tab:health"))
+        assertTrue("体检段显示后台模块", compose.onAllNodesWithText(res(R.string.slog_health_bg_title), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+
+        compose.onNodeWithText(res(R.string.slog_tab_trend), useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertTrue(events.contains("tab:trend"))
+        assertTrue("趋势段显示近 7 天", compose.onAllNodesWithText(res(R.string.slog_trend_range_7d), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun detailBanner_toggleAndDismiss() {
+        show(sampleState(detailEnabled = false))
+        val bannerTitle = res(R.string.slog_detail_banner_title)
+        assertEquals(1, count(bannerTitle))
+
+        // 点关闭钮 × → 隐藏横幅
+        compose.onNodeWithContentDescription(res(R.string.slog_detail_banner_dismiss)).performClick()
+        compose.waitForIdle()
+        assertEquals(0, count(bannerTitle))
+    }
+
+    @Test
+    fun detailBanner_switchEnablesDetail() {
+        show(sampleState(detailEnabled = false))
+        compose.onNode(isToggleable()).performClick()
+        compose.waitForIdle()
+        assertTrue(events.contains("detail:true"))
+    }
+
+    @Test
+    fun searchEmpty_detailOffShowsOneTapEnable() {
+        show(sampleState(detailEnabled = false, searchActive = true, searchQuery = "猫咪"))
+        assertEquals(1, count(res(R.string.logv2_search_empty_detail_off)))
+        compose.onNodeWithText(res(R.string.slog_entry_turn_on_detail), useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertTrue(events.contains("detail:true"))
+    }
+
+    @Test
+    fun manageSheet_doubleConfirmClearAll() {
+        show(sampleState(detailEnabled = true))
+        compose.onNodeWithContentDescription(res(R.string.slog_action_manage)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(res(R.string.slog_manage_clear_title), useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        // 二次确认框弹出前不触发清空
+        assertTrue(events.none { it == "clear" })
+        compose.onNodeWithText(res(R.string.slog_manage_confirm_clear), useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertTrue(events.contains("clear"))
+    }
+
+    @Test
+    fun healthTab_failedToInspect_showsInspectFailedInsteadOfOk() {
+        val base = sampleState(tab = LogHomeTab.HEALTH, detailEnabled = true)
+        val broken = base.copy(
+            health = base.health.copy(
+                phoneSurvival = base.health.phoneSurvival.copy(
+                    bgSnapshot = BgWorkHealthSnapshot(failedToInspect = true),
+                ),
             ),
         )
-        for (t in listOf("今天", "角色", "不属于具体角色", "系统任务")) {
-            assertEquals("「$t」", 1, count(t))
-        }
-        assertTodayStats()
-        assertEquals(1, count("今天 12 轮 · 语音通话 1 次 · 后台 3 次"))
-        assertEquals(1, count("昨天 21:05 · 3 轮"))
-        assertEquals(1, count("9月20日 · 后台 2 次"))
-        assertEquals(1, count("日记生成、朋友圈动态等 · 今天 5 次"))
-        assertEquals(1, count("2 失败"))
-        assertEquals(1, count("41%"))
-        assertEquals("阿来 / 旧人 / 系统任务都没报缓存", 3, count("—"))
-        assertEquals(3, count("缓存"))
-        assertEquals("告警行接「 · 类名」", 1, count("「故事生成」失败 3/4（75%） · 超时"))
-        compose.onNodeWithText("林晚").performClick()
-        compose.onNodeWithText("系统任务").performClick()
-        compose.onNodeWithText("查看失败 ›", useUnmergedTree = true).performClick()
-        assertEquals(listOf("char:a", "char:$SYSTEM_KEY", "failures"), events)
-    }
-
-    @Test
-    fun notLoaded_nothingUnderTabs_andTabClick() {
-        show(ContextLogHomeUiState(loaded = false, conversation = LogConversationTabState(empty = true)))
-        assertEquals(0, count("还没有任何调用日志"))
-        compose.onNodeWithText("趋势").performClick()
-        assertEquals(listOf("tab:trend"), events)
-    }
-
-    @Test
-    fun emptyConversation() {
-        show(ContextLogHomeUiState(loaded = true, conversation = LogConversationTabState(empty = true)))
-        assertEquals(1, count("还没有任何调用日志"))
-    }
-
-    @Test
-    fun flow_failureLineAndReasonChips() {
-        val failed = LogListRow(id = 7, timestampMillis = at(27, 21, 33), characterName = "小满", modelName = "deepseek-v4-flash", isSuccess = false, failureKind = "insufficient_balance", errorMessage = "HTTP 402")
-        show(
-            ContextLogHomeUiState(
-                loaded = true, tab = LogHomeTab.FLOW,
-                flow = ContextLogUiState(entries = listOf(failed), category = LogCategory.FAILED, loaded = true, detailEnabled = true),
-                reasonChips = listOf(LlmFailureKind.INSUFFICIENT_BALANCE to 1),
-                flowEntries = listOf(failed),
-            ),
-        )
-        assertEquals(1, count("余额不足 · 服务商说余额不够了，去充值或换 key"))
-        assertEquals("原始报错不再上卡", 0, count("HTTP 402"))
-        assertEquals(1, count("全部原因 1"))
-        assertEquals(1, count("余额不足 1"))
-        compose.onNodeWithText("余额不足 1").performClick()
-        compose.onNodeWithText("小满").performClick()
-        assertEquals(listOf("reason:insufficient_balance", "entry:7:true"), events)
-    }
-
-    @Test
-    fun trend_rangeChipsAndEmpty() {
-        show(ContextLogHomeUiState(loaded = true, tab = LogHomeTab.TREND, trend = LogTrendState(range = TrendRange.WEEK, empty = true)))
-        assertEquals(1, count("近 7 天"))
-        assertEquals(1, count("这段时间还没有调用记录"))
-        compose.onNodeWithText("近 30 天").performClick()
-        assertEquals(listOf("range:MONTH"), events)
-    }
-
-    @Test
-    fun moreMenu_settingsAndClearConfirm() {
-        show(ContextLogHomeUiState(loaded = true, conversation = conversation))
-        compose.onNodeWithContentDescription("更多").performClick()
-        compose.onNodeWithText("保留设置").performClick()
-        compose.onNodeWithContentDescription("更多").performClick()
-        compose.onNodeWithText("清空全部").performClick()
-        compose.onNodeWithText("清空全部日志？").assertExists()
-        compose.onNodeWithText("清空").performClick()
-        assertEquals(listOf("settings", "clear"), events)
+        show(broken)
+        assertEquals(1, count(res(R.string.logv2_health_bg_sched_inspect_failed)))
+        assertEquals(0, count(res(R.string.slog_health_bg_sched_ok)))
     }
 }
 
@@ -170,21 +198,33 @@ internal abstract class LogHomeContentCases : LogPageTestBase() {
 internal class ContextLogHomeContentTest : LogHomeContentCases() {
     override val skin = AppSkin.CLAY
 
-    override fun assertTodayStats() {
-        for (t in listOf("46", "2", "18%", "38.2万", "调用", "失败", "缓存命中", "token")) assertEquals("「$t」", 1, count(t))
-    }
-
     @Composable
     override fun Content(
         state: ContextLogHomeUiState,
-        onOpenCharacter: (String) -> Unit,
-        onOpenEntry: (Long, Boolean) -> Unit,
-        onOpenSettings: () -> Unit,
+        onOpenEntry: (Long) -> Unit,
         onSelectTab: (LogHomeTab) -> Unit,
-        onCategory: (LogCategory) -> Unit,
-        onReason: (LlmFailureKind?) -> Unit,
-        onRange: (TrendRange) -> Unit,
-        onShowFailures: () -> Unit,
+        onSelectFilter: (LogFeedFilter) -> Unit,
+        onSetDetailEnabled: (Boolean) -> Unit,
+        onPurgeFullText: () -> Unit,
         onClearAll: () -> Unit,
-    ) = ContextLogHomeContent(state, {}, onOpenCharacter, onOpenEntry, onOpenSettings, onSelectTab, onCategory, onReason, onRange, onShowFailures, onClearAll)
+    ) = ContextLogHomeContent(
+        state = state,
+        onBack = {},
+        onOpenEntry = onOpenEntry,
+        onOpenApiSettings = {},
+        onOpenSaver = {},
+        onOpenPerfCollect = {},
+        onSelectTab = onSelectTab,
+        onSelectFilter = onSelectFilter,
+        onSelectCharacter = {},
+        onSelectTrendRange = {},
+        onSelectTrendDay = {},
+        onOpenSearch = {},
+        onCloseSearch = {},
+        onSearchQueryChange = {},
+        onSetDetailEnabled = onSetDetailEnabled,
+        onCommitRetention = {},
+        onPurgeFullText = onPurgeFullText,
+        onClearAll = onClearAll,
+    )
 }

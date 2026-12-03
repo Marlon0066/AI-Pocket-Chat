@@ -107,4 +107,26 @@ class UserStoryTemplatePayloadTest {
     @Test fun 上限常量锁定二十() {
         assertEquals(20, UserStoryTemplatePayload.MAX_USER_TEMPLATES)
     }
+
+    @Test fun overlaidOnTemplate_保留场面节拍与口味画像_不抄写退役章末选项() {
+        val tpl = CustomStoryPrompts(
+            genreTechniques = "模板技法",
+            writerIdentity = "模板身份",
+            writingRules = "模板规则",
+            pacingPreference = "模板节奏",
+            bannedExpressions = "模板忌口",
+            sceneBeats = "模板节拍",
+            tasteProfile = "模板画像",
+            chapterChoicesEnabled = true,
+        )
+        val merged = CustomStoryPrompts(writerIdentity = "新身份").overlaidOnTemplate(tpl)
+        assertEquals("新身份", merged.writerIdentity)
+        assertEquals("模板技法", merged.genreTechniques)
+        assertEquals("模板规则", merged.writingRules)
+        assertEquals("模板节奏", merged.pacingPreference)
+        assertEquals("模板忌口", merged.bannedExpressions)
+        assertEquals("模板节拍", merged.sceneBeats)
+        assertEquals("模板画像", merged.tasteProfile)
+        assertNull("退役章末选项字段不再由模板透传", merged.chapterChoicesEnabled)
+    }
 }

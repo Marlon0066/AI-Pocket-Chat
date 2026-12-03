@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -103,6 +104,7 @@ fun readerFilterLabel(filter: LogReaderFilter, entry: LogEntryEntity): String = 
     LogReaderFilter.SYSTEM -> stringResource(R.string.clog_reader_legend_system)
     LogReaderFilter.USER -> stringResource(R.string.clog_role_user)
     LogReaderFilter.ASSISTANT -> readerCharacterName(entry)
+    LogReaderFilter.STRUCTURED -> stringResource(R.string.logv2_reader_filter_structured)
     LogReaderFilter.ADDED -> stringResource(R.string.clog_reader_legend_added)
     LogReaderFilter.TOOL -> stringResource(R.string.clog_role_tool)
 }
@@ -189,5 +191,22 @@ private fun CutNavRow(frame: LogMapCut, onOpenMap: () -> Unit) {
         Spacer(Modifier.width(AppSpacing.s))
         Text(openMap, style = AppTheme.typography.settingsRowValue, color = accent)
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(14.dp), tint = accent)
+    }
+}
+
+/** 发送改写说明内芯（暖陶 LogNotice 与琉璃 LiuliLogNotice 共用）。 */
+@Composable
+fun LogAdaptationNoticeBody(a: com.situ.aichat.diagnostics.LogSendAdaptation?) {
+    val fg = AppTheme.colors.status.onInfo
+    when {
+        a == null -> Text(stringResource(R.string.clog_sent_none), style = AppTheme.typography.secondary, color = fg)
+        a.asIs -> Text(stringResource(R.string.clog_sent_asis), style = AppTheme.typography.secondary, color = fg)
+        adaptedCount(a) == 0 -> Text(stringResource(R.string.clog_sent_sub_asis), style = AppTheme.typography.secondary, color = fg)
+        else -> {
+            Text(stringResource(R.string.clog_sent_adapted_intro, adaptedCount(a)), style = AppTheme.typography.secondary, color = fg)
+            adaptedItems(a).forEachIndexed { i, (res, n) ->
+                Text("${i + 1}. " + stringResource(res, n), style = AppTheme.typography.secondary, color = fg, modifier = Modifier.padding(start = AppSpacing.l))
+            }
+        }
     }
 }

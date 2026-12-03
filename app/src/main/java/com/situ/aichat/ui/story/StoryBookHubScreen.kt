@@ -8,22 +8,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -35,7 +30,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.StoryEntity
-import com.situ.aichat.story.StoryArcPlanning
 import com.situ.aichat.ui.designsystem.AppButton
 import com.situ.aichat.ui.designsystem.AppButtonStyle
 import com.situ.aichat.ui.designsystem.AppDialog
@@ -45,39 +39,24 @@ import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTopBar
 import kotlinx.coroutines.launch
 
-/** 头部副行的三段拼装料（纯逻辑·空书两值皆 null → 副行只剩状态文案·E1）。 */
-internal data class StoryHubProgress(val chapterNumber: Int?, val arcIndex: Int?)
+/** 头部副行进度（卷三精简：仅最新章号，无弧序号）。 */
+internal data class StoryHubProgress(val chapterNumber: Int?)
 
-/** 副行取值：没有章就不报章号；有章且有弧起点才报「本弧第 K 章」（K 由既有变速箱纯函数算）。 */
-internal fun storyHubProgress(story: StoryEntity): StoryHubProgress {
-    val chapterNumber = story.cachedLatestChapterNumber?.takeIf { story.cachedChapterCount > 0 }
-    val arcStart = story.currentArcStartChapter
-    val arcIndex = if (chapterNumber != null && arcStart != null) {
-        StoryArcPlanning.arcIndex(arcStart, chapterNumber)
-    } else {
-        null
-    }
-    return StoryHubProgress(chapterNumber, arcIndex)
-}
+internal fun storyHubProgress(story: StoryEntity): StoryHubProgress =
+    StoryHubProgress(story.cachedLatestChapterNumber?.takeIf { story.cachedChapterCount > 0 })
 
 /** 「继续阅读」显隐：一章都没有的书没得读（E1）。 */
 internal fun storyHubShowContinue(story: StoryEntity): Boolean = story.cachedChapterCount > 0
 
 /**
- * 书页（故事二期卷二·提案 §8·mockup 屏 1/2）——**这本书全部资产的家**：
- * 头部（封面 + 书名 + 进度 + 继续阅读）+ 双 Tab（档案八节 / 设定四组）。
- *
- * 取代原「故事设定屏 + 独立圣经编辑屏」两处分裂面（审计 A2/D-10），路由名 `storySettings/{storyId}` 与
- * 两处调用点原样复用。关闭（顶栏返回 / 系统返回）落库草稿后再返回，**保存失败不返回**（沿用旧屏口径）。
+ * 随身剧组手账 / 书页（故事重构卷三 §4.1）：头部 + 双 Tab（故事总档 / 人物与设定）。
  */
 @Composable
 fun StoryBookHubScreen(
     onBack: () -> Unit,
-    /** 这本书没了（归档 / 删除 / 被别处删掉）→ 一路弹回书架，别退回一个空的章节列表。 */
     onStoryGone: () -> Unit,
     onOpenChapter: (String) -> Unit,
     onOpenField: (String) -> Unit,
-    /** 「全局写作偏好 →」→ App 设置的故事创作子屏（卷四：全局项已从书页迁走）。 */
     onOpenGlobalSettings: () -> Unit,
     viewModel: StorySettingsViewModel = hiltViewModel(),
 ) {
@@ -87,18 +66,16 @@ fun StoryBookHubScreen(
     val settings by viewModel.appSettings.collectAsStateWithLifecycle()
     val hasWorldBooks by viewModel.hasWorldBooks.collectAsStateWithLifecycle()
     val hasCreationConfig by viewModel.hasCreationConfig.collectAsStateWithLifecycle()
-    val reminderEnabled by viewModel.reminderEnabled.collectAsStateWithLifecycle()
     val templateCount by viewModel.userTemplateCount.collectAsStateWithLifecycle()
-    val regenerating by viewModel.regenerating.collectAsStateWithLifecycle()
+    val embeddedChapterCount by viewModel.embeddedChapterCount.collectAsStateWithLifecycle()
+    val consolidating by viewModel.consolidating.collectAsStateWithLifecycle()
+    val isGenerating by viewModel.isGenerating.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     StoryBookHubEffects(viewModel, story, onStoryGone)
 
-    // 关闭：落库草稿后返回（在屏幕协程内 await，避免 VM scope 被 pop 取消截断写入）；保存失败不返回。
     val close = rememberStoryHubClose(viewModel, scope, onBack)
-
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
-    var beatsDialog by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
     Scaffold(
@@ -122,24 +99,26 @@ fun StoryBookHubScreen(
                 options = listOf(0, 1),
                 selected = tabIndex,
                 onSelect = { tabIndex = it },
-                modifier = Modifier.padding(horizontal = AppSpacing.screenGutter), // 屏 gutter 恒 20（设计语言 §2.5 军规）
+                modifier = Modifier.padding(horizontal = AppSpacing.screenGutter),
                 label = { stringResource(storyHubTabLabelRes(it)) },
             )
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxWidth(),
-                // 屏 gutter 恒 20（设计语言 §2.5 军规）
                 contentPadding = PaddingValues(horizontal = AppSpacing.screenGutter, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (tabIndex == 0) {
                     storyHubArchiveItems(
                         story = s,
+                        globalArchiveInterval = settings.sanitizedStoryArchiveInterval,
+                        claudeCacheTtl = settings.storyClaudeCacheTtl,
+                        embeddedChapterCount = embeddedChapterCount,
+                        consolidating = consolidating,
+                        isGenerating = isGenerating,
                         onOpenField = { field -> onOpenField(field.key) },
-                        onOpenBeats = { beatsDialog = true },
-                        regenerating = regenerating,
-                        // 由屏幕协程 await（照 persist 房规）：VM scope 会随路由 pop 取消，重排要跑数十秒
-                        onRegenerateOutline = { scope.launch { viewModel.regenerateOutline() } },
+                        onConsolidate = { scope.launch { viewModel.consolidateMasterArchive() } },
+                        onSetIntervalOverride = viewModel::setArchiveIntervalOverride,
                     )
                 } else if (d != null) {
                     storyHubSettingsItems(
@@ -148,17 +127,12 @@ fun StoryBookHubScreen(
                         roles = roles,
                         globals = storyHubGlobals(settings),
                         hasWorldBooks = hasWorldBooks,
-                        reminderEnabled = reminderEnabled,
                         templateCount = templateCount,
                         callbacks = storyHubSettingsCallbacks(viewModel, scope, hasCreationConfig, onOpenField, onOpenGlobalSettings, onBack),
                     )
                 }
             }
         }
-    }
-
-    if (beatsDialog) {
-        BeatsReadOnlyDialog(story?.pendingChapterBeats.orEmpty()) { beatsDialog = false }
     }
 
     error?.let { msg ->
@@ -176,7 +150,6 @@ fun StoryBookHubScreen(
 @Composable
 internal fun StoryHubBookHeader(
     story: StoryEntity,
-    // 屏 gutter 恒 20（设计语言 §2.5 军规）
     modifier: Modifier = Modifier.fillMaxWidth().padding(start = AppSpacing.screenGutter, end = AppSpacing.screenGutter, top = 4.dp, bottom = 12.dp),
     continueButton: @Composable () -> Unit,
 ) {
@@ -200,23 +173,4 @@ internal fun StoryHubBookHeader(
         }
         if (storyHubShowContinue(story)) continueButton()
     }
-}
-
-/** 下一章节拍的只读全文弹窗（编辑收口在卷三导演台·本卷只看不改）。 */
-@Composable
-private fun BeatsReadOnlyDialog(beats: String, onDismiss: () -> Unit) {
-    AppDialog(
-        onDismissRequest = onDismiss,
-        title = stringResource(R.string.story_hub_beats_dialog_title),
-        confirmText = stringResource(R.string.action_close),
-        onConfirm = onDismiss,
-        content = {
-            Text(
-                beats,
-                style = AppTheme.typography.secondary,
-                color = AppTheme.colors.text.secondary,
-                modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-            )
-        },
-    )
 }

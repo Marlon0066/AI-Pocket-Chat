@@ -6,7 +6,6 @@ import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.StoryChapterEntity
 import com.situ.aichat.data.local.entity.StoryEntity
 import com.situ.aichat.data.repository.StoryRepository
-import com.situ.aichat.story.StoryArchiver
 import com.situ.aichat.story.StoryChapterDraft
 import com.situ.aichat.story.StoryGenerationService
 import com.situ.aichat.story.StoryGenerationTaskManager
@@ -112,7 +111,6 @@ class StoryReaderViewModelDraftTest {
         generationService,
         taskManager,
         readingProgressStore,
-        StoryArchiver(repository, taskManager),
     )
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()

@@ -28,10 +28,10 @@ class LogCategoryTest {
         assertEquals(listOf(LogCategory.GIFT), LogCategory.sourceFilterCategoriesFor(LogSource.GIFT_REACTION))
     }
 
-    /** 故事类目只含「故事生成」（G 件退役后不再有第二项）。 */
+    /** 故事类目含「故事生成」与「故事总档整理」（故事重构卷一 §3.4）。 */
     @Test
-    fun storyCategoryContainsOnlyGeneration() {
-        assertEquals(listOf(LogSource.STORY_GENERATION), LogCategory.STORY.sources)
+    fun storyCategoryContainsGenerationAndArchive() {
+        assertEquals(listOf(LogSource.STORY_GENERATION, LogSource.STORY_ARCHIVE), LogCategory.STORY.sources)
     }
 
     /** 安卓特有路径的归属（忙碌/恢复回复→对话；月薪/红包决策→分析；好感→礼物；见面记忆→记忆；宠物日记→日记）。 */

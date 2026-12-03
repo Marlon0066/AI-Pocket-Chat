@@ -83,6 +83,8 @@ class SettingsRepository @Inject constructor(
             // 全局场面节拍 / 口味画像（故事二期卷一）——三态同忌口，无键即 null，勿加 ?: 兜底。
             storySceneBeats = p[KEY_STORY_SCENE_BEATS],
             storyTasteProfile = p[KEY_STORY_TASTE_PROFILE],
+            storyArchiveInterval = p[KEY_STORY_ARCHIVE_INTERVAL] ?: AppSettings.DEFAULT_STORY_ARCHIVE_INTERVAL,
+            storyClaudeCacheTtl = p[KEY_STORY_CLAUDE_CACHE_TTL] ?: AppSettings.DEFAULT_STORY_CLAUDE_CACHE_TTL,
             // 子系统总开关（P12.1b 系统开关屏）——被各服务/PromptBuilder/ChatViewModel 读取以 gate 整个子系统。
             // 默认全 true（= 之前恒默认，向后兼容）。scheduleSystemEnabled 已在下方映射（沉浸快照也写它）。
             growthSystemEnabled = p[KEY_GROWTH_SYSTEM] ?: true,
@@ -280,6 +282,8 @@ class SettingsRepository @Inject constructor(
             s.storyBannedExpressions?.let { p[KEY_STORY_BANNED_EXPRESSIONS] = it } ?: p.remove(KEY_STORY_BANNED_EXPRESSIONS) // null=从未设置→移键，保三态
             s.storySceneBeats?.let { p[KEY_STORY_SCENE_BEATS] = it } ?: p.remove(KEY_STORY_SCENE_BEATS) // 同上：保三态
             s.storyTasteProfile?.let { p[KEY_STORY_TASTE_PROFILE] = it } ?: p.remove(KEY_STORY_TASTE_PROFILE) // 同上：保三态
+            p[KEY_STORY_ARCHIVE_INTERVAL] = s.storyArchiveInterval
+            p[KEY_STORY_CLAUDE_CACHE_TTL] = s.storyClaudeCacheTtl
             p[KEY_GROWTH_SYSTEM] = s.growthSystemEnabled
             p[KEY_GROWTH_ANALYSIS_INTERVAL] = s.growthAnalysisInterval
             p[KEY_GROWTH_LOG_MAX_COUNT] = s.growthLogMaxCount
@@ -629,6 +633,8 @@ class SettingsRepository @Inject constructor(
 
     /** 全局读者口味画像（故事二期卷一）。三态照存，口径同 [setStorySceneBeats]（本项无出厂默认，null 与 "" 都落到不注入）。 */
     suspend fun setStoryTasteProfile(text: String?) = dataStore.edit { if (text == null) it.remove(KEY_STORY_TASTE_PROFILE) else it[KEY_STORY_TASTE_PROFILE] = text }
+    suspend fun setStoryArchiveInterval(interval: Int) = dataStore.edit { it[KEY_STORY_ARCHIVE_INTERVAL] = interval.coerceIn(AppSettings.STORY_ARCHIVE_INTERVAL_MIN, AppSettings.STORY_ARCHIVE_INTERVAL_MAX) }
+    suspend fun setStoryClaudeCacheTtl(ttl: String) = dataStore.edit { it[KEY_STORY_CLAUDE_CACHE_TTL] = ttl }
 
     // MARK: - 内容过滤规则设置（14.3c；规则列表 JSON 整体覆盖式存取，对应 iOS ContentFilterService.saveRules）
 
@@ -994,6 +1000,8 @@ class SettingsRepository @Inject constructor(
         val KEY_STORY_BANNED_EXPRESSIONS = stringPreferencesKey("story_banned_expressions")
         val KEY_STORY_SCENE_BEATS = stringPreferencesKey("story_scene_beats")
         val KEY_STORY_TASTE_PROFILE = stringPreferencesKey("story_taste_profile")
+        val KEY_STORY_ARCHIVE_INTERVAL = intPreferencesKey("story_archive_interval")
+        val KEY_STORY_CLAUDE_CACHE_TTL = stringPreferencesKey("story_claude_cache_ttl")
         val KEY_GROWTH_SYSTEM = booleanPreferencesKey("growth_system_enabled")
         val KEY_GROWTH_ANALYSIS_INTERVAL = intPreferencesKey("growth_analysis_interval")
         val KEY_GROWTH_LOG_MAX_COUNT = intPreferencesKey("growth_log_max_count")

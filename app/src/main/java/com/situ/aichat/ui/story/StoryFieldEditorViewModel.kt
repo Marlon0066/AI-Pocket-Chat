@@ -279,20 +279,10 @@ class StoryFieldEditorViewModel @Inject constructor(
         repository.updateCustomPrompts(storyId, if (merged.hasAnyValue) CustomStoryPrompts.encode(merged) else null)
     }
 
-    /** 档案族落库：卷二新增的单列定向写（空白→null·与生成侧并发时 last-write-wins·J3）。 */
+    /** 档案族落库：单列定向写《故事总档》（空白→null）。 */
     private suspend fun persistArchive(field: StoryEditableField, value: String?) {
-        val now = System.currentTimeMillis()
-        when (field) {
-            StoryEditableField.OUTLINE -> repository.updateStoryOutlineUserEdit(storyId, value, now)
-            StoryEditableField.CURRENT_ARC -> repository.updateCurrentArcUserEdit(storyId, value, now)
-            StoryEditableField.INTIMACY -> repository.updateIntimacyLedger(storyId, value, now)
-            StoryEditableField.SCENE_LEDGER -> repository.updateSceneLedger(storyId, value, now)
-            StoryEditableField.SCENE_STATE -> repository.updateSceneState(storyId, value, now)
-            StoryEditableField.CHARACTER_STATES -> repository.updateCharacterStates(storyId, value, now)
-            StoryEditableField.OPEN_THREADS -> repository.updateOpenThreads(storyId, value, now)
-            StoryEditableField.SUMMARY -> repository.updateStorySummaryUserEdit(storyId, value, now)
-            StoryEditableField.BIBLE -> repository.updateStoryBible(storyId, value)
-            else -> return
+        if (field == StoryEditableField.MASTER_ARCHIVE) {
+            repository.updateMasterArchiveUserEdit(storyId, value, System.currentTimeMillis())
         }
     }
 

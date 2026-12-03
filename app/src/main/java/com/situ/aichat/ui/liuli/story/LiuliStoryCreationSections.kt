@@ -44,8 +44,6 @@ import com.situ.aichat.ui.story.StoryEditField
 import com.situ.aichat.ui.story.UserPersonaSource
 import com.situ.aichat.ui.story.acceptsPacingInput
 import com.situ.aichat.ui.story.chapterLengthName
-import com.situ.aichat.ui.story.chatInfluenceDetail
-import com.situ.aichat.ui.story.chatInfluenceName
 import com.situ.aichat.ui.story.narrativeName
 import com.situ.aichat.ui.story.roleTypeLabelRes
 import com.situ.aichat.ui.story.storyFormToggleCharacter
@@ -207,16 +205,8 @@ internal fun LiuliCreationAdvancedGroup(form: StoryCreationForm, update: ((Story
                 stringResource(R.string.story_create_chapter_length), StoryChapterLength.entries.toList(), form.chapterLength, { chapterLengthName(it) },
                 { v -> update { it.copy(chapterLength = v) } }, divider = true,
             )
-            // 卷二·单模式化（用户拍板①）：「连载模式」选择行 + 自定义章数输入整体删除——
-            // 故事一律无限连载，收尾改由阅读器的「准备收尾」（终章弧）承担。
-            LiuliStoryMenuRow(
-                stringResource(R.string.story_create_chat_influence), StoryCreationCatalog.chatInfluenceWeights, form.chatInfluenceWeight, { chatInfluenceName(it) },
-                { v -> update { it.copy(chatInfluenceWeight = v) } }, divider = true,
-            )
             LiuliCreationBlock {
-                Text(chatInfluenceDetail(form.chatInfluenceWeight), style = AppTypography.secondary, color = c.text.secondary)
-                // 卷三 V2：节奏偏好（选填一句话·与题材无关）。留空 = 完全交给 AI，不做任何必填校验。
-                // 卷四 §4.4：废静默截断——越界的这一笔整笔拒收（原值不动），计数行同步告诉用户撞到顶了。
+                // 卷三：移除聊天影响，保留节奏偏好（300 字硬拦）。
                 LiuliField(
                     form.pacingPreference, { v -> if (acceptsPacingInput(v)) update { it.copy(pacingPreference = v) } },
                     label = stringResource(R.string.story_create_pacing), placeholder = stringResource(R.string.story_create_pacing_hint),

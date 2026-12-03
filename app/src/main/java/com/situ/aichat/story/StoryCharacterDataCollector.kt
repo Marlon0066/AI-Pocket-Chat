@@ -15,10 +15,23 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * 一个故事角色的「角色段」原料（已解析），供 [StoryPromptSections.appendCharacterSection] 格式化。
+ */
+data class StoryCharacterSectionData(
+    val gender: String,
+    /** 当前年龄（已由调用方按 [com.situ.aichat.data.model.currentAge] 算好），null 或 ≤0 时不注入。 */
+    val age: Int?,
+    val occupation: String,
+    val appearanceDescription: String,
+    val personalityDescription: String,
+    val backstory: String,
+)
+
+/**
  * 故事角色段原料收集器（从 [StoryGenerationService] 抽出·11.1e-3 角色段原料收集簇）。
  *
- * 把各故事角色关联的 AI 角色身份/声音档案/主角动态状态预收集成纯数据，喂给 [StoryGenerationPromptBuilder]
- * 的 d-4/d-5 纯函数 prompt 构建器。纯只读（CharacterDao + CharacterRepository），不碰生成主流程、不写库；
+ * 把各故事角色关联的 AI 角色身份/声音档案/主角动态状态预收集成纯数据，喂给 [StoryStaticBaseBuilder]
+ * 纯函数 prompt 构建器。纯只读（CharacterDao + CharacterRepository），不碰生成主流程、不写库；
  * 各方法按 characterId 去重索引，无关联或查不到的角色不入表（纯故事角色由其 roleDescription 兜底）。
  */
 @Singleton

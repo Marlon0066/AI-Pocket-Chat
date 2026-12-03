@@ -167,4 +167,12 @@ data class StoryEntity(
     val cachedLatestChapterTitle: String? = null,
     val cachedLatestChapterCreatedAt: Long? = null,
     val cachedHasPendingChoice: Boolean = false,
+
+    // ── 故事重构 v2：单轨《故事总档》与热窗水位线（卷一 §3.1） ──
+    /** 冻结的 4 段式《故事总档》（方案 A 每 N 章整理一次，作为下一周期热窗衔接基底）。 */
+    val storyMasterArchive: String? = null,
+    /** 上一次完成总档整理覆盖到的章号（0 = 仍在第 1 周期，尚未整理）。 */
+    val lastArchiveChapter: Int = 0,
+    /** 单书总档整理周期覆写（null = 跟随全局默认；合法范围 3..30）。 */
+    val archiveIntervalOverride: Int? = null,
 )

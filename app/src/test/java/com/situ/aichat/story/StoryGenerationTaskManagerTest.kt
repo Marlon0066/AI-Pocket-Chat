@@ -448,5 +448,80 @@ class StoryGenerationTaskManagerTest {
         verify(exactly = 0) { Notifier.postStory(any(), any(), any(), any(), any()) }
     }
 
+    /** T2-4（故事重构卷一 §7 · E10）：流式首行 `# 标题\n\n正文` 同步填 `liveTitle`、`liveContent` 与末 200 字 `streamingPreview`。 */
+    @Test
+    fun v2流式预览_解析实时标题全文与末200字摘要() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        var snapPending: StoryGenerationTaskManager.GenerationProgress? = null
+        var snapLive: StoryGenerationTaskManager.GenerationProgress? = null
+        val tm = manager()
+        coEvery { repo.getStory(storyId) } returns story()
+        coEvery { service.generateFirstChapter(any(), any(), any(), any()) } coAnswers {
+            val onPreview = arg<((String, Int) -> Unit)?>(2)
+            // 1. 首行未闭合：防半截标题闪烁
+            onPreview?.invoke("# 雾港", 4)
+            snapPending = tm.activeGenerations.value[storyId]
+            // 2. 首行收齐 + 超 200 字正文
+            val body = "潮水漫过石阶。".repeat(40)
+            onPreview?.invoke("# 雾港长夜\n\n$body", body.length + 7)
+            snapLive = tm.activeGenerations.value[storyId]
+            gate.complete(Unit)
+            chapter()
+        }
+
+        tm.startGeneration(story())
+        gate.await()
+
+        assertNull("未闭合标题行不闪烁输出半截标题", snapPending?.liveTitle)
+        assertEquals("", snapPending?.liveContent)
+        assertEquals("雾港长夜", snapLive?.liveTitle)
+        val expectedBody = "潮水漫过石阶。".repeat(40)
+        assertEquals(expectedBody, snapLive?.liveContent)
+        assertEquals(expectedBody.takeLast(200), snapLive?.streamingPreview)
+
+        tm.awaitCleared()
+        awaitNotified()
+    }
+
+    @Test
+    fun v2流式预览_漏标题纯正文仍填liveContent与末200字() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        var snap: StoryGenerationTaskManager.GenerationProgress? = null
+        val tm = manager()
+        coEvery { repo.getStory(storyId) } returns story()
+        coEvery { service.generateFirstChapter(any(), any(), any(), any()) } coAnswers {
+            val onPreview = arg<((String, Int) -> Unit)?>(2)
+            onPreview?.invoke("无标题直接写正文。", 9)
+            snap = tm.activeGenerations.value[storyId]
+            gate.complete(Unit)
+            chapter()
+        }
+
+        tm.startGeneration(story())
+        gate.await()
+
+        assertNull(snap?.liveTitle)
+        assertEquals("无标题直接写正文。", snap?.liveContent)
+        assertEquals("无标题直接写正文。", snap?.streamingPreview)
+
+        tm.awaitCleared()
+        awaitNotified()
+    }
+
+    /** T2-4（故事重构卷三 §7 · E13）：回前台 `onAppForeground()` 触发卡死恢复，把遗留 GENERATING 故事转 GENERATION_FAILED。 */
+    @Test
+    fun T2_4_onAppForeground触发卡死恢复_遗留generating转generationFailed() = runBlocking {
+        val stuck = story(cachedLatestChapterNumber = 2).copy(status = StoryStatus.GENERATING)
+        coEvery { repo.getStoriesByStatus(StoryStatus.GENERATING) } returns listOf(stuck)
+        val tm = manager()
+
+        tm.onAppForeground()
+
+        coVerify(timeout = 5_000, exactly = 1) {
+            repo.updateStatus(storyId, StoryStatus.GENERATION_FAILED, any())
+        }
+        awaitNotified()
+    }
+
     private data class GenerationProgressSnapshot(val genPhase: StoryGenPhase, val progress: Double, val phase: String)
 }

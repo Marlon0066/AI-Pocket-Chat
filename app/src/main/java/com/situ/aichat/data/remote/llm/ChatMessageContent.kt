@@ -104,7 +104,13 @@ object ChatMessageDtoSerializer : KSerializer<ChatMessageDto> {
             put("type", "text")
             put("text", part.text)
             part.cacheControl?.let { cc ->
-                put("cache_control", buildJsonObject { put("type", cc.type) })
+                put(
+                    "cache_control",
+                    buildJsonObject {
+                        put("type", cc.type)
+                        cc.ttl?.let { put("ttl", it) }
+                    },
+                )
             }
         }
         is ChatContentPart.InputAudio -> buildJsonObject {
@@ -132,9 +138,10 @@ object ChatMessageDtoSerializer : KSerializer<ChatMessageDto> {
             "image_url" ->
                 ChatContentPart.ImageUrl(obj["image_url"]?.jsonObject?.get("url")?.jsonPrimitive?.content.orEmpty())
             else -> {
-                val cc = obj["cache_control"]?.jsonObject?.get("type")?.jsonPrimitive?.contentOrNull
+                val ccObj = obj["cache_control"]?.jsonObject
+                val cc = ccObj?.get("type")?.jsonPrimitive?.contentOrNull
                     ?.takeIf { it.isNotEmpty() }
-                    ?.let(::CacheControlDto)
+                    ?.let { CacheControlDto(it, ccObj["ttl"]?.jsonPrimitive?.contentOrNull) }
                 ChatContentPart.Text(obj["text"]?.jsonPrimitive?.content.orEmpty(), cc)
             }
         }

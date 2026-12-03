@@ -33,7 +33,7 @@ import com.situ.aichat.prompt.growth.GrowthAnalysisCoordinator
 import com.situ.aichat.prompt.growth.KernelPullback
 import com.situ.aichat.prompt.growth.RelationshipArchetypeCalibrator
 import com.situ.aichat.redpacket.RedPacketExpirationScanService
-import com.situ.aichat.story.StoryAutoSerializeService
+import com.situ.aichat.story.StoryGenerationTaskManager
 import com.situ.aichat.work.BackgroundScheduler
 import com.situ.aichat.work.DiaryGenerationWorker
 import com.situ.aichat.work.EmbeddingBackfillWorker
@@ -83,7 +83,7 @@ class AppViewModel @Inject constructor(
     private val economyMaintenanceService: CharacterEconomyMaintenanceService,
     private val proactiveGiftMaintenanceService: ProactiveGiftMaintenanceService,
     private val redPacketExpirationScanService: RedPacketExpirationScanService,
-    private val storyAutoSerializeService: StoryAutoSerializeService,
+    private val storyGenerationTaskManager: StoryGenerationTaskManager,
     private val petWidgetSync: PetWidgetSync,
     private val characterStatusWidgetSync: CharacterStatusWidgetSync,
     private val momentWidgetSync: MomentWidgetSync,
@@ -388,7 +388,7 @@ class AppViewModel @Inject constructor(
         // P11 11.1g-2 故事：回前台故事 pass（卡死恢复 + 解锁闹钟重排 + 追更自动生成检查）。
         // 服务内自跑 app-scope + 自带守卫/防抖/互斥（生成须 survive VM/屏幕切换 → 不放 viewModelScope）；
         // 用户拍板「开 app 生成」→ 仅回前台触发，不做周期后台生成（前台服务保活 = 11.1g-3）。
-        perfTrace.timedPass(PerfPassNames.STORY_PASS) { storyAutoSerializeService.onAppForeground() }
+        perfTrace.timedPass(PerfPassNames.STORY_PASS) { storyGenerationTaskManager.onAppForeground() }
         // W5 世界联动通行证（契约 §9·结算首次真实消费者）：懒结算→抄双视角记忆→落情绪→拼开机小报→排嵌入回填。
         // 守卫避免多次 ON_RESUME 叠跑（同 momentForegroundPass 模式）；Runner 自带 Mutex + 每步 try/catch，世界永不死机。
         if (worldLinkPassJob?.isActive != true) {

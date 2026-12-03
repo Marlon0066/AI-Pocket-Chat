@@ -47,8 +47,8 @@ class StoryFieldEditorSupportTest {
         val got = arrayOfNulls<String>(4)
         compose.setContent {
             got[0] = storyFieldEditorSubtitle(state(null))
-            got[1] = storyFieldEditorSubtitle(state(StoryEditableField.OUTLINE, bookTitle = "对面楼的灯"))
-            got[2] = storyFieldEditorSubtitle(state(StoryEditableField.OUTLINE, bookTitle = "  "))
+            got[1] = storyFieldEditorSubtitle(state(StoryEditableField.MASTER_ARCHIVE, bookTitle = "对面楼的灯"))
+            got[2] = storyFieldEditorSubtitle(state(StoryEditableField.MASTER_ARCHIVE, bookTitle = "  "))
             got[3] = storyFieldEditorSubtitle(state(StoryEditableField.WRITER_IDENTITY))
         }
         compose.waitForIdle()

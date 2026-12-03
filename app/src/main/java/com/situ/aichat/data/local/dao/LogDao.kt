@@ -6,6 +6,7 @@ import androidx.room.Query
 import com.situ.aichat.data.local.entity.LogEntryEntity
 import com.situ.aichat.diagnostics.CallLogRecord
 import com.situ.aichat.diagnostics.LogListRow
+import com.situ.aichat.diagnostics.LogSearchHitRow
 import com.situ.aichat.diagnostics.LogShapeRow
 import com.situ.aichat.diagnostics.LogToolInfoRow
 import kotlinx.coroutines.flow.Flow
@@ -96,10 +97,30 @@ interface LogDao {
     )
     suspend fun previousComparable(conversationUuid: String, source: String, beforeTimestampMillis: Long, beforeId: Long): LogShapeRow?
 
+    /** 全局关键词检索（状态与日志重构·卷一）：调用方须经 `escapeSqlLike` 转义通配符。 */
+    @Query(
+        "SELECT id, timestampMillis, characterName, characterUuid, modelName, isSuccess, source, durationMillis, " +
+            "promptTokens, completionTokens, cacheHitTokens, cacheMissTokens, errorMessage, failureKind, httpStatus, " +
+            "fullContext, responseContent, toolInfoJson FROM log_entries " +
+            "WHERE fullContext LIKE :escapedLike ESCAPE '\\' " +
+            "OR responseContent LIKE :escapedLike ESCAPE '\\' " +
+            "OR toolInfoJson LIKE :escapedLike ESCAPE '\\' " +
+            "OR errorMessage LIKE :escapedLike ESCAPE '\\' " +
+            "OR characterName LIKE :escapedLike ESCAPE '\\' " +
+            "OR modelName LIKE :escapedLike ESCAPE '\\' " +
+            "ORDER BY timestampMillis DESC, id DESC LIMIT :limit",
+    )
+    suspend fun searchRecent(escapedLike: String, limit: Int = 60): List<LogSearchHitRow>
+
+    /** 指定时刻起的失败条数（设置主页回显与体检页共用）。 */
+    @Query("SELECT COUNT(*) FROM log_entries WHERE isSuccess = 0 AND timestampMillis >= :sinceMillis")
+    fun recentFailureCountSince(sinceMillis: Long): Flow<Int>
+
     companion object {
         /** 列表轻投影 [LogListRow] 的列清单（[recent] / [recentSuccessBySource] 共用·四期·图纸三单源）。 */
         const val LIST_COLUMNS = "id, timestampMillis, characterName, modelName, isSuccess, source, messageCount, " +
             "durationMillis, errorMessage, promptTokens, completionTokens, cacheHitTokens, cacheMissTokens, " +
-            "isTokenEstimated, conversationUuid, characterUuid, turnId, anchorMessageUuid, providerType, failureKind, httpStatus"
+            "isTokenEstimated, conversationUuid, characterUuid, turnId, anchorMessageUuid, providerType, failureKind, httpStatus, " +
+            "reasoningTokens, toolInfoJson, (fullContext != '' OR requestJson != '') AS hasDetailText"
     }
 }

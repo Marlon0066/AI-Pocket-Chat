@@ -88,8 +88,8 @@ class ApiFunctionAssignmentScreenTest {
         compose.waitForIdle()
         assertEquals(listOf(ApiFunctionGroup.CONVERSATION_AND_STORY to "c-light"), groupCalls)
 
-        // 展开 15 项精细指定后可见子功能项
-        compose.onNodeWithText("按单个子功能精细指定（15 项）").performScrollTo().performClick()
+        // 展开 14 项精细指定后可见子功能项
+        compose.onNodeWithText("按单个子功能精细指定（14 项）").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("人设编译").assertExists()
         compose.onNodeWithText("我们的日子").assertExists()
@@ -127,8 +127,8 @@ class ApiFunctionAssignmentScreenTest {
         compose.onNodeWithText("聊天「+」里不会出现「照片」", substring = true).assertExists()
         compose.onNodeWithText("自动生成一句文字描述存进记忆", substring = true).assertExists()
 
-        // 15 项精细表默认收起
-        compose.onNodeWithText("故事结构化").assertDoesNotExist()
+        // 精细表默认收起
+        compose.onNodeWithText("通知文案").assertDoesNotExist()
 
         // 点第 2 大类整行弹菜单并选 Gemini
         compose.onNodeWithText("后台记忆与日常生成").performClick()
@@ -137,10 +137,10 @@ class ApiFunctionAssignmentScreenTest {
         compose.waitForIdle()
         assertEquals(listOf(ApiFunctionGroup.BACKGROUND_AND_DAILY to "c-light"), groupCalls)
 
-        // 展开 15 项精细表并确认子功能出现
-        compose.onNodeWithText("按单个子功能精细指定（15 项）").performClick()
+        // 展开精细表并确认子功能出现（故事结构化已随故事重构卷一移除）
+        compose.onNodeWithText("按单个子功能精细指定（14 项）").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("故事结构化").assertExists()
+        compose.onNodeWithText("故事结构化").assertDoesNotExist()
         compose.onNodeWithText("通知文案").assertExists()
         assertEquals(emptyList<Pair<ApiFunction, String?>>(), fnCalls)
     }

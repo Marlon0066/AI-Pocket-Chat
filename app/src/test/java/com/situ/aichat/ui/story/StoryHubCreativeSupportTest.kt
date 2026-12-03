@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** 创作七行与两类弹层规格（琉璃 2.0 卷六·三·上 §3.10·T1-6）。 */
+/** 创作六行与两类弹层规格（卷三精简：去聊天影响程度，章长含 8,000 字史诗档）。 */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "zh-rCN")
 class StoryHubCreativeSupportTest {
@@ -28,12 +28,14 @@ class StoryHubCreativeSupportTest {
     private val app = RuntimeEnvironment.getApplication()
 
     private val draft = StorySettingsDraft(
-        updateMode = "free", unlockHour = 8, unlockMinute = 0, genre = "  ", writingStyle = "细腻",
-        narrativePerson = StoryNarrativePerson.FIRST, chapterLengthPreference = 1500, chatInfluenceWeight = "medium",
-        worldSetting = "这是一座越夜越亮的一线城市", plotDirection = "",
+        genre = "  ",
+        writingStyle = "细腻",
+        narrativePerson = StoryNarrativePerson.FIRST,
+        chapterLengthPreference = 1500,
+        worldSetting = "这是一座越夜越亮的一线城市",
+        plotDirection = "",
     )
 
-    /** 在组合里取值（规格件要读资源）。 */
     private fun <T> inCompose(block: @androidx.compose.runtime.Composable () -> T): T {
         var out: T? = null
         compose.setContent { out = block() }
@@ -42,29 +44,27 @@ class StoryHubCreativeSupportTest {
         return out as T
     }
 
-    @Test fun 七行_标题值目标与顺序() {
+    @Test fun 六行_标题值目标与顺序无聊天影响() {
         val rows = inCompose { storyCreativeRows(draft) }
         assertEquals(
             listOf(
                 R.string.story_settings_genre_row, R.string.story_settings_style_row, R.string.story_settings_person_row,
-                R.string.story_settings_field_length, R.string.story_settings_field_influence, R.string.story_settings_world_row, R.string.story_settings_plot_row,
+                R.string.story_settings_field_length, R.string.story_settings_world_row, R.string.story_settings_plot_row,
             ).map { app.getString(it) },
             rows.map { app.getString(it.titleRes) },
         )
         assertEquals("题材", app.getString(rows[0].titleRes))
-        assertEquals("剧情方向", app.getString(rows[6].titleRes))
+        assertEquals("剧情方向", app.getString(rows[5].titleRes))
         val world13 = "这是一座越夜越亮的一线城市"
-        assertEquals(13, world13.length)
         assertEquals(
-            listOf("未填写", "细腻", app.getString(R.string.story_narrative_first), app.getString(R.string.story_length_medium), app.getString(R.string.story_influence_medium), world13.take(12) + "…", "未填写"),
+            listOf("未填写", "细腻", app.getString(R.string.story_narrative_first), app.getString(R.string.story_length_medium), world13.take(12) + "…", "未填写"),
             rows.map { it.value },
         )
         assertEquals(
             listOf(
                 StoryCreativeTarget.Text(HubCreativeTextField.GENRE), StoryCreativeTarget.Choice(HubCreativeChoice.STYLE),
                 StoryCreativeTarget.Choice(HubCreativeChoice.PERSON), StoryCreativeTarget.Choice(HubCreativeChoice.LENGTH),
-                StoryCreativeTarget.Choice(HubCreativeChoice.INFLUENCE), StoryCreativeTarget.Text(HubCreativeTextField.WORLD),
-                StoryCreativeTarget.Text(HubCreativeTextField.PLOT),
+                StoryCreativeTarget.Text(HubCreativeTextField.WORLD), StoryCreativeTarget.Text(HubCreativeTextField.PLOT),
             ),
             rows.map { it.target },
         )
@@ -82,18 +82,18 @@ class StoryHubCreativeSupportTest {
         assertEquals(StoryNarrativePerson.THIRD, captured!!(draft).narrativePerson)
     }
 
-    @Test fun 章长弹窗_未知字数按中档选中_选长篇写回字数() {
+    @Test fun 章长弹窗_五档含八千字史诗档_选史诗写回8000() {
         var captured: ((StorySettingsDraft) -> StorySettingsDraft)? = null
         val odd = draft.copy(chapterLengthPreference = 1234)
         val spec = inCompose { storyCreativeChoiceSpec(HubCreativeChoice.LENGTH, odd) { captured = it } }
+        assertEquals(5, spec.options.size)
         val medium = StoryChapterLength.entries.indexOf(StoryChapterLength.MEDIUM)
         assertTrue(spec.options[medium].selected)
-        assertEquals(1, spec.options.count { it.selected })
-        spec.options[StoryChapterLength.entries.indexOf(StoryChapterLength.LONG)].onSelect()
-        assertEquals(StoryChapterLength.LONG.words, captured!!(odd).chapterLengthPreference)
+        spec.options[StoryChapterLength.entries.indexOf(StoryChapterLength.SUPER_LONG)].onSelect()
+        assertEquals(StoryChapterLength.SUPER_LONG.words, captured!!(odd).chapterLengthPreference)
     }
 
-    @Test fun 文本弹层_题材副标含预设_确认去空白_世界观原样不trim_无上限无填默认() {
+    @Test fun 文本弹层_题材副标含预设_确认去空白_世界观原样不trim() {
         var captured: ((StorySettingsDraft) -> StorySettingsDraft)? = null
         val (genre, world) = inCompose {
             storyCreativeTextSpec(HubCreativeTextField.GENRE, draft) { captured = it } to storyCreativeTextSpec(HubCreativeTextField.WORLD, draft) { captured = it }

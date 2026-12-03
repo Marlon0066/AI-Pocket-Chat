@@ -5,7 +5,6 @@ import com.situ.aichat.data.model.AffectField
 import com.situ.aichat.data.model.GrowthJson
 import com.situ.aichat.data.model.MoodHistoryEntry
 import com.situ.aichat.offline.OfflineMeetingService
-import com.situ.aichat.story.StoryChatInfluenceBuilder
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -151,25 +150,6 @@ class ScheduleMoodAndMeetingEndTest {
             "最近心情走向：不错",
             ScheduleLivenessPromptSections.moodTrendLine(positiveField, noonMillis, zone),
         )
-    }
-
-    @Test
-    fun `故事最近情绪_优先读AffectField_无场回退lastMood`() {
-        val withField = charWith(
-            field = AffectField(valence = -45, updatedAt = noonMillis),
-            lastMoodEmoji = "😊",
-            lastMoodText = "旧开心",
-        )
-        assertEquals("情绪很低落", StoryChatInfluenceBuilder.Helpers.resolvedMoodSummary(withField, noonMillis, zone))
-
-        val legacy = charWith(
-            field = AffectField(updatedAt = 0L),
-            lastMoodEmoji = "😊",
-            lastMoodText = "开心",
-        )
-        assertEquals("😊 开心", StoryChatInfluenceBuilder.Helpers.resolvedMoodSummary(legacy, noonMillis, zone))
-
-        assertEquals("未记录", StoryChatInfluenceBuilder.Helpers.resolvedMoodSummary(charWith(), noonMillis, zone))
     }
 
     @Test

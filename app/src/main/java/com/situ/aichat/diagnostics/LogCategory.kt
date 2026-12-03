@@ -42,7 +42,7 @@ enum class LogCategory(val sources: List<String>) {
 
     DIARY(listOf(LogSource.DIARY_GENERATION, LogSource.DIARY_COMMENT, LogSource.PET_DIARY)),
 
-    STORY(listOf(LogSource.STORY_GENERATION)),
+    STORY(listOf(LogSource.STORY_GENERATION, LogSource.STORY_ARCHIVE)),
 
     SCHEDULE(listOf(LogSource.SCHEDULE_GENERATION, LogSource.SCHEDULE_WEATHER_ADJUST)),
 

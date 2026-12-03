@@ -1,25 +1,35 @@
 package com.situ.aichat.ui.story
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -30,162 +40,165 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.situ.aichat.story.StoryReaderTypography
-import com.situ.aichat.story.StoryTextMotion
-import com.situ.aichat.story.StoryTextSanitizer
-import com.situ.aichat.story.StoryTextStyle
+import com.situ.aichat.ui.components.rememberReduceMotion
+
+private const val LIVE_CURSOR_ID = "live_cursor"
+
+/** 脉冲墨点单程时长（ms）：全周期 1100ms（单程 550ms Reverse，卷二 §4.3 锁定）。 */
+internal const val LIVE_INK_DOT_HALF_CYCLE_MS = 550
 
 /**
- * 阅读器三类可见块的渲染（1:1 iOS `StoryAnimatedTextBlock` / `StorySceneDivider` / `StoryChapterEndDivider`，
- * `StoryReaderAnimatedBlocks.swift`）。全程衬线字体；颜色随纸面深浅自适应（[StoryReaderLayout]）。
+ * 极简纯纸本正文段落（故事重构卷二 §4.3 · 暖陶与琉璃双脸共用）。
  *
- * 逐帧动效（trembling/angry 横抖、excited 纵跳）由 [motionTime]（秒）lambda 驱动并在 graphicsLayer 内读取，
- * 时间变化只触发图层重绘、不重组（性能）；i-1 默认 0（静止外观），i-2 由 [StoryRenderBlock] 接入逐帧时钟。
- * shout/emphasis 的常量放大已烘进字号（[StoryReaderTypography.shoutDisplaySp]·左缘对齐正文、长句真实换行），
- * whisper 半透明。
+ * 严格零特效、零斜体（`FontStyle.Normal`）、零逐段浮现动画与 18fps 时钟；
+ * 首段保留衬线粗体首字下沉，流式末段经 [InlineTextContent] 让脉冲墨点贴紧末字自然换行。
  */
-
-private val IOSBlue = Color(0xFF007AFF)
-private val IOSRed = Color(0xFFFF3B30)
-
-/** 文字块：8 样式 + 首段首字下沉。[typography] 为当前字号档（P1-6；默认档=iOS 原值 18/15/22/38）。 */
 @Composable
-fun StoryReaderTextBlock(
+internal fun StoryProseParagraph(
     text: String,
-    style: StoryTextStyle,
     isFirstParagraph: Boolean,
     isDark: Boolean,
+    typography: StoryReaderTypography,
     modifier: Modifier = Modifier,
-    typography: StoryReaderTypography = StoryReaderTypography.forIndex(StoryReaderTypography.DEFAULT_INDEX),
-    motionTime: () -> Double = { 0.0 },
+    showLiveCursor: Boolean = false,
+    cursorColor: Color = StoryReaderLayout.menuAccentColor(isDark),
 ) {
-    val sanitized = remember(text) { StoryTextSanitizer.sanitize(text) }
-    val baseColor = textColorFor(style, isDark)
-    val lineHeight = StoryReaderLayout.lineHeight(fontSizeFor(style, typography))
+    val textColor = StoryReaderLayout.textColor(isDark)
+    val fontSize = typography.bodySp.sp
+    val lineHeight = StoryReaderLayout.lineHeight(fontSize)
+    val paragraphModifier = modifier
+        .fillMaxWidth()
+        .padding(bottom = StoryReaderLayout.paragraphSpacing(typography))
 
-    // 首段首字下沉：dropCap 衬线粗体首字 + 正常正文（仅 normal 样式且文本多于 1 字）。
-    if (isFirstParagraph && style == StoryTextStyle.NORMAL && sanitized.length > 1) {
-        val annotated = buildAnnotatedString {
+    val inlineContent = if (showLiveCursor) {
+        mapOf(
+            LIVE_CURSOR_ID to InlineTextContent(
+                placeholder = Placeholder(
+                    width = 12.sp,
+                    height = 12.sp,
+                    placeholderVerticalAlign = PlaceholderVerticalAlign.Center,
+                ),
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    StoryLiveInkDot(color = cursorColor)
+                }
+            },
+        )
+    } else {
+        emptyMap()
+    }
+
+    val annotated = buildAnnotatedString {
+        if (isFirstParagraph && text.length > 1) {
             withStyle(
                 SpanStyle(
                     fontSize = typography.dropCapSp.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Serif,
+                    fontStyle = FontStyle.Normal,
                 ),
-            ) { append(sanitized.take(1)) }
-            append(sanitized.drop(1))
+            ) {
+                append(text.take(1))
+            }
+            append(text.drop(1))
+        } else {
+            append(text)
         }
-        Text(
-            text = annotated,
-            color = baseColor,
-            fontSize = typography.bodySp.sp,
-            fontFamily = FontFamily.Serif,
-            lineHeight = lineHeight,
-            modifier = modifier.fillMaxWidth(),
-        )
-        return
+        if (showLiveCursor) {
+            appendInlineContent(LIVE_CURSOR_ID, "\u200B")
+        }
     }
 
     Text(
-        text = sanitized,
-        color = baseColor,
-        fontSize = fontSizeFor(style, typography),
+        text = annotated,
+        inlineContent = inlineContent,
+        color = textColor,
+        fontSize = fontSize,
         fontFamily = FontFamily.Serif,
-        fontWeight = fontWeightFor(style),
-        fontStyle = if (style == StoryTextStyle.THOUGHT) FontStyle.Italic else FontStyle.Normal,
+        fontStyle = FontStyle.Normal,
         lineHeight = lineHeight,
         textAlign = TextAlign.Start,
-        modifier = modifier
-            .then(if (style == StoryTextStyle.THOUGHT) Modifier.padding(start = 16.dp) else Modifier)
-            .fillMaxWidth()
-            .then(if (style == StoryTextStyle.WHISPER) Modifier.alpha(0.6f) else Modifier)
-            .graphicsLayer {
-                // excited 微缩放以行首为轴：中心轴会把左缘随整行宽文本框推进页边距（「操！」贴边同族病根）。
-                transformOrigin = TransformOrigin(0f, 0.5f)
-                val t = motionTime() // 在图层阶段读取，时间变化只重绘不重组
-                val s = StoryTextMotion.scale(style, t).toFloat()
-                scaleX = s
-                scaleY = s
-                translationX = StoryTextMotion.horizontalOffset(style, t).dp.toPx()
-                translationY = StoryTextMotion.verticalOffset(style, t).dp.toPx()
-            },
+        modifier = paragraphModifier,
     )
 }
 
-// internal 供 T1 锁「样式→显示字号」接线（2% 级差在渲染层被 int px 量化吞没，等值比对够不着）。
-internal fun fontSizeFor(style: StoryTextStyle, typography: StoryReaderTypography) = when (style) {
-    StoryTextStyle.WHISPER -> typography.whisperSp.sp
-    StoryTextStyle.SHOUT -> typography.shoutDisplaySp.sp
-    StoryTextStyle.EMPHASIS -> typography.emphasisDisplaySp.sp
-    else -> typography.bodySp.sp
-}
-
-private fun fontWeightFor(style: StoryTextStyle) = when (style) {
-    StoryTextStyle.SHOUT, StoryTextStyle.ANGRY, StoryTextStyle.EMPHASIS -> FontWeight.Bold
-    else -> FontWeight.Normal
-}
-
-private fun textColorFor(style: StoryTextStyle, isDark: Boolean): Color = when (style) {
-    // 心情视觉层退役后纸面恒中性 → 原「深色心情专用色」分支恒不成立，两样式一律走 iOS 原色
-    // （= 用户此前一直看到的：沉浸氛围开关默认关、纸面恒中性 ⇒ 那两个深心情色从未出现过）。
-    StoryTextStyle.THOUGHT -> IOSBlue.copy(alpha = 0.75f)
-    StoryTextStyle.ANGRY -> IOSRed.copy(alpha = 0.88f)
-    StoryTextStyle.WHISPER -> StoryReaderLayout.secondaryTextColor(isDark)
-    else -> StoryReaderLayout.textColor(isDark)
-}
-
-/** 场景分隔：✦ 短线夹场景名 ✦（上下各一行装饰）。 */
+/** 极简居中分隔线：42dp × 1dp + • (9sp) + 42dp × 1dp（卷二 §4.3 锁定）。 */
 @Composable
-fun StorySceneDivider(text: String, isDark: Boolean, modifier: Modifier = Modifier) {
-    val ornament = StoryReaderLayout.ornamentColor(isDark)
-    val secondary = StoryReaderLayout.secondaryTextColor(isDark)
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = StoryReaderLayout.sceneDividerSpacing),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        OrnamentLine(ornament)
-        if (text.isNotEmpty()) {
-            Text(
-                text = text,
-                color = secondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = FontFamily.Serif,
-                letterSpacing = StoryReaderLayout.ornamentKerning,
-                textAlign = TextAlign.Center,
-            )
-        }
-        OrnamentLine(ornament)
-    }
-}
-
-@Composable
-private fun OrnamentLine(color: Color) {
-    // P1-20：纯装饰行对 TalkBack 整体压停（场景名文本保持可读——真实内容，iOS 也不隐藏）。
-    Row(
-        modifier = Modifier.clearAndSetSemantics {},
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.width(40.dp).height(0.5.dp).background(color))
-        Text("✦", color = color, fontSize = 13.sp)
-        Box(Modifier.width(40.dp).height(0.5.dp).background(color))
-    }
-}
-
-/** 章节结尾装饰：✦ ✦ ✦（P1-20 整行装饰压停——iOS 未隐藏此处=安卓超越）。 */
-@Composable
-fun StoryChapterEndDivider(isDark: Boolean, modifier: Modifier = Modifier) {
+internal fun StoryProseDivider(
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val ornament = StoryReaderLayout.ornamentColor(isDark)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 32.dp)
+            .padding(vertical = 26.dp)
             .clearAndSetSemantics {},
-        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        repeat(3) { Text("✦", color = ornament, fontSize = 12.sp) }
+        Box(Modifier.width(42.dp).height(1.dp).background(ornament))
+        Text("•", color = ornament, fontSize = 9.sp)
+        Box(Modifier.width(42.dp).height(1.dp).background(ornament))
+    }
+}
+
+/**
+ * 脉冲墨点（卷二 §4.3 锁定）：6dp 实心圆；全周期 1100ms（单程 550ms FastOutSlowInEasing Reverse）
+ * 在 alpha 1.0f ↔ 0.35f 间轻柔呼吸，开启「减弱动效」时恒定 0.85f。
+ */
+@Composable
+internal fun StoryLiveInkDot(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val reduceMotion = rememberReduceMotion()
+    val alpha = if (reduceMotion) {
+        0.85f
+    } else {
+        val transition = rememberInfiniteTransition(label = "storyLiveInkDot")
+        val animated by transition.animateFloat(
+            initialValue = 1.0f,
+            targetValue = 0.35f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = LIVE_INK_DOT_HALF_CYCLE_MS, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "storyLiveInkAlpha",
+        )
+        animated
+    }
+    Box(
+        modifier = modifier
+            .size(6.dp)
+            .graphicsLayer { this.alpha = alpha }
+            .clip(CircleShape)
+            .background(color),
+    )
+}
+
+/** 直播准备态轻提示（仅 `isViewingLiveStream && liveBlocks.isEmpty()` 时显示在紧凑章头下方）。 */
+@Composable
+internal fun StoryLivePreparingHint(
+    phaseLabel: String,
+    isDark: Boolean,
+    dotColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 24.dp, bottom = 32.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StoryLiveInkDot(color = dotColor)
+        Text(
+            text = phaseLabel,
+            fontSize = 14.sp,
+            fontFamily = FontFamily.Serif,
+            fontStyle = FontStyle.Normal,
+            color = StoryReaderLayout.cardSecondaryTextColor(isDark),
+        )
     }
 }

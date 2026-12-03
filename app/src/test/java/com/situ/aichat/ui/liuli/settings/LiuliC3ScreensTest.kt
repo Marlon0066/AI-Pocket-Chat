@@ -6,7 +6,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.situ.aichat.data.model.AppSettings
-import com.situ.aichat.ui.liuli.contextlog.LiuliContextLogSettingsContent
 import com.situ.aichat.ui.liuli.moments.LiuliMomentSettingsContent
 import com.situ.aichat.ui.liuli.worldbook.LiuliWorldBookSettingsContent
 import com.situ.aichat.ui.moments.MomentSettingsState
@@ -108,62 +107,6 @@ internal class LiuliMomentSettingsContentTest : LiuliScreenTestBase() {
         show(MomentSettingsState())
         assertEquals(1, countText("自动点赞"))
         assertEquals(0, countText("新动态通知"))
-    }
-}
-
-/**
- * T2：上下文日志设置页（屏 20）。E18：**拖动只更本地态、松手才写**（`setRetentionCount` 会立即真删日志）；
- * 两枚危险动作各自先弹确认，点确认才落。
- */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "zh-rCN-w411dp-h891dp")
-internal class LiuliContextLogContentTest : LiuliScreenTestBase() {
-
-    private val retentionWrites = mutableListOf<Int>()
-    private var purges = 0
-    private var clears = 0
-
-    private fun show(retention: Int = 200, detail: Boolean = false) = host {
-        LiuliContextLogSettingsContent(
-            retentionCount = retention,
-            detailEnabled = detail,
-            onCommitRetention = { retentionWrites += it },
-            onSetDetailEnabled = {},
-            onPurgeFullText = { purges++ },
-            onClearAll = { clears++ },
-            onBack = {},
-        )
-    }
-
-    @Test fun 进屏零写入() {
-        show()
-        assertEquals(emptyList<Int>(), retentionWrites)
-        assertEquals(1, countText("保留条数"))
-        assertEquals(1, countText("200 条"))
-    }
-
-    @Test fun 清除全文要先确认() {
-        show()
-        compose.onNodeWithText("清除既有日志全文（保留元数据）").performScrollTo().performClick()
-        compose.waitForIdle()
-        assertEquals("弹窗出来之前不许真删", 0, purges)
-        compose.onNodeWithText("清除").performClick()
-        compose.waitForIdle()
-        assertEquals(1, purges)
-    }
-
-    @Test fun 清空全部要先确认且取消不落() {
-        show()
-        compose.onNodeWithText("清空全部日志").performScrollTo().performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("取消").performClick()
-        compose.waitForIdle()
-        assertEquals(0, clears)
-    }
-
-    @Test fun 脚注四句在屏上() {
-        show()
-        assertEquals(1, countText("绝不记录 API 密钥 · 容量自动轮转 · 日志不进备份导出 · 纯本地"))
     }
 }
 

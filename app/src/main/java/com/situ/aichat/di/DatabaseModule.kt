@@ -28,6 +28,7 @@ import com.situ.aichat.data.local.dao.NotificationWindowStatsDao
 import com.situ.aichat.data.local.dao.RedPacketDao
 import com.situ.aichat.data.local.dao.RedeemCodeUsageDao
 import com.situ.aichat.data.local.dao.ScheduleDao
+import com.situ.aichat.data.local.dao.StoryArchiveVectorDao
 import com.situ.aichat.data.local.dao.StoryDao
 import com.situ.aichat.data.local.dao.UserProfileDao
 import com.situ.aichat.data.local.dao.UserStoryTemplateDao
@@ -81,6 +82,8 @@ object DatabaseModule {
     @Provides fun provideRedPacketDao(db: AppDatabase): RedPacketDao = db.redPacketDao()
     @Provides fun provideRedeemCodeUsageDao(db: AppDatabase): RedeemCodeUsageDao = db.redeemCodeUsageDao()
     @Provides fun provideStoryDao(db: AppDatabase): StoryDao = db.storyDao()
+    @Provides fun provideStoryArchiveVectorDao(db: AppDatabase): StoryArchiveVectorDao =
+        db.storyArchiveVectorDao()
     @Provides fun provideLogDao(db: AppDatabase): LogDao = db.logDao()
     @Provides fun provideLogStatsDao(db: AppDatabase): LogStatsDao = db.logStatsDao()
     @Provides fun provideMeetingAppointmentDao(db: AppDatabase): MeetingAppointmentDao =

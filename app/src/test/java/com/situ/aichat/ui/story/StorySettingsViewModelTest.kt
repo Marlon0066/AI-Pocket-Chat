@@ -10,13 +10,9 @@ import com.situ.aichat.data.repository.ApiConfigRepository
 import com.situ.aichat.data.repository.ApiFunctionRouter
 import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.data.repository.StoryRepository
-import com.situ.aichat.story.StoryEndingType
-import com.situ.aichat.story.StoryGenPhase
 import com.situ.aichat.story.StoryGenerationService
 import com.situ.aichat.story.StoryGenerationTaskManager
-import com.situ.aichat.story.StoryOutlineOrchestrator
 import com.situ.aichat.story.StoryReadingProgressStore
-import com.situ.aichat.story.StoryStatus
 import com.situ.aichat.story.StoryWorldInfoService
 import io.mockk.Runs
 import io.mockk.coEvery
@@ -24,14 +20,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
-import io.mockk.slot
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -59,10 +48,10 @@ class StorySettingsViewModelTest {
     private val functionRouter = mockk<ApiFunctionRouter>()
     private val apiConfigs = mockk<ApiConfigRepository>()
     private val settingsRepository = mockk<SettingsRepository>(relaxed = true)
-    private val orchestrator = mockk<StoryOutlineOrchestrator>()
 
     private fun vm(): StorySettingsViewModel {
         every { repo.observeStory(any()) } returns flowOf(null)
+        every { repo.observeEmbeddedChapterCount(any()) } returns flowOf(0)
         every { settingsRepository.appSettings } returns flowOf(AppSettings())
         every { functionRouter.assignments } returns flowOf(emptyMap())
         every { apiConfigs.observeAll() } returns flowOf(emptyList())
@@ -73,12 +62,10 @@ class StorySettingsViewModelTest {
             generationService,
             taskManager,
             worldInfoService,
-            readingProgressStore,
-            mockk(relaxed = true), // StoryArchiver（本组用例不碰归档）
-            mockk(relaxed = true), // StoryDeleter（本组用例不碰删除）
-            mockk(relaxed = true), // StoryUnlockNotificationScheduler（本组用例不碰闹钟）
-            mockk(relaxed = true), // StoryPersonaDrafter（本组用例不碰起草）
-            orchestrator,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
             functionRouter,
             apiConfigs,
             settingsRepository,
@@ -228,115 +215,6 @@ class StorySettingsViewModelTest {
             Thread.sleep(5)
         }
         error("等待超时：$message")
-    }
-
-    /** 重排四例共用的桩：故事 fresh 读 + 任务表空 + toast 收集。 */
-    private fun regenFixture(
-        story: StoryEntity,
-        busyStoryIds: List<String> = emptyList(),
-    ): Pair<StorySettingsViewModel, MutableList<Int>> {
-        coEvery { repo.getStory("s1") } returns story
-        every { taskManager.activeGenerations } returns MutableStateFlow(
-            busyStoryIds.associateWith {
-                StoryGenerationTaskManager.GenerationProgress(
-                    progress = 0.3, genPhase = StoryGenPhase.WRITING, phase = "撰写中",
-                    storyTitle = "书", chapterNumber = 10,
-                )
-            },
-        )
-        val vm = vm()
-        val toasts = mutableListOf<Int>()
-        CoroutineScope(Dispatchers.Unconfined).launch { vm.toastEvents.collect { toasts += it } }
-        return vm to toasts
-    }
-
-    @Test
-    fun 重排_生成中守卫_不发调用只弹忙碌() { // E14
-        val (vm, toasts) = regenFixture(
-            StoryEntity(id = "s1", status = StoryStatus.GENERATING, cachedLatestChapterNumber = 9),
-        )
-        runBlocking { vm.regenerateOutline() }
-
-        assertEquals(listOf(R.string.story_archive_busy_toast), toasts)
-        coVerify(exactly = 0) { orchestrator.regenerateArc(any(), any(), any(), any()) }
-        assertEquals("守卫返回后执行态必须已复位", false, vm.regenerating.value)
-    }
-
-    @Test
-    fun 重排_任务表里有本书也算生成中() { // E14 第二路
-        val (vm, toasts) = regenFixture(
-            StoryEntity(id = "s1", cachedLatestChapterNumber = 9),
-            busyStoryIds = listOf("s1"),
-        )
-        runBlocking { vm.regenerateOutline() }
-
-        assertEquals(listOf(R.string.story_archive_busy_toast), toasts)
-        coVerify(exactly = 0) { orchestrator.regenerateArc(any(), any(), any(), any()) }
-    }
-
-    @Test
-    fun 重排_成功_章号取最新加一并弹成功提示() { // E16
-        val fresh = StoryEntity(id = "s1", storyOutline = "旧大纲", cachedLatestChapterNumber = 9)
-        val (vm, toasts) = regenFixture(fresh)
-        coEvery { orchestrator.regenerateArc(any(), any(), any(), any()) } returns fresh.copy(storyOutline = "新大纲")
-
-        runBlocking { vm.regenerateOutline() }
-
-        coVerify(exactly = 1) { orchestrator.regenerateArc(fresh, 10, any(), any()) }
-        assertEquals(listOf(R.string.story_outline_regen_done), toasts)
-        assertEquals(false, vm.regenerating.value)
-    }
-
-    @Test
-    fun 重排_原样返回视为失败_逐字相同也算() { // E15
-        val fresh = StoryEntity(id = "s1", storyOutline = "旧大纲", cachedLatestChapterNumber = 3)
-        val (vm, toasts) = regenFixture(fresh)
-        // orchestrator 生成失败/截断/与旧大纲逐字相同 → 原样返回入参
-        coEvery { orchestrator.regenerateArc(any(), any(), any(), any()) } returns fresh
-
-        runBlocking { vm.regenerateOutline() }
-
-        assertEquals(listOf(R.string.story_outline_regen_failed), toasts)
-        assertEquals(false, vm.regenerating.value)
-    }
-
-    @Test
-    fun 重排_执行中重入短路_只发一次调用() { // E18
-        val fresh = StoryEntity(id = "s1", storyOutline = "旧大纲", cachedLatestChapterNumber = 5)
-        val (vm, _) = regenFixture(fresh)
-        val gate = CompletableDeferred<Unit>()
-        coEvery { orchestrator.regenerateArc(any(), any(), any(), any()) } coAnswers {
-            gate.await()
-            fresh.copy(storyOutline = "新大纲")
-        }
-
-        // 首次调用放到真后台线程：本测试的等待点是 `regenerating` 真的置位（runBlocking 单线程会把它饿死）
-        val first = CoroutineScope(Dispatchers.Default).launch { vm.regenerateOutline() }
-        awaitBlocking("首次进入执行态") { vm.regenerating.value }
-        runBlocking { vm.regenerateOutline() } // 第二次点：应被 _regenerating 短路，立即返回
-        gate.complete(Unit)
-        runBlocking { first.join() }
-
-        coVerify(exactly = 1) { orchestrator.regenerateArc(any(), any(), any(), any()) }
-        assertEquals(false, vm.regenerating.value)
-    }
-
-    @Test
-    fun 重排_终章弧期间照样重排_收尾计划不丢() { // E19
-        // isFinale 的分派在 orchestrator 内部按 finaleEndingType 判（VM 不传旗标）——这里钉「原样把带
-        // finaleEndingType 的 fresh 快照交下去」，分派前提不被 VM 抹掉。
-        val fresh = StoryEntity(
-            id = "s1", storyOutline = "旧大纲", cachedLatestChapterNumber = 7, finaleEndingType = StoryEndingType.AI,
-        )
-        val (vm, toasts) = regenFixture(fresh)
-        val handed = slot<StoryEntity>()
-        coEvery { orchestrator.regenerateArc(capture(handed), any(), any(), any()) } returns
-            fresh.copy(storyOutline = "终章弧大纲")
-
-        runBlocking { vm.regenerateOutline() }
-
-        assertEquals("收尾计划必须原样交给编排层", StoryEndingType.AI, handed.captured.finaleEndingType)
-        assertEquals(listOf(R.string.story_outline_regen_done), toasts)
     }
 
     private companion object {

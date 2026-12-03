@@ -41,12 +41,8 @@ import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.StoryChapterEntity
 import com.situ.aichat.ui.components.rememberReduceMotion
 
-// 故事阅读器顶栏 = 三件浮岛（过审 mockup story_reader_chrome_restyle_options·方案 A）：
-// 左圆钮「返回」+ 中央内容自适应标题胶囊 + 右圆钮「⋮」（菜单本体在 [StoryReaderMenu]）。
-// 相比旧「通宽大胶囊」，chrome 只占内容所需的宽度，正文透出更多、沉浸感更强，
-// 且与 App 底栏「悬浮胶囊」/本屏玻璃族（菜单/撤销条/选项卡）同一语言。
+// 故事阅读器顶栏 = 三件浮岛：左圆钮「返回」+ 中央内容自适应标题胶囊 + 右圆钮「⋮」（菜单本体在 [StoryReaderMenu]）。
 
-/** 浮岛入场错峰：标题先落、两翼对称跟进（相对延迟 ms）。 */
 private const val ISLAND_SIDE_DELAY_MS = 60
 
 @Composable
@@ -54,17 +50,15 @@ internal fun ReaderTopBar(
     chapter: StoryChapterEntity?,
     storyTitle: String?,
     isDark: Boolean,
-    readingAnimationsEnabled: Boolean,
     fontSizeIndex: Int,
     onBack: () -> Unit,
-    /** 卷三 §4.6：菜单唯一的导航行「书页」；null = storyId 还没解析出来，该行不显示。 */
     onOpenBookHub: (() -> Unit)?,
-    onToggleAnimations: (Boolean) -> Unit,
+    onEditChapterSummary: (() -> Unit)?,
     onSetFontSizeIndex: (Int) -> Unit,
     onMenuExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    liveChapterNumber: Int? = null,
 ) {
-    // 控件颜色随当前纸面明暗自适应（深背景→浅色）。
     val chromeColor = StoryReaderLayout.textColor(isDark)
     val chromeSecondary = StoryReaderLayout.secondaryTextColor(isDark)
     val chromeScrim = StoryReaderLayout.islandScrimColor(isDark)
@@ -91,6 +85,7 @@ internal fun ReaderTopBar(
             TitleCapsule(
                 storyTitle = storyTitle,
                 chapter = chapter,
+                liveChapterNumber = liveChapterNumber,
                 container = chromeScrim,
                 border = chromeBorder,
                 titleColor = chromeColor,
@@ -99,7 +94,6 @@ internal fun ReaderTopBar(
         }
         FloatingIsland(delayMillis = ISLAND_SIDE_DELAY_MS, reduceMotion = reduceMotion, modifier = Modifier.align(Alignment.CenterEnd)) {
             StoryReaderMenu(
-                readingAnimationsEnabled = readingAnimationsEnabled,
                 fontSizeIndex = fontSizeIndex,
                 isDark = isDark,
                 contentColor = chromeColor,
@@ -107,7 +101,7 @@ internal fun ReaderTopBar(
                 borderColor = chromeBorder,
                 triggerColor = chromeScrim,
                 onOpenBookHub = onOpenBookHub,
-                onToggleAnimations = onToggleAnimations,
+                onEditChapterSummary = onEditChapterSummary,
                 onSetFontSizeIndex = onSetFontSizeIndex,
                 onExpandedChange = onMenuExpandedChange,
             )
@@ -115,10 +109,6 @@ internal fun ReaderTopBar(
     }
 }
 
-/**
- * 浮岛入场（chrome 每次被唤出都重放）：从上方 6dp 轻飘落位 + 淡入，240ms ease-out，
- * 标题先落、两翼对称延迟跟进；reduceMotion 直接就位（外层 AnimatedVisibility 仍有整体淡入淡出）。
- */
 @Composable
 private fun FloatingIsland(
     delayMillis: Int,
@@ -141,7 +131,6 @@ private fun FloatingIsland(
     ) { content() }
 }
 
-/** 圆形玻璃小岛钮（44dp 统一岛高·与胶囊同配方：玻璃垫底 + 0.75dp 发丝迎光边）。 */
 @Composable
 private fun GlassCircleButton(
     icon: ImageVector,
@@ -164,11 +153,11 @@ private fun GlassCircleButton(
     }
 }
 
-/** 中央标题胶囊（内容自适应宽·封顶防撞两翼）：书名 serif + 「· 第 N 话」。 */
 @Composable
 private fun TitleCapsule(
     storyTitle: String?,
     chapter: StoryChapterEntity?,
+    liveChapterNumber: Int?,
     container: Color,
     border: Color,
     titleColor: Color,
@@ -194,7 +183,7 @@ private fun TitleCapsule(
                 color = titleColor,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            storyReaderChapterSuffix(chapter)?.let {
+            storyReaderChapterSuffix(chapter, liveChapterNumber)?.let {
                 Text(
                     it,
                     fontSize = 11.sp,

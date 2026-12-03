@@ -113,9 +113,15 @@ internal fun creativeRowSummary(text: String, emptyLabel: String): String {
     return StoryEditableField.flattenEcho(text)
 }
 
-/** 章长存的是字数（Int 列），四档枚举按 words 反查；查不到按中档显示（同既有回显口径）。 */
-internal fun chapterLengthOf(words: Int): StoryChapterLength =
-    StoryChapterLength.entries.firstOrNull { it.words == words } ?: StoryChapterLength.MEDIUM
+/** 章长存的是字数（Int 列），按五档阈值稳定映射；非正值回中档（兼顾老书自定义字数与 8,000+ 史诗档）。 */
+internal fun chapterLengthOf(words: Int): StoryChapterLength = when {
+    words <= 0 -> StoryChapterLength.MEDIUM
+    words < 1_000 -> StoryChapterLength.SHORT
+    words < 2_250 -> StoryChapterLength.MEDIUM
+    words < 4_000 -> StoryChapterLength.LONG
+    words < 6_500 -> StoryChapterLength.EXTRA_LONG
+    else -> StoryChapterLength.SUPER_LONG
+}
 
 /** 单选弹窗（造型照既有 `ReminderChooserDialog`：标题 + 选项行列表 + 取消）。 */
 @Composable

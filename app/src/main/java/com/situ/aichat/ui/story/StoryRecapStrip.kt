@@ -65,8 +65,8 @@ fun StoryRecapStrip(
     if (expanded) {
         Surface(
             shape = RoundedCornerShape(RECAP_CORNER),
-            color = gold.copy(alpha = SUGGEST_GOLD_FILL_ALPHA),
-            border = BorderStroke(0.75.dp, gold.copy(alpha = SUGGEST_GOLD_LINE_ALPHA)),
+            color = gold.copy(alpha = RECAP_GOLD_FILL_ALPHA),
+            border = BorderStroke(0.75.dp, gold.copy(alpha = RECAP_GOLD_LINE_ALPHA)),
             modifier = modifier
                 .fillMaxWidth()
                 // 收起过程中高度按 gentle 收拢（reduceMotion 时 fraction 直接落 0/1 = 无过渡）。
@@ -93,7 +93,7 @@ fun StoryRecapStrip(
                 }
                 Text(
                     summary,
-                    color = paperText.copy(alpha = SUGGEST_BODY_ALPHA),
+                    color = paperText.copy(alpha = RECAP_BODY_ALPHA),
                     fontSize = 12.sp,
                     lineHeight = 20.4.sp, // 12 × 1.7
                 )
@@ -102,8 +102,8 @@ fun StoryRecapStrip(
     } else {
         Surface(
             shape = CircleShape,
-            color = gold.copy(alpha = SUGGEST_GOLD_FILL_ALPHA),
-            border = BorderStroke(0.75.dp, gold.copy(alpha = SUGGEST_GOLD_LINE_ALPHA)),
+            color = gold.copy(alpha = RECAP_GOLD_FILL_ALPHA),
+            border = BorderStroke(0.75.dp, gold.copy(alpha = RECAP_GOLD_LINE_ALPHA)),
             modifier = modifier
                 .minimumInteractiveComponentSize()
                 .clickable(role = Role.Button) { haptics.light(); onToggle(true) },
@@ -130,3 +130,8 @@ private val RECAP_MIN_HEIGHT = 72.dp
 
 /** 「收起」文字钮的内容不透明度（图纸 §4.3：content @0.7）。 */
 private const val RECAP_COLLAPSE_ALPHA = 0.7f
+
+/** 回顾条正文不透明度与金族底/边不透明度（原引自退役文件 StoryContinueZone，数值字节级不变）。 */
+private const val RECAP_BODY_ALPHA = 0.70f
+private const val RECAP_GOLD_FILL_ALPHA = 0.08f
+private const val RECAP_GOLD_LINE_ALPHA = 0.28f

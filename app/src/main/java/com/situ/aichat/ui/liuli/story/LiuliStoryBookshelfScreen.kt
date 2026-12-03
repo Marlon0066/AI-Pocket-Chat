@@ -13,6 +13,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -78,10 +80,10 @@ internal data class LiuliShelfData(
 internal class LiuliShelfCallbacks(
     val onBack: () -> Unit,
     val onCreate: () -> Unit,
+    val onOpenGlobalSettings: () -> Unit,
     val onOpenStory: (String) -> Unit,
     val onContinueReading: (StoryEntity) -> Unit,
     val onRetry: (StoryEntity) -> Unit,
-    val onTogglePause: (StoryEntity) -> Unit,
     val onArchive: (String) -> Unit,
     val onOpenSettings: (String) -> Unit,
     val onDelete: (String) -> Unit,
@@ -103,6 +105,7 @@ internal fun LiuliStoryBookshelfScreen(
     onOpenSettings: (String) -> Unit,
     onOpenArchive: (String) -> Unit,
     onViewAllArchive: () -> Unit,
+    onOpenGlobalSettings: () -> Unit,
     viewModel: StoryBookshelfViewModel = hiltViewModel(),
 ) {
     val stories by viewModel.stories.collectAsStateWithLifecycle()
@@ -114,8 +117,8 @@ internal fun LiuliStoryBookshelfScreen(
     LiuliStoryBookshelfPage(
         LiuliShelfData(stories, activeGenerations, lastReadNumbers),
         LiuliShelfCallbacks(
-            onBack, onCreateStory, onOpenStory,
-            viewModel::continueReading, viewModel::retryGeneration, viewModel::togglePause, viewModel::archiveStory,
+            onBack, onCreateStory, onOpenGlobalSettings, onOpenStory,
+            viewModel::continueReading, viewModel::retryGeneration, viewModel::archiveStory,
             onOpenSettings, viewModel::deleteStory, onOpenArchive, onViewAllArchive,
         ),
         rememberLazyListState(),
@@ -145,6 +148,11 @@ internal fun LiuliStoryBookshelfPage(data: LiuliShelfData, callbacks: LiuliShelf
     LiuliPage(
         title, callbacks.onBack, collapsed,
         actions = {
+            LiuliPageCircleAction(
+                onClick = callbacks.onOpenGlobalSettings,
+                contentDescription = stringResource(R.string.story_global_settings_title),
+                icon = Icons.Filled.Tune,
+            )
             LiuliPageCircleAction(onClick = callbacks.onCreate, contentDescription = stringResource(R.string.story_create_new), icon = AppTopBarIcons.Add)
         },
     ) {
@@ -182,11 +190,10 @@ internal fun LiuliStoryBookshelfPage(data: LiuliShelfData, callbacks: LiuliShelf
                             LiuliPopupMenu(
                                 expanded = menuStoryId == story.id,
                                 onDismiss = { menuStoryId = null },
-                                items = StoryCardLogic.menuActions(story.status, story.updateMode).map { action ->
+                                items = StoryCardLogic.menuActions(story.status).map { action ->
                                     LiuliMenuEntry(stringResource(menuActionLabel(action)), danger = action == StoryCardMenuAction.DELETE) {
                                         menuStoryId = null
                                         action.dispatch(
-                                            onTogglePause = { callbacks.onTogglePause(story) },
                                             onArchive = { archiveTargetId = story.id },
                                             onOpenSettings = { callbacks.onOpenSettings(story.id) },
                                             onDelete = { deleteTarget = story },

@@ -1,6 +1,5 @@
 package com.situ.aichat.ui
 
-import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -88,14 +87,9 @@ import com.situ.aichat.ui.liuli.settings.SkinnedAgreementViewScreen
 import com.situ.aichat.ui.liuli.settings.SkinnedApiConfigEditScreen
 import com.situ.aichat.ui.liuli.settings.SkinnedApiConfigScreen
 import com.situ.aichat.ui.liuli.settings.SkinnedQrScanScreen
-import com.situ.aichat.ui.liuli.contextlog.SkinnedContextLogCharacterScreen
 import com.situ.aichat.ui.liuli.contextlog.SkinnedContextLogEntryScreen
-import com.situ.aichat.ui.liuli.contextlog.SkinnedContextLogFailureScreen
 import com.situ.aichat.ui.liuli.contextlog.SkinnedContextLogHomeScreen
-import com.situ.aichat.ui.liuli.contextlog.SkinnedContextLogMapScreen
 import com.situ.aichat.ui.liuli.contextlog.SkinnedContextLogSentScreen
-import com.situ.aichat.ui.liuli.contextlog.SkinnedContextLogSettingsScreen
-import com.situ.aichat.ui.liuli.contextlog.SkinnedContextLogReplyScreen
 import com.situ.aichat.ui.liuli.perflog.SkinnedPerfCollectScreen
 import com.situ.aichat.ui.liuli.settings.SkinnedAppearanceSettingsScreen
 import com.situ.aichat.ui.liuli.settings.SkinnedContentFilterSettingsScreen
@@ -423,6 +417,7 @@ fun AIChatApp(
                     onOpenSettings = { storyId -> navController.navigate("storySettings/$storyId") },
                     onOpenArchive = { storyId -> navController.navigate("storyArchive/$storyId") },
                     onViewAllArchive = { navController.navigate("storyArchiveAll") },
+                    onOpenGlobalSettings = { navController.navigate("storyGlobalSettings") },
                 )
             }
             // ST8 结局档案卡：书架档案分组「完结卡」tap 打开（全屏·分享长图 / 导出全文）。
@@ -715,6 +710,7 @@ fun AIChatApp(
                             SettingsHubEntry.DIARY_MOMENTS -> "diaryMomentSettings"
                             SettingsHubEntry.STORY -> "storyGlobalSettings"
                             SettingsHubEntry.NOTIFICATIONS -> "notificationSettings"
+                            SettingsHubEntry.STATUS_AND_LOG -> "contextLog"
                             SettingsHubEntry.BACKUP -> "backup"
                             SettingsHubEntry.ADVANCED -> "advancedSettings"
                             SettingsHubEntry.ABOUT -> "about"
@@ -741,7 +737,6 @@ fun AIChatApp(
                     onOpenPromptModules = { navController.navigate("promptModules") },
                     onOpenMemoryPrompts = { navController.navigate("memoryPrompts") },
                     onOpenContentFilter = { navController.navigate("contentFilterSettings") },
-                    onOpenContextLog = { navController.navigate("contextLog") },
                     onOpenPerfCollect = { navController.navigate("perfCollect") },
                 )
             }
@@ -863,57 +858,30 @@ fun AIChatApp(
             backCardComposable("contentFilterSettings") {
                 SkinnedContentFilterSettingsScreen(onBack = { navController.popBackStack() })
             }
-            // 四期·图纸四：上下文日志——首页三分段（tab 可空：带参数时覆盖一次并记住）/ 角色页 / 条目页四种 / 回复全文 / 设置（两张脸选脸包装）。
+            // 状态与日志三屏（卷二收敛 8 → 3）：首页（动态/体检/趋势 + 搜索 + 管理弹层）/ 统一详情 / 美化正文阅读器。
             backCardComposable(
                 route = "contextLog?tab={tab}",
                 arguments = listOf(navArgument("tab") { type = NavType.StringType; nullable = true; defaultValue = null }),
             ) {
                 SkinnedContextLogHomeScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenCharacter = { key -> navController.navigate("contextLog/character/${Uri.encode(key)}") },
-                    onOpenEntry = { id, failed -> navController.navigate(if (failed) "contextLog/failure/$id" else "contextLog/entry/$id") },
-                    onOpenSettings = { navController.navigate("contextLog/settings") },
-                )
-            }
-            backCardComposable("contextLog/character/{key}") {
-                SkinnedContextLogCharacterScreen(
-                    onBack = { navController.popBackStack() },
-                    onOpenEntry = { id, failed -> navController.navigate(if (failed) "contextLog/failure/$id" else "contextLog/entry/$id") },
+                    onOpenEntry = { id -> navController.navigate("contextLog/entry/$id") },
+                    onOpenApiSettings = { navController.navigate("apiConfig") },
+                    onOpenSaver = { navController.navigate("promptModules") },
+                    onOpenPerfCollect = { navController.navigate("perfCollect") },
                 )
             }
             backCardComposable("contextLog/entry/{id}") {
                 SkinnedContextLogEntryScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenEntry = { id, failed -> navController.navigate(if (failed) "contextLog/failure/$id" else "contextLog/entry/$id") },
-                    onOpenMap = { id -> navController.navigate("contextLog/map/$id") },
+                    onOpenEntry = { id -> navController.navigate("contextLog/entry/$id") },
                     onOpenSent = { id -> navController.navigate("contextLog/sent/$id") },
-                    onOpenReply = { id -> navController.navigate("contextLog/reply/$id") },
-                )
-            }
-            backCardComposable("contextLog/map/{id}") {
-                SkinnedContextLogMapScreen(
-                    onBack = { navController.popBackStack() },
+                    onOpenApiSettings = { navController.navigate("apiConfig") },
                     onOpenSaver = { navController.navigate("promptModules") },
                 )
             }
             backCardComposable("contextLog/sent/{id}") {
-                SkinnedContextLogSentScreen(
-                    onBack = { navController.popBackStack() },
-                    onOpenLogSettings = { navController.navigate("contextLog/settings") },
-                    onOpenMap = { id -> navController.navigate("contextLog/map/$id") },
-                )
-            }
-            backCardComposable("contextLog/failure/{id}") {
-                SkinnedContextLogFailureScreen(
-                    onBack = { navController.popBackStack() },
-                    onOpenApiSettings = { navController.navigate("apiConfig") },
-                )
-            }
-            backCardComposable("contextLog/reply/{id}") {
-                SkinnedContextLogReplyScreen(onBack = { navController.popBackStack() })
-            }
-            backCardComposable("contextLog/settings") {
-                SkinnedContextLogSettingsScreen(onBack = { navController.popBackStack() })
+                SkinnedContextLogSentScreen(onBack = { navController.popBackStack() })
             }
             // 性能采集（性能专项卷 0）：手机自采性能数字 + 一键导出报告。设置 ⑧「数据与诊断」组·高级门后。
             backCardComposable("perfCollect") {

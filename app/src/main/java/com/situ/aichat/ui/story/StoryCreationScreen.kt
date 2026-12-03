@@ -35,7 +35,6 @@ import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.model.CustomStoryPrompts
 import com.situ.aichat.story.StoryChapterLength
-import com.situ.aichat.story.StoryChatInfluenceWeight
 import com.situ.aichat.story.StoryCreationCatalog
 import com.situ.aichat.story.StoryCreationLogic
 import com.situ.aichat.story.StoryNarrativePerson
@@ -351,18 +350,7 @@ private fun AdvancedSection(
                 display = { chapterLengthName(it) },
                 onSelect = { v -> update { it.copy(chapterLength = v) } },
             )
-            // 卷二·单模式化（用户拍板①）：「连载模式」选择行 + 自定义章数输入整体删除——
-            // 故事一律无限连载，收尾改由阅读器的「准备收尾」（终章弧）承担。
-            LabeledDropdown(
-                label = stringResource(R.string.story_create_chat_influence),
-                options = StoryCreationCatalog.chatInfluenceWeights,
-                selected = form.chatInfluenceWeight,
-                display = { chatInfluenceName(it) },
-                onSelect = { v -> update { it.copy(chatInfluenceWeight = v) } },
-            )
-            Text(chatInfluenceDetail(form.chatInfluenceWeight), style = AppTheme.typography.secondary, color = c.text.secondary)
-            // 卷三 V2：节奏偏好（选填一句话·与题材无关）。留空 = 完全交给 AI，不做任何必填校验。
-            // 卷四 §4.4：废静默截断——越界的这一笔整笔拒收（原值不动），计数行同步告诉用户撞到顶了。
+            // 卷三：移除「连载模式」与「聊天影响程度」，保留节奏偏好（300 字硬拦）。
             AppTextField(
                 value = form.pacingPreference,
                 onValueChange = { v -> if (acceptsPacingInput(v)) update { it.copy(pacingPreference = v) } },
@@ -490,26 +478,7 @@ internal fun chapterLengthName(length: StoryChapterLength) = stringResource(
         StoryChapterLength.MEDIUM -> R.string.story_length_medium
         StoryChapterLength.LONG -> R.string.story_length_long
         StoryChapterLength.EXTRA_LONG -> R.string.story_length_extra_long
-    },
-)
-
-@Composable
-internal fun chatInfluenceName(weight: String) = stringResource(
-    when (weight) {
-        StoryChatInfluenceWeight.NONE -> R.string.story_influence_none
-        StoryChatInfluenceWeight.LIGHT -> R.string.story_influence_light
-        StoryChatInfluenceWeight.HEAVY -> R.string.story_influence_heavy
-        else -> R.string.story_influence_medium
-    },
-)
-
-@Composable
-internal fun chatInfluenceDetail(weight: String) = stringResource(
-    when (weight) {
-        StoryChatInfluenceWeight.NONE -> R.string.story_influence_none_detail
-        StoryChatInfluenceWeight.LIGHT -> R.string.story_influence_light_detail
-        StoryChatInfluenceWeight.HEAVY -> R.string.story_influence_heavy_detail
-        else -> R.string.story_influence_medium_detail
+        StoryChapterLength.SUPER_LONG -> R.string.story_length_super_long
     },
 )
 

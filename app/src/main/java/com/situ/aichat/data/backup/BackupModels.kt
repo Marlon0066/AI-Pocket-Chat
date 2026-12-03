@@ -541,6 +541,12 @@ data class StoryExport(
     val cachedLatestChapterTitle: String? = null,
     val cachedLatestChapterCreatedAt: Long? = null,
     val cachedHasPendingChoice: Boolean = false,
+    /** 故事重构 v2 冻结总档（老备份缺字段 → null，导入时由 StoryLegacyArchiveMerger 合成）。 */
+    val storyMasterArchive: String? = null,
+    /** 故事重构 v2 总档覆盖水位线（老备份缺字段 → 0，导入时由旧压缩水位线推算）。 */
+    val lastArchiveChapter: Int = 0,
+    /** 单书总档整理周期覆写（null = 跟随全局）。 */
+    val archiveIntervalOverride: Int? = null,
     val chapters: List<StoryChapterExport>? = null,
     val characterRoles: List<StoryCharacterRoleExport>? = null,
 )
@@ -568,6 +574,8 @@ data class StoryChapterExport(
     val previousDraftJson: String? = null,
     /** 读者三档快评 1/2/3（故事二期卷一）；老备份无此字段 → 缺省 null = 未评。 */
     val userRating: Int? = null,
+    /** 故事重构 v2 写本章时实际发出的动态尾针 user 原文（热缓存回放用）；老备份无此字段 → null。 */
+    val sentUserPrompt: String? = null,
 )
 
 @Serializable

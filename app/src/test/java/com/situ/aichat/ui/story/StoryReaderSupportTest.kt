@@ -1,12 +1,9 @@
 package com.situ.aichat.ui.story
 
 import com.situ.aichat.data.local.entity.StoryChapterEntity
-import com.situ.aichat.data.local.entity.StoryEntity
-import com.situ.aichat.story.StoryArcPlanning
 import com.situ.aichat.story.StoryStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -88,32 +85,6 @@ class StoryReaderSupportTest {
         assertFalse(n.canRewrite)
         assertFalse(n.hasPrev)
         assertFalse(n.hasNext)
-    }
-
-    // ── storyFinaleProgress ──
-
-    @Test
-    fun finale_nullStory_orNoEndingType_isNull() {
-        assertNull(storyFinaleProgress(null))
-        assertNull(storyFinaleProgress(StoryEntity(id = "s1", finaleEndingType = null)))
-    }
-
-    @Test
-    fun finale_outlineNotYetWritten_showsFirstChapter() {
-        val nullOutline = storyFinaleProgress(StoryEntity(id = "s1", finaleEndingType = "happy", storyOutline = null, cachedLatestChapterNumber = 40))
-        val emptyOutline = storyFinaleProgress(StoryEntity(id = "s1", finaleEndingType = "happy", storyOutline = "", cachedLatestChapterNumber = 40))
-        assertEquals(1, nullOutline!!.current)
-        assertEquals(1, emptyOutline!!.current)
-        // 大纲没自报章数 → 终章弧回退长度。
-        assertEquals(StoryArcPlanning.FINALE_LENGTH_FALLBACK, nullOutline.total)
-    }
-
-    @Test
-    fun finale_farPastArcEnd_clampsToTotal() {
-        val p = storyFinaleProgress(
-            StoryEntity(id = "s1", finaleEndingType = "happy", storyOutline = "终章弧大纲", currentArcStartChapter = 1, cachedLatestChapterNumber = 99),
-        )!!
-        assertEquals(p.total, p.current)
     }
 
     // ── storyReaderSeekIndex ──

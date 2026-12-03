@@ -6,19 +6,27 @@ import com.situ.aichat.diagnostics.LogSource
 import com.situ.aichat.diagnostics.LogTrend
 import java.time.ZoneId
 
-/** 日志首页三分段（四期·图纸四 §3.2）；[raw] 存进 `SettingsPreferences.contextLogHomeTab`，未知串 / 空串 → 按对话。 */
+/** 状态与日志首页三分段（状态与日志重构·卷二 §3.2）；[raw] 存进 `SettingsPreferences.contextLogHomeTab`，旧串 `"conversation"`/`"flow"` 兼容映射至 [FEED]。 */
 enum class LogHomeTab(val raw: String) {
-    CONVERSATION("conversation"), FLOW("flow"), TREND("trend");
+    FEED("feed"),
+    HEALTH("health"),
+    TREND("trend"),
+    ;
 
     companion object {
-        fun fromRaw(raw: String?): LogHomeTab = entries.firstOrNull { it.raw == raw } ?: CONVERSATION
+        fun fromRaw(raw: String?): LogHomeTab = when (raw) {
+            "health" -> HEALTH
+            "trend" -> TREND
+            "feed", "conversation", "flow" -> FEED
+            else -> FEED
+        }
     }
 }
 
 /** 一轮的主调用来源（其余来源 = 这一轮带出的后台调用 / 后台小方块）。 */
 val MAIN_SOURCES = setOf(LogSource.CHAT, LogSource.VOICE_CALL, LogSource.RECOVERY_REPLY, LogSource.OFFLINE_AFTERGLOW)
 
-/** 「不属于具体角色」的系统任务键（路由 `contextLog/character/system`）。 */
+/** 「不属于具体角色」的系统任务键。 */
 const val SYSTEM_KEY = "system"
 
 /** 角色已删 / 老记录只有名字时的键前缀：`"name:" + 角色名`。 */

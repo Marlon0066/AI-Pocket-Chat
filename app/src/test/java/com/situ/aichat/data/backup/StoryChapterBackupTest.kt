@@ -61,7 +61,7 @@ class StoryChapterBackupTest {
         assertTrue(back.hasChoice)
         assertEquals("选项A", back.userChoice)
         assertEquals("summary-sentinel", back.chapterSummary)
-        assertEquals(1_700_000_002_000L, back.unlockAt)
+        assertNull("故事重构卷一停用追更：备份导入自动解封锁章（E3）", back.unlockAt)
     }
 
     /** false 同样原样往返（不许被「默认即真」之类的兜底翻面）。 */

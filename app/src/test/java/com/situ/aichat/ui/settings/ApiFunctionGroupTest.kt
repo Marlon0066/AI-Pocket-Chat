@@ -49,14 +49,15 @@ class ApiFunctionGroupTest {
     }
 
     @Test
-    fun groupsPartition_exactlyCoversAll15ApiFunctionsWithoutDuplicates() {
+    fun groupsPartition_exactlyCoversAll14ApiFunctionsWithoutDuplicates() {
         val flattened = ApiFunctionGroup.entries.flatMap { it.functions }
-        assertEquals(15, ApiFunction.entries.size)
-        assertEquals(15, flattened.size)
+        assertEquals(14, ApiFunction.entries.size)
+        assertEquals(14, flattened.size)
         assertEquals(ApiFunction.entries.toSet(), flattened.toSet())
         assertEquals(4, ApiFunctionGroup.CONVERSATION_AND_STORY.functions.size)
-        assertEquals(10, ApiFunctionGroup.BACKGROUND_AND_DAILY.functions.size)
+        assertEquals(9, ApiFunctionGroup.BACKGROUND_AND_DAILY.functions.size)
         assertEquals(1, ApiFunctionGroup.VISION.functions.size)
+        assertEquals(null, ApiFunction.fromRaw("storyStructuring"))
     }
 
     @Test
@@ -105,7 +106,7 @@ class ApiFunctionGroupTest {
         val group = ApiFunctionGroup.BACKGROUND_AND_DAILY
         router.setAssignments(group.functions, "cfg-light")
         val afterSet = router.assignments.first()
-        assertEquals(10, afterSet.size)
+        assertEquals(9, afterSet.size)
         assertTrue(group.functions.all { afterSet[it] == "cfg-light" })
 
         // 清回跟随主力

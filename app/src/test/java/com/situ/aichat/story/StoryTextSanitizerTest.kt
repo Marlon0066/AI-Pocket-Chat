@@ -111,4 +111,48 @@ class StoryTextSanitizerTest {
         val raw = "正文最后一句。\n标题：第七章\n摘要：他终于开口。"
         assertEquals(raw, StoryTextSanitizer.sanitize(raw))
     }
+
+    // ── 卷三 T1-6：半角/全角旧标签、7 种分隔符、35 键白名单与中文「悬念：…」负向保护 ──
+
+    @Test fun removes_fullwidth_legacy_tags() {
+        assertEquals(
+            "轻声说道。",
+            StoryTextSanitizer.sanitize("［text:whisper］轻声说道。［/text］"),
+        )
+        assertEquals(
+            "走廊尽头。",
+            StoryTextSanitizer.sanitize("［scene：雨夜走廊］走廊尽头。"),
+        )
+    }
+
+    @Test fun strips_all_seven_metadata_separator_variants() {
+        val separators = listOf(
+            "---METADATA---",
+            "---metadata---",
+            "---Metadata---",
+            "===METADATA===",
+            "— METADATA —",
+            "METADATA:",
+            "METADATA",
+        )
+        for (sep in separators) {
+            val raw = "正文结尾。\n$sep\ntitle: 第一章\nmood: peaceful"
+            assertEquals("分隔符 $sep 应被剥净", "正文结尾。", StoryTextSanitizer.sanitize(raw))
+        }
+    }
+
+    @Test fun whitelist_retains_all_35_legacy_english_keys() {
+        assertEquals(35, StoryTextSanitizer.legacyMetadataKeyWhitelist.size)
+        assertEquals(
+            "正文结尾。",
+            StoryTextSanitizer.sanitize(
+                "正文结尾。\nintimacy_updates: [近况]牵手\nscene_end_state: 客厅\nscene_tag: 沙发",
+            ),
+        )
+    }
+
+    @Test fun negative_chinese_suspense_colon_ending_is_preserved() {
+        val raw = "门缓缓合上，灯光熄灭。\n悬念：他到底是谁？"
+        assertEquals(raw, StoryTextSanitizer.sanitize(raw))
+    }
 }

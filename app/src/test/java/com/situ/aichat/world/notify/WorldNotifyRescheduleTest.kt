@@ -112,7 +112,6 @@ class WorldNotifyRescheduleTest {
             params = mockk<WorkerParameters>(relaxed = true),
             scheduler = mockk(relaxed = true),
             calendarNotificationScheduler = mockk(relaxed = true),
-            storyUnlockNotificationScheduler = mockk(relaxed = true),
             petReminderScheduler = mockk(relaxed = true),
             meetupNotificationService = mockk(relaxed = true),
             worldNotifyService = worldNotify,

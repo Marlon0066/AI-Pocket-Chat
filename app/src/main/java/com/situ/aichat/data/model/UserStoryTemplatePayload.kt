@@ -114,6 +114,7 @@ internal fun CustomStoryPrompts.overlaidOnTemplate(template: CustomStoryPrompts?
             writingRules = writingRules ?: template.writingRules,
             pacingPreference = pacingPreference ?: template.pacingPreference,
             bannedExpressions = bannedExpressions ?: template.bannedExpressions,
-            chapterChoicesEnabled = chapterChoicesEnabled ?: template.chapterChoicesEnabled,
+            sceneBeats = sceneBeats ?: template.sceneBeats,
+            tasteProfile = tasteProfile ?: template.tasteProfile,
         )
     }

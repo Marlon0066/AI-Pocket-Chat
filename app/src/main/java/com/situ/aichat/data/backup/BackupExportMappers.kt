@@ -398,6 +398,9 @@ internal fun StoryEntity.toExport(chapters: List<StoryChapterExport>?, character
     cachedLatestChapterTitle = cachedLatestChapterTitle,
     cachedLatestChapterCreatedAt = cachedLatestChapterCreatedAt,
     cachedHasPendingChoice = cachedHasPendingChoice,
+    storyMasterArchive = storyMasterArchive,
+    lastArchiveChapter = lastArchiveChapter,
+    archiveIntervalOverride = archiveIntervalOverride,
     chapters = chapters,
     characterRoles = characterRoles,
 )
@@ -421,6 +424,7 @@ internal fun StoryChapterEntity.toExport() = StoryChapterExport(
     aiSuggestedEnding = aiSuggestedEnding,
     previousDraftJson = previousDraftJson,
     userRating = userRating,
+    sentUserPrompt = sentUserPrompt,
 )
 
 internal fun StoryCharacterRoleEntity.toExport() = StoryCharacterRoleExport(

@@ -62,9 +62,10 @@ private class MsgMode(
 fun readerRows(view: LogReaderView, c: LogReaderControlsState): List<LogReaderItem> {
     val out = ArrayList<Draft>()
     val normalOpen = { i: Int -> (i in view.defaultOpen) xor (i in c.sectionsToggled) }
+    val structuredMsgs = view.structuredMessageIndices
     val search = c.search
     if (search == null) {
-        val shown = view.messages.filter { c.filter.matches(it) }
+        val shown = view.messages.filter { c.filter.matches(it, structuredMsgs) }
         val pinned = when (val cut = view.cutAt) {
             is LogReaderCutAt.InOutline -> 1
             is LogReaderCutAt.BeforePiece -> cut.message
@@ -97,7 +98,7 @@ fun readerRows(view: LogReaderView, c: LogReaderControlsState): List<LogReaderIt
             nav.any { it.message == 1 && it.piece == 0 && it.start >= sections[i].start && it.start < sections[i].end }
         }.toSet()
         for (m in view.messages) {
-            if (!c.filter.matches(m) || (c.onlyHits && m.index !in hitMsgs)) continue
+            if (!c.filter.matches(m, structuredMsgs) || (c.onlyHits && m.index !in hitMsgs)) continue
             val mode = MsgMode(
                 cuts = false,
                 showSection = { !c.onlyHits || it in hitSections },
@@ -151,6 +152,8 @@ private fun messageRows(view: LogReaderView, m: LogSentMessage, expanded: Boolea
                 val text = piece.text
                 when {
                     text.isEmpty() -> Unit
+                    (m.index to p) in view.structuredPieces ->
+                        add(LogReaderRow.TextBlock(m.index, p, 0, text.length, ellipsis = false), "p$p")
                     expanded || text.length <= SENT_TEXT_FOLD ->
                         view.textBlocks[m.index to p].orEmpty().forEach { b -> add(LogReaderRow.TextBlock(m.index, p, b.start, b.end, ellipsis = false), "p$p") }
                     else -> {
@@ -163,7 +166,11 @@ private fun messageRows(view: LogReaderView, m: LogSentMessage, expanded: Boolea
         }
     }
     if (out.size == bodyStart) add(LogReaderRow.Empty(m.index), "empty")
-    val foldable = m.pieces.withIndex().any { (p, piece) -> !(outline != null && m.index == 1 && p == 0) && pieceText(piece).length > piece.foldLimit() }
+    val foldable = m.pieces.withIndex().any { (p, piece) ->
+        !(outline != null && m.index == 1 && p == 0) &&
+            (m.index to p) !in view.structuredPieces &&
+            pieceText(piece).length > piece.foldLimit()
+    }
     if (mode.toggle && (expanded || foldable)) add(LogReaderRow.Toggle(m.index, expanded), "toggle")
     out.last().gapBottom = true
 }

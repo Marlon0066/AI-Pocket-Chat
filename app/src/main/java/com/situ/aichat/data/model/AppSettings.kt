@@ -110,6 +110,10 @@ data class AppSettings(
      * 取值单源 = [com.situ.aichat.story.StoryCraftSections.resolvedTasteProfile]。编辑入口归卷四。
      */
     val storyTasteProfile: String? = null,
+    /** 故事总档整理周期（故事重构卷一 §3.3；默认 10 章，合法范围 3..30）。 */
+    val storyArchiveInterval: Int = DEFAULT_STORY_ARCHIVE_INTERVAL,
+    /** OpenRouter Claude 故事缓存 TTL 档位（"auto" | "5m" | "1h" | "off"，默认 "auto"）。 */
+    val storyClaudeCacheTtl: String = DEFAULT_STORY_CLAUDE_CACHE_TTL,
 
     // 回复分条范围（bounds 1..15，默认 2..6）
     val replySegmentMin: Int = DEFAULT_REPLY_SEGMENT_MIN,
@@ -352,6 +356,10 @@ data class AppSettings(
     val sanitizedStoryCreationTemperature: Double
         get() = if (storyCreationTemperature.isFinite()) storyCreationTemperature.coerceIn(LLM_TEMPERATURE_MIN, LLM_TEMPERATURE_MAX) else DEFAULT_STORY_CREATION_TEMPERATURE
 
+    /** 钳位故事总档整理周期至 [3, 30]。 */
+    val sanitizedStoryArchiveInterval: Int
+        get() = storyArchiveInterval.coerceIn(STORY_ARCHIVE_INTERVAL_MIN, STORY_ARCHIVE_INTERVAL_MAX)
+
     /** 有效日志保留条数：>0 直接用（手填可超滑杆上限），否则回退默认 100（对齐 iOS `LogService.fetchRetentionCount`）。 */
     val sanitizedLogRetentionCount: Int
         get() = if (logRetentionCount > 0) logRetentionCount else DEFAULT_LOG_RETENTION_COUNT
@@ -397,6 +405,16 @@ data class AppSettings(
 
         // 故事正章创作温度（卷一 V1）：默认 1.0 = DeepSeek V4-Pro 官方唯一推荐值；边界复用聊天创造力的 [0,2]。
         const val DEFAULT_STORY_CREATION_TEMPERATURE = 1.0
+
+        // 故事总档整理周期与 OpenRouter Claude 缓存 TTL（故事重构卷一 §3.3 锁定常量）
+        const val DEFAULT_STORY_ARCHIVE_INTERVAL = 10
+        const val STORY_ARCHIVE_INTERVAL_MIN = 3
+        const val STORY_ARCHIVE_INTERVAL_MAX = 30
+        const val STORY_CLAUDE_CACHE_TTL_AUTO = "auto"
+        const val STORY_CLAUDE_CACHE_TTL_5M = "5m"
+        const val STORY_CLAUDE_CACHE_TTL_1H = "1h"
+        const val STORY_CLAUDE_CACHE_TTL_OFF = "off"
+        const val DEFAULT_STORY_CLAUDE_CACHE_TTL = STORY_CLAUDE_CACHE_TTL_AUTO
 
         // 语音通话打断阈值（对齐 iOS AppSettings.userConfiguredThreshold 默认 0.15；存值范围 [0.05, 0.40]）
         const val DEFAULT_VOICE_CALL_INTERRUPT_THRESHOLD = 0.15f

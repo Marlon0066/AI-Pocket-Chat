@@ -5,7 +5,7 @@ import com.situ.aichat.data.model.ApiFunction
 /**
  * AI 功能 3 大类快速分工分区（卷二 §3.3 锁定）。
  *
- * 三大类扁平化并集严格等于全部 15 项 [ApiFunction.entries]（无重无漏）。
+ * 三大类扁平化并集严格等于全部 14 项 [ApiFunction.entries]（无重无漏）。
  */
 enum class ApiFunctionGroup(val functions: List<ApiFunction>) {
     CONVERSATION_AND_STORY(
@@ -25,7 +25,6 @@ enum class ApiFunctionGroup(val functions: List<ApiFunction>) {
             ApiFunction.DIARY_GENERATION,
             ApiFunction.MOMENT_GENERATION,
             ApiFunction.SCHEDULE_GENERATION,
-            ApiFunction.STORY_STRUCTURING,
             ApiFunction.NOTIFICATION_TEMPLATE,
             ApiFunction.WORLD,
         ),

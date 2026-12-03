@@ -44,8 +44,8 @@ class LiuliVolume5FacesTest {
 
     @Test fun 三十处包装与暖陶逐一同签名() {
         PINS.forEach(::check)
-        // 三十七处包装（含卷二新增「日常陪伴」五合一与「日记与朋友圈」二合一）。
-        assertEquals(37, PINS.size)
+        // 三十六处包装（卷二退役独立 ContextLogSettingsScreen，改由状态与日志页内半屏弹层承载）。
+        assertEquals(36, PINS.size)
     }
 
     @Test fun 参数个数逐条钉死() {
@@ -74,7 +74,6 @@ class LiuliVolume5FacesTest {
         const val FACES_DIARY = "com.situ.aichat.ui.liuli.diary.LiuliDiaryFacesKt"
         const val FACES_MOMENTS = "com.situ.aichat.ui.liuli.moments.LiuliMomentsFacesKt"
         const val FACES_WORLDBOOK = "com.situ.aichat.ui.liuli.worldbook.LiuliWorldBookFacesKt"
-        const val FACES_CONTEXTLOG = "com.situ.aichat.ui.liuli.contextlog.LiuliContextLogFacesKt"
         const val FACES_PROMPTMODULE = "com.situ.aichat.ui.liuli.promptmodule.LiuliPromptModuleFacesKt"
         const val FACES_PERF = "com.situ.aichat.ui.liuli.perflog.LiuliPerfFacesKt"
         const val FACES_WALLET = "com.situ.aichat.ui.liuli.wallet.LiuliWalletFacesKt"
@@ -108,7 +107,7 @@ class LiuliVolume5FacesTest {
             Pin(FACES_C, "SkinnedWalletSettingsScreen", WARM_SETTINGS + "WalletSettingsScreenKt", "WalletSettingsScreen", 1),
             Pin(FACES_C, "SkinnedBackgroundReliabilityScreen", WARM_SETTINGS + "BackgroundReliabilityScreenKt", "BackgroundReliabilityScreen", 0),
             Pin(FACES_C, "SkinnedKernelObservatoryScreen", WARM_SETTINGS + "KernelObservatoryScreenKt", "KernelObservatoryScreen", 1),
-            Pin(FACES_C, "SkinnedAdvancedSettingsScreen", WARM_SETTINGS + "AdvancedSettingsScreenKt", "AdvancedSettingsScreen", 1),
+            Pin(FACES_C, "SkinnedAdvancedSettingsScreen", WARM_SETTINGS + "AdvancedSettingsScreenKt", "AdvancedSettingsScreen", 0),
             Pin(FACES_C, "SkinnedCompanionSettingsScreen", WARM_SETTINGS + "CompanionSettingsScreenKt", "CompanionSettingsScreen", 2),
             Pin(FACES_C, "SkinnedDiaryAndMomentSettingsScreen", WARM_SETTINGS + "DiaryAndMomentSettingsScreenKt", "DiaryAndMomentSettingsScreen", 2),
             Pin(FACES_DIARY, "SkinnedDiarySettingsScreen", "com.situ.aichat.ui.diary.DiarySettingsScreenKt", "DiarySettingsScreen", 1),
@@ -116,7 +115,6 @@ class LiuliVolume5FacesTest {
             Pin(FACES_DIARY, "SkinnedDiaryPromptPreviewScreen", "com.situ.aichat.ui.diary.DiaryPromptPreviewScreenKt", "DiaryPromptPreviewScreen", 1),
             Pin(FACES_MOMENTS, "SkinnedMomentSettingsScreen", "com.situ.aichat.ui.moments.MomentSettingsScreenKt", "MomentSettingsScreen", 1),
             Pin(FACES_WORLDBOOK, "SkinnedWorldBookSettingsScreen", "com.situ.aichat.ui.worldbook.WorldBookSettingsScreenKt", "WorldBookSettingsScreen", 1),
-            Pin(FACES_CONTEXTLOG, "SkinnedContextLogSettingsScreen", "com.situ.aichat.ui.contextlog.ContextLogSettingsScreenKt", "ContextLogSettingsScreen", 1),
             Pin(FACES_PROMPTMODULE, "SkinnedPromptModuleSettingsScreen", "com.situ.aichat.ui.promptmodule.PromptModuleSettingsScreenKt", "PromptModuleSettingsScreen", 1),
             Pin(FACES_PERF, "SkinnedPerfCollectScreen", "com.situ.aichat.ui.perflog.PerfCollectScreenKt", "PerfCollectScreen", 1),
             Pin(FACES_WALLET, "SkinnedRedeemCodeScreen", "com.situ.aichat.ui.wallet.RedeemCodeScreenKt", "RedeemCodeScreen", 1),

@@ -40,10 +40,12 @@ class StoryEditableFieldsTest {
 
     // ── 注册完备性（机器点数，不靠人眼数）──
 
-    @Test fun 注册表恰十五项_且路由键互不重复() {
-        assertEquals(16, StoryEditableField.entries.size)
-        assertEquals(16, StoryEditableField.entries.map { it.key }.toSet().size)
-        assertEquals(16, StoryEditableField.entries.map { it.titleRes }.toSet().size)
+    @Test fun 注册表恰八项_且路由键互不重复() {
+        assertEquals(8, StoryEditableField.entries.size)
+        assertEquals(8, StoryEditableField.entries.map { it.key }.toSet().size)
+        assertEquals(8, StoryEditableField.entries.map { it.titleRes }.toSet().size)
+        assertNull("已退役旧档案键 storyOutline 经 fromKey 应安全返回 null", StoryEditableField.fromKey("storyOutline"))
+        assertNull("已退役旧档案键 storyBible 经 fromKey 应安全返回 null", StoryEditableField.fromKey("storyBible"))
     }
 
     @Test fun kind归类_三态三项_二态四项_档案九项() {
@@ -65,8 +67,12 @@ class StoryEditableFieldsTest {
             ),
             byKind[StoryFieldKind.CRAFT_PLAIN]!!.toSet(),
         )
-        // R1 复核 D-9 修复：+CURRENT_ARC（卡①第二行·旧设定屏「当前剧情弧线」编辑口回归）
-        assertEquals(9, byKind[StoryFieldKind.ARCHIVE]!!.size)
+        // 卷三 T1-5：档案族归一为单源 MASTER_ARCHIVE
+        assertEquals(listOf(StoryEditableField.MASTER_ARCHIVE), byKind[StoryFieldKind.ARCHIVE])
+        assertEquals("masterArchive", StoryEditableField.MASTER_ARCHIVE.key)
+        assertEquals(StoryEditableField.MASTER_ARCHIVE, StoryEditableField.fromKey("masterArchive"))
+        assertEquals("总档内容", StoryEditableField.MASTER_ARCHIVE.currentValue(StoryEntity(id = "s1", storyMasterArchive = "总档内容")))
+        assertNull(StoryEditableField.MASTER_ARCHIVE.factoryDefault(story()))
     }
 
     @Test fun 字数上限只有节奏偏好有_且等于三百() {
@@ -160,17 +166,10 @@ class StoryEditableFieldsTest {
 
     // ── 当前值取法（CRAFT 走 JSON、ARCHIVE 走列）──
 
-    @Test fun 当前值_写法族读JSON_档案族读列() {
+    @Test fun 当前值_写法族读JSON_档案族读总档列() {
         val s = StoryEntity(
             id = "s1",
-            storyOutline = "大纲",
-            intimacyLedger = "关系史",
-            sceneLedger = "台账",
-            sceneState = "状态",
-            characterStates = "现状",
-            openThreads = "伏笔",
-            storySummary = "摘要",
-            storyBible = "圣经",
+            storyMasterArchive = "总档内容",
             customPromptsJson = CustomStoryPrompts.encode(
                 CustomStoryPrompts(
                     writerIdentity = "身份", genreTechniques = "技法", writingRules = "规则",
@@ -185,14 +184,7 @@ class StoryEditableFieldsTest {
         assertEquals("节拍", StoryEditableField.SCENE_BEATS.currentValue(s))
         assertEquals("画像", StoryEditableField.TASTE_PROFILE.currentValue(s))
         assertEquals("忌口", StoryEditableField.BANNED_OVERRIDE.currentValue(s))
-        assertEquals("大纲", StoryEditableField.OUTLINE.currentValue(s))
-        assertEquals("关系史", StoryEditableField.INTIMACY.currentValue(s))
-        assertEquals("台账", StoryEditableField.SCENE_LEDGER.currentValue(s))
-        assertEquals("状态", StoryEditableField.SCENE_STATE.currentValue(s))
-        assertEquals("现状", StoryEditableField.CHARACTER_STATES.currentValue(s))
-        assertEquals("伏笔", StoryEditableField.OPEN_THREADS.currentValue(s))
-        assertEquals("摘要", StoryEditableField.SUMMARY.currentValue(s))
-        assertEquals("圣经", StoryEditableField.BIBLE.currentValue(s))
+        assertEquals("总档内容", StoryEditableField.MASTER_ARCHIVE.currentValue(s))
     }
 
     @Test fun 当前值_老书无JSON无列_一律null() {
@@ -216,7 +208,7 @@ class StoryEditableFieldsTest {
             StoryEditableField.BANNED_OVERRIDE.inheritedText(noGlobals),
         )
         assertNull(StoryEditableField.WRITER_IDENTITY.inheritedText(noGlobals))
-        assertNull(StoryEditableField.SUMMARY.inheritedText(noGlobals))
+        assertNull(StoryEditableField.MASTER_ARCHIVE.inheritedText(noGlobals))
     }
 
     // ── 值标矩阵：三态字段 ──
@@ -336,11 +328,11 @@ class StoryEditableFieldsTest {
         // 档案族没有出厂默认，故空态落「未设置」而非「出厂默认」
         assertEquals(
             StoryFieldValueLabel(R.string.story_hub_value_unset, StoryFieldValueStyle.NEUTRAL),
-            StoryEditableField.SUMMARY.valueLabel(story(), noGlobals),
+            StoryEditableField.MASTER_ARCHIVE.valueLabel(story(), noGlobals),
         )
         assertEquals(
             StoryFieldValueLabel(R.string.story_hub_value_custom, StoryFieldValueStyle.CUSTOM),
-            StoryEditableField.SUMMARY.valueLabel(StoryEntity(id = "s1", storySummary = "摘要"), noGlobals),
+            StoryEditableField.MASTER_ARCHIVE.valueLabel(StoryEntity(id = "s1", storyMasterArchive = "总档"), noGlobals),
         )
     }
 

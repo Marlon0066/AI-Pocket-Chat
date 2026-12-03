@@ -40,20 +40,14 @@ class StoryGenerationServiceRestartTest {
             llmClient = mockk(),
             contextLog = mockk(relaxed = true),
             storyRepository = storyRepository,
+            archiveDao = mockk(relaxed = true),
             apiConfigRepository = mockk(),
-            apiFunctionRouter = mockk(),
-            storyChatInfluenceBuilder = mockk(),
             storyCharacterDataCollector = mockk(),
             storyChapterMaterializer = mockk(),
-            storyPayloadResolver = mockk(),
             storyWorldInfoService = mockk(),
+            storyChapterVectorService = mockk(relaxed = true),
+            storyArchiveCoordinator = mockk(relaxed = true),
             settingsRepository = mockk(),
-            // 大纲编排外搬（卷二 C4 文件瘦身）：本组用例不碰大纲面，桩成**恒等直通**——
-            // 与外搬前「无需生成大纲时 ensureOutline 原样返回入参」的行为一致，后续步骤照旧拿到同一个故事。
-            storyOutlineOrchestrator = mockk<StoryOutlineOrchestrator>().also { orchestrator ->
-                coEvery { orchestrator.ensureOutline(any(), any(), any(), any()) } answers { firstArg() }
-            },
-            storyCompressionCoordinator = mockk(relaxed = true),
         )
         coEvery { storyRepository.insertStory(any()) } just Runs
         coEvery { storyRepository.insertRoles(any()) } just Runs
@@ -115,6 +109,11 @@ class StoryGenerationServiceRestartTest {
             cachedLatestChapterTitle = "第二十章",
             cachedLatestChapterCreatedAt = 999L,
             cachedHasPendingChoice = true,
+            // ── 故事重构 v2 字段：archiveIntervalOverride 属创作设定保留；总档与水位线清零 ──
+            storyMasterArchive = "【剧情脉络】\n旧书总档",
+            lastArchiveChapter = 10,
+            archiveIntervalOverride = 15,
+            pendingRewriteDraftJson = """{"title":"旧稿"}""",
         )
 
         val copy = service.restartStory(original, nowMillis = 7_000L)
@@ -182,6 +181,12 @@ class StoryGenerationServiceRestartTest {
         assertNull(copy.cachedLatestChapterTitle)
         assertNull(copy.cachedLatestChapterCreatedAt)
         assertFalse(copy.cachedHasPendingChoice)
+
+        // ── 故事重构 v2：总档与水位线清零，单书整理周期覆写原样继承 ──
+        assertNull("重开故事总档必须清零", copy.storyMasterArchive)
+        assertEquals("重开故事整理水位线必须归零", 0, copy.lastArchiveChapter)
+        assertNull("重开故事旧稿接力棒必须清零", copy.pendingRewriteDraftJson)
+        assertEquals("单书整理周期属作者创作设定，必须原样继承", 15, copy.archiveIntervalOverride)
 
         // 返回值即落库那一行（钉死持久化的就是这份新书）
         val persisted = slot<StoryEntity>()

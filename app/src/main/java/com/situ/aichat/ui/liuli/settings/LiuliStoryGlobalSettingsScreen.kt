@@ -1,12 +1,15 @@
 package com.situ.aichat.ui.liuli.settings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
@@ -37,6 +42,7 @@ import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.liuli.designsystem.LiuliDialog
 import com.situ.aichat.ui.liuli.designsystem.LiuliPalette
+import com.situ.aichat.ui.liuli.designsystem.LiuliSegmented
 import com.situ.aichat.ui.liuli.page.LiuliGroup
 import com.situ.aichat.ui.liuli.page.LiuliLargeTitle
 import com.situ.aichat.ui.liuli.page.LiuliNavRow
@@ -45,12 +51,15 @@ import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
 import com.situ.aichat.ui.liuli.page.LiuliRowBase
 import com.situ.aichat.ui.liuli.page.LiuliSliderRow
 import com.situ.aichat.ui.liuli.page.rememberLargeTitleCollapsed
+import com.situ.aichat.ui.settings.STORY_CLAUDE_CACHE_TTL_OPTIONS
 import com.situ.aichat.ui.settings.StoryGlobalSettingsViewModel
+import com.situ.aichat.ui.settings.storyClaudeCacheTtlDescRes
+import com.situ.aichat.ui.settings.storyClaudeCacheTtlLabelRes
 import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * 故事全局设置页（琉璃·图纸 2026-09-06 卷五 §4.1 屏 13；设置全面重构卷三 B-6 补齐「回到出厂默认」）。
+ * 故事全局设置页（琉璃·故事重构卷三 §4.3 同步增「记忆整理与省流」分组）。
  */
 @Composable
 fun LiuliStoryGlobalSettingsScreen(
@@ -69,6 +78,8 @@ fun LiuliStoryGlobalSettingsScreen(
         onResetDefaults = viewModel::resetToDefaults,
         onBack = onBack,
         modifier = modifier,
+        onSetArchiveInterval = viewModel::setArchiveInterval,
+        onSetClaudeCacheTtl = viewModel::setClaudeCacheTtl,
     )
 }
 
@@ -83,10 +94,16 @@ internal fun LiuliStoryGlobalSettingsContent(
     modifier: Modifier = Modifier,
     onResetDefaults: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
+    onSetArchiveInterval: (Int) -> Unit = {},
+    onSetClaudeCacheTtl: (String) -> Unit = {},
 ) {
     val title = stringResource(R.string.story_global_settings_title)
     var showResetConfirm by remember { mutableStateOf(false) }
     val bottomInset = LiuliPageGeometry.pageBottom + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val caption115 = AppTypography.caption.copy(fontSize = 11.5.sp)
+    val selectedTtl = settings.storyClaudeCacheTtl.takeIf { it in STORY_CLAUDE_CACHE_TTL_OPTIONS }
+        ?: AppSettings.DEFAULT_STORY_CLAUDE_CACHE_TTL
+
     LiuliPage(
         title = title,
         onBack = onBack,
@@ -105,6 +122,64 @@ internal fun LiuliStoryGlobalSettingsContent(
                         .fillMaxWidth()
                         .padding(horizontal = LiuliPageGeometry.gutter, vertical = LiuliPageGeometry.titleGap),
                 ) {
+                    LiuliGroup(header = stringResource(R.string.story_global_group_memory_cache)) {
+                        LiuliSliderRow(
+                            title = stringResource(R.string.story_global_archive_interval_label),
+                            valueLabel = stringResource(R.string.story_global_archive_interval_value, settings.sanitizedStoryArchiveInterval),
+                            value = settings.sanitizedStoryArchiveInterval.toFloat(),
+                            valueRange = AppSettings.STORY_ARCHIVE_INTERVAL_MIN.toFloat()..AppSettings.STORY_ARCHIVE_INTERVAL_MAX.toFloat(),
+                            steps = 26,
+                            divider = false,
+                            onValueChange = { onSetArchiveInterval(it.roundToInt()) },
+                        )
+                        Text(
+                            stringResource(R.string.story_global_archive_interval_hint),
+                            style = caption115,
+                            color = AppTheme.colors.text.secondary,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                        )
+                        LiuliRowBase(
+                            divider = true,
+                            verticalPadding = 12.dp,
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    stringResource(R.string.story_global_claude_cache_title),
+                                    style = AppTypography.body,
+                                    color = AppTheme.colors.text.primary,
+                                )
+                                Text(
+                                    stringResource(R.string.story_global_claude_cache_subtitle),
+                                    style = caption115,
+                                    color = AppTheme.colors.text.secondary,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    LiuliSegmented(
+                                        options = STORY_CLAUDE_CACHE_TTL_OPTIONS,
+                                        selected = selectedTtl,
+                                        label = { ttl -> stringResource(storyClaudeCacheTtlLabelRes(ttl)) },
+                                        onSelect = onSetClaudeCacheTtl,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                Text(
+                                    stringResource(storyClaudeCacheTtlDescRes(selectedTtl)),
+                                    style = caption115,
+                                    color = AppTheme.colors.text.secondary,
+                                )
+                            }
+                        }
+                    }
+
                     LiuliGroup(
                         header = stringResource(R.string.settings_group_story),
                         footer = stringResource(R.string.story_global_settings_footer),

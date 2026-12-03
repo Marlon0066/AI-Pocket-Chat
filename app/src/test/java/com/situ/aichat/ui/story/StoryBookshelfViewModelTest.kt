@@ -9,14 +9,12 @@ import com.situ.aichat.story.StoryDeleter
 import com.situ.aichat.story.StoryGenerationTaskManager
 import com.situ.aichat.story.StoryReadingProgressStore
 import com.situ.aichat.story.StoryStatus
-import com.situ.aichat.story.StoryUnlockNotificationScheduler
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -43,7 +41,6 @@ class StoryBookshelfViewModelTest {
     private val repo = mockk<StoryRepository>()
     private val taskManager = mockk<StoryGenerationTaskManager>()
     private val readingProgressStore = mockk<StoryReadingProgressStore>(relaxed = true)
-    private val unlockScheduler = mockk<StoryUnlockNotificationScheduler>(relaxed = true)
 
     private val activeGenerations =
         MutableStateFlow<Map<String, StoryGenerationTaskManager.GenerationProgress>>(emptyMap())
@@ -51,12 +48,9 @@ class StoryBookshelfViewModelTest {
     private fun vm(): StoryBookshelfViewModel {
         every { repo.observeStoriesLite() } returns flowOf(emptyList())
         every { taskManager.activeGenerations } returns activeGenerations
-        // ST11：归档守卫+写库已抽到共用 StoryArchiver（只搬不改）。这里注入**真** Archiver（吃同一批 mock），
-        // 故归档五例的断言一字未改仍看着同一套行为（E9 回归锁）。删除同姿势注**真** Deleter（2026-08-04 撤闹钟卷）：
-        // 删除两例仍断言 repo 真删，另可断言撤闹钟联动。
         return StoryBookshelfViewModel(
             repo, taskManager, readingProgressStore, StoryArchiver(repo, taskManager),
-            StoryDeleter(repo, unlockScheduler),
+            StoryDeleter(repo),
         )
     }
 
@@ -146,9 +140,8 @@ class StoryBookshelfViewModelTest {
     }
 
     @Test
-    fun 删除_委托仓库级联删除_并撤该书解锁闹钟() {
+    fun 删除_委托仓库级联删除() {
         var deleted = false
-        coEvery { repo.getChapterNumbers("s1") } returns listOf(2, 3)
         coEvery { repo.deleteStory("s1") } answers { deleted = true }
         val viewModel = vm()
 
@@ -156,13 +149,10 @@ class StoryBookshelfViewModelTest {
         await("删除写库") { deleted }
 
         coVerify(exactly = 1) { repo.deleteStory("s1") }
-        verify(exactly = 1) { unlockScheduler.cancelUnlocks("s1", listOf(2, 3)) }
     }
 
     @Test
     fun 删除_仓库抛错_吞掉不崩且可再删() {
-        // 归档卡长按删除共用此路（2026-08-04 卷）：DB 异常只打日志，VM 存活、下一次删除照常；失败那本的闹钟一个不撤（书还在）。
-        coEvery { repo.getChapterNumbers(any()) } returns emptyList()
         coEvery { repo.deleteStory("bad") } throws RuntimeException("disk io")
         var deleted = false
         coEvery { repo.deleteStory("ok") } answers { deleted = true }
@@ -175,22 +165,22 @@ class StoryBookshelfViewModelTest {
 
         coVerify(exactly = 1) { repo.deleteStory("bad") }
         coVerify(exactly = 1) { repo.deleteStory("ok") }
-        verify(exactly = 0) { unlockScheduler.cancelUnlocks("bad", any()) }
-        verify(exactly = 1) { unlockScheduler.cancelUnlocks("ok", any()) }
     }
 
     @Test
-    fun 暂停_仅连载中与已暂停互切_其它状态零写回归钉() {
-        coEvery { repo.updateStatus(any(), any(), any()) } just Runs
-        val viewModel = vm()
-
-        var done = false
-        coEvery { repo.updateStatus("s1", StoryStatus.PAUSED, any()) } answers { done = true }
-        viewModel.togglePause(story(status = StoryStatus.SERIALIZING))
-        await("暂停写库") { done }
-
-        viewModel.togglePause(story(id = "s2", status = StoryStatus.WAITING_CHOICE))
-        shadowOf(Looper.getMainLooper()).idle()
-        coVerify(exactly = 0) { repo.updateStatus("s2", any(), any()) }
+    fun 上次阅读章号_通过IO线程正常读出() {
+        val list = listOf(story(id = "s1", status = StoryStatus.SERIALIZING))
+        every { repo.observeStoriesLite() } returns flowOf(list)
+        every { taskManager.activeGenerations } returns activeGenerations
+        every { readingProgressStore.lastReadChapterNumber("s1") } returns 7
+        val viewModel = StoryBookshelfViewModel(
+            repo, taskManager, readingProgressStore, StoryArchiver(repo, taskManager),
+            StoryDeleter(repo),
+        )
+        val scope = CoroutineScope(Dispatchers.Main)
+        scope.launch { viewModel.lastReadChapterNumbers.collect {} }
+        await("读取 lastReadChapterNumbers") { viewModel.lastReadChapterNumbers.value["s1"] == 7 }
+        assertEquals(mapOf("s1" to 7), viewModel.lastReadChapterNumbers.value)
+        scope.cancel()
     }
 }

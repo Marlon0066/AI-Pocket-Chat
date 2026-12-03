@@ -26,6 +26,7 @@ import com.situ.aichat.data.local.dao.NotificationWindowStatsDao
 import com.situ.aichat.data.local.dao.RedPacketDao
 import com.situ.aichat.data.local.dao.RedeemCodeUsageDao
 import com.situ.aichat.data.local.dao.ScheduleDao
+import com.situ.aichat.data.local.dao.StoryArchiveVectorDao
 import com.situ.aichat.data.local.dao.StoryDao
 import com.situ.aichat.data.local.dao.UserProfileDao
 import com.situ.aichat.data.local.dao.UserStoryTemplateDao
@@ -156,7 +157,7 @@ import com.situ.aichat.data.local.entity.WorldUserResidentEntity
         // 「我们的日子」卷一《沉淀》（总图纸 docs/handoff/2026-09-02-我们的日子-总图纸.md §3.1）：一天 × 一角色的事实快照 + 手记（无 FK·手动级联清）。
         OurDayEntity::class,
     ],
-    version = 52,
+    version = 53,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -179,6 +180,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun redPacketDao(): RedPacketDao
     abstract fun redeemCodeUsageDao(): RedeemCodeUsageDao
     abstract fun storyDao(): StoryDao
+    abstract fun storyArchiveVectorDao(): StoryArchiveVectorDao
     abstract fun logDao(): LogDao
     abstract fun logStatsDao(): LogStatsDao
     abstract fun meetingAppointmentDao(): MeetingAppointmentDao

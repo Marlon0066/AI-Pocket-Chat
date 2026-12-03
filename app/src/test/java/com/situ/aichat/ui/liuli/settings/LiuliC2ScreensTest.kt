@@ -102,7 +102,7 @@ internal class LiuliApiFunctionAssignmentContentTest : LiuliScreenTestBase() {
     }
 
     private fun expandFineList() {
-        compose.onNodeWithText("按单个子功能精细指定（15 项）").performScrollTo().performClick()
+        compose.onNodeWithText("按单个子功能精细指定（14 项）").performScrollTo().performClick()
         compose.waitForIdle()
     }
 

@@ -37,12 +37,13 @@ object StoryCreationCatalog {
     }
 }
 
-/** 章节长度偏好（字数，1:1 iOS ChapterLengthOption；EXTRA_LONG=2026-07-27 安卓自研加档，iOS 无此档）。 */
+/** 章节长度偏好（字数，1:1 iOS ChapterLengthOption；EXTRA_LONG / SUPER_LONG 为安卓自研扩展档）。 */
 enum class StoryChapterLength(val words: Int) {
     SHORT(500),
     MEDIUM(1500),
     LONG(3000),
     EXTRA_LONG(5000),
+    SUPER_LONG(8000),
 }
 
 // 卷二·单模式化（用户拍板①）：`StorySerialMode`（无限/30/60/100/自定义）整个枚举已退役删除——

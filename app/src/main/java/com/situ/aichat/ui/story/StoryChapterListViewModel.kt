@@ -10,11 +10,13 @@ import com.situ.aichat.data.repository.StoryRepository
 import com.situ.aichat.story.StoryGenerationTaskManager
 import com.situ.aichat.story.StoryReadingProgressStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -76,14 +78,16 @@ class StoryChapterListViewModel @Inject constructor(
 
     private val refreshTick = MutableStateFlow(0)
 
-    /** 上次阅读章节 id（续读选择用）；store 非响应式，[refreshReadingProgress] 触发重读。 */
+    /** 上次阅读章节 id（续读选择用）；在 IO 线程读取 SharedPreferences 避免主线程读盘。 */
     val lastReadChapterId: StateFlow<String?> =
         refreshTick.map { readingProgressStore.lastReadChapterId(storyId) }
+            .flowOn(Dispatchers.IO)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** 「推进起点」章号（续读落点前移一章的判据·同上非响应式，随 [refreshTick] 重读）。 */
+    /** 「推进起点」章号（续读落点前移一章的判据·同上在 IO 线程读取）。 */
     val advancedFromChapterNumber: StateFlow<Int?> =
         refreshTick.map { readingProgressStore.advancedFromChapterNumber(storyId) }
+            .flowOn(Dispatchers.IO)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun refreshReadingProgress() {

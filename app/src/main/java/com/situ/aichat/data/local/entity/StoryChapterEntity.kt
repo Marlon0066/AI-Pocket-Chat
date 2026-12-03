@@ -79,4 +79,8 @@ data class StoryChapterEntity(
      * 因此可反复来回切。轨道字段（id/storyId/chapterNumber/createdAt/unlockAt）恒不进槽、恒不参与互换。
      */
     val previousDraftJson: String? = null,
+    /** 写本章时实际发出的动态尾针 `user` 消息原文，用于同周期热缓存逐字节原样回放（卷一 §3.1）。 */
+    val sentUserPrompt: String? = null,
+    /** 本章摘要的端侧本地向量（float32 小端 BLOB·不进备份 JSON；不手写 equals/hashCode，同 OurDayEntity）。 */
+    val embedding: ByteArray? = null,
 )

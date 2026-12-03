@@ -290,4 +290,28 @@ object AppSettingsIcons {
             }
         }.build()
     }
+
+    /** 状态与日志：圆角框内脉冲折线（24×24 网格，1.7px 圆头线稿）。 */
+    val StatusPulse: ImageVector by lazy {
+        builder("SettingsStatusPulse").apply {
+            strokePath {
+                moveTo(7.2f, 4.2f)
+                horizontalLineTo(16.8f)
+                curveTo(18.5f, 4.2f, 19.8f, 5.5f, 19.8f, 7.2f)
+                verticalLineTo(16.8f)
+                curveTo(19.8f, 18.5f, 18.5f, 19.8f, 16.8f, 19.8f)
+                horizontalLineTo(7.2f)
+                curveTo(5.5f, 19.8f, 4.2f, 18.5f, 4.2f, 16.8f)
+                verticalLineTo(7.2f)
+                curveTo(4.2f, 5.5f, 5.5f, 4.2f, 7.2f, 4.2f)
+                close()
+                moveTo(6.6f, 12.4f)
+                horizontalLineTo(9.1f)
+                lineTo(10.7f, 8.4f)
+                lineTo(13.3f, 15.6f)
+                lineTo(14.9f, 12.4f)
+                horizontalLineTo(17.4f)
+            }
+        }.build()
+    }
 }

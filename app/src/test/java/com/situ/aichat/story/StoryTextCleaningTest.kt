@@ -1,6 +1,8 @@
 package com.situ.aichat.story
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -40,5 +42,14 @@ class StoryTextCleaningTest {
 
     @Test fun trims_result() {
         assertEquals("正文", clean("  <think>x</think>  正文  "))
+    }
+
+    @Test fun isContentTruncated_detects_incomplete_endings_and_empty() {
+        assertTrue(StoryTextCleaning.isContentTruncated(""))
+        assertTrue(StoryTextCleaning.isContentTruncated("   "))
+        assertTrue(StoryTextCleaning.isContentTruncated("他刚推开门，忽然看见"))
+        assertFalse(StoryTextCleaning.isContentTruncated("他推开了门。"))
+        assertFalse(StoryTextCleaning.isContentTruncated("「真的吗？」"))
+        assertFalse(StoryTextCleaning.isContentTruncated("Done!"))
     }
 }

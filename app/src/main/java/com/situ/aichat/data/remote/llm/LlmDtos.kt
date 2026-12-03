@@ -31,11 +31,12 @@ data class ChatRequestDto(
     @SerialName("prompt_cache_key") val promptCacheKey: String? = null,
 )
 
-/** OpenRouter Claude 显式缓存断点标记（卷二 §3.4：`{"type":"ephemeral"}`）。 */
+/** OpenRouter Claude 显式缓存断点标记（卷二 §3.4：`{"type":"ephemeral"}`，可选 `ttl = "1h"`）。 */
 @Serializable
-data class CacheControlDto(val type: String = "ephemeral") {
+data class CacheControlDto(val type: String = "ephemeral", val ttl: String? = null) {
     companion object {
         val EPHEMERAL = CacheControlDto("ephemeral")
+        val EPHEMERAL_1H = CacheControlDto("ephemeral", ttl = "1h")
     }
 }
 

@@ -64,8 +64,10 @@ class LlmClient(
         onSseLine: (() -> Unit)? = null,
         /** 会话标识（四期·图纸一 §3.2b·可选尾参默认 null 零波及）：非 null 时 OpenRouter / xAI 多带一个会话请求头，模型读到的内容一字不变。 */
         sessionKey: String? = null,
+        /** OpenRouter Claude 缓存断点档位（故事重构卷一 §3.3·默认 EPHEMERAL_5M 与既往逐字节一致）。 */
+        cacheControlMode: OpenRouterCacheControlMode = OpenRouterCacheControlMode.EPHEMERAL_5M,
     ): Flow<StreamToken> = flow {
-        val bodyJson = buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, capture = currentCoroutineContext()[LlmRequestCapture], sessionKey = sessionKey)
+        val bodyJson = buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, capture = currentCoroutineContext()[LlmRequestCapture], sessionKey = sessionKey, cacheControlMode = cacheControlMode)
         val client = http.get().newBuilder()
             .callTimeout(0, TimeUnit.SECONDS) // no overall cap; streams can be long
             .readTimeout(idleTimeoutSec, TimeUnit.SECONDS) // per-read idle guard
@@ -82,15 +84,15 @@ class LlmClient(
             when (firstCall400RetryPlan(e, maxTokens, sentTemperature)) {
                 FirstCall400RetryPlan.SWAP_PARAM_NAME -> {
                     Log.w(TAG, "流式首调 max_tokens 参数名被拒（推理系方言），换 max_completion_tokens 同值重试一次")
-                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, useMaxCompletionTokens = true, sessionKey = sessionKey), sessionKey)
+                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, useMaxCompletionTokens = true, sessionKey = sessionKey, cacheControlMode = cacheControlMode), sessionKey)
                 }
                 FirstCall400RetryPlan.CLAMP -> {
                     Log.w(TAG, "流式首调 maxTokens=$maxTokens 被 400 拒（超服务商硬顶），clamp $SAFE_RETRY_MAX_TOKENS 重试一次")
-                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, SAFE_RETRY_MAX_TOKENS, responseFormat, tools, sessionKey = sessionKey), sessionKey)
+                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, SAFE_RETRY_MAX_TOKENS, responseFormat, tools, sessionKey = sessionKey, cacheControlMode = cacheControlMode), sessionKey)
                 }
                 FirstCall400RetryPlan.DROP_TEMPERATURE -> {
                     Log.w(TAG, "流式首调 temperature 被 400 拒（方言不认），去温度重试一次")
-                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, dropTemperature = true, sessionKey = sessionKey), sessionKey)
+                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, dropTemperature = true, sessionKey = sessionKey, cacheControlMode = cacheControlMode), sessionKey)
                 }
                 FirstCall400RetryPlan.NONE -> throw e
             }
@@ -187,6 +189,8 @@ class LlmClient(
         onFinishReason: ((String?) -> Unit)? = null,
         /** 会话标识（同 [streamChat]）：每次 attempt 都带，重试不丢头。 */
         sessionKey: String? = null,
+        /** OpenRouter Claude 缓存断点档位（故事重构卷一 §3.3·默认 EPHEMERAL_5M 与既往逐字节一致）。 */
+        cacheControlMode: OpenRouterCacheControlMode = OpenRouterCacheControlMode.EPHEMERAL_5M,
     ): String = withContext(Dispatchers.IO) {
         // 首调 400 自愈（与 streamChat 同款分类 [maxTokensRetryPlan]）：clamp 后升额基数随之收窄为生效值——
         // 否则下方升额重试乘回超顶原值，必然再 400 白烧一轮；换名命中则 useNewName 贯穿本次调用的后续 attempt
@@ -195,24 +199,24 @@ class LlmClient(
         var useNewName = false
         var dropTemp = false
         val first = try {
-            completionAttempt(messages, config, temperature, maxTokens, responseFormat, onUsage, sessionKey = sessionKey)
+            completionAttempt(messages, config, temperature, maxTokens, responseFormat, onUsage, sessionKey = sessionKey, cacheControlMode = cacheControlMode)
         } catch (e: LlmError.Http) {
             val sentTemperature = resolveEffectiveTemperature(temperature, config.providerType == ApiProviderType.MINIMAX, config.isThinkingModel)
             when (firstCall400RetryPlan(e, maxTokens, sentTemperature)) {
                 FirstCall400RetryPlan.SWAP_PARAM_NAME -> {
                     Log.w(TAG, "非流式首调 max_tokens 参数名被拒（推理系方言），换 max_completion_tokens 同值重试一次")
                     useNewName = true
-                    completionAttempt(messages, config, temperature, maxTokens, responseFormat, onUsage, useMaxCompletionTokens = true, sessionKey = sessionKey)
+                    completionAttempt(messages, config, temperature, maxTokens, responseFormat, onUsage, useMaxCompletionTokens = true, sessionKey = sessionKey, cacheControlMode = cacheControlMode)
                 }
                 FirstCall400RetryPlan.CLAMP -> {
                     Log.w(TAG, "非流式首调 maxTokens=$maxTokens 被 400 拒（超服务商硬顶），clamp $SAFE_RETRY_MAX_TOKENS 重试一次")
                     effectiveMaxTokens = SAFE_RETRY_MAX_TOKENS
-                    completionAttempt(messages, config, temperature, SAFE_RETRY_MAX_TOKENS, responseFormat, onUsage, sessionKey = sessionKey)
+                    completionAttempt(messages, config, temperature, SAFE_RETRY_MAX_TOKENS, responseFormat, onUsage, sessionKey = sessionKey, cacheControlMode = cacheControlMode)
                 }
                 FirstCall400RetryPlan.DROP_TEMPERATURE -> {
                     Log.w(TAG, "非流式首调 temperature 被 400 拒（方言不认），去温度重试一次")
                     dropTemp = true
-                    completionAttempt(messages, config, temperature, maxTokens, responseFormat, onUsage, dropTemperature = true, sessionKey = sessionKey)
+                    completionAttempt(messages, config, temperature, maxTokens, responseFormat, onUsage, dropTemperature = true, sessionKey = sessionKey, cacheControlMode = cacheControlMode)
                 }
                 FirstCall400RetryPlan.NONE -> throw e
             }
@@ -225,6 +229,7 @@ class LlmClient(
                 completionAttempt(
                     messages, config, temperature, escalationBase * LENGTH_ESCALATION_FACTOR, responseFormat, onUsage,
                     useMaxCompletionTokens = useNewName, dropTemperature = dropTemp, sessionKey = sessionKey,
+                    cacheControlMode = cacheControlMode,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -255,11 +260,13 @@ class LlmClient(
         useMaxCompletionTokens: Boolean = false,
         dropTemperature: Boolean = false,
         sessionKey: String? = null,
+        cacheControlMode: OpenRouterCacheControlMode = OpenRouterCacheControlMode.EPHEMERAL_5M,
     ): CompletionOutcome {
         val bodyJson = buildRequestJson(
             messages, config, stream = false, temperature, maxTokens, responseFormat,
             useMaxCompletionTokens = useMaxCompletionTokens, dropTemperature = dropTemperature,
             capture = currentCoroutineContext()[LlmRequestCapture], sessionKey = sessionKey,
+            cacheControlMode = cacheControlMode,
         )
         // 非流式请求含思考链（如 DeepSeek 推理/记忆总结 Map-Reduce）首字节需等整段生成完成，readTimeout 必须与 callTimeout 对齐，
         // 否则会继承基础 OkHttpClient 的 60s readTimeout 在 60s 处提前腰斩并白烧重试。
@@ -385,6 +392,7 @@ class LlmClient(
         /** 上下文日志「实际发出去的样子」捕获（四期·图纸三 §3.2）：只在两个首发点传，只读不改请求。 */
         capture: LlmRequestCapture? = null,
         sessionKey: String? = null,
+        cacheControlMode: OpenRouterCacheControlMode = OpenRouterCacheControlMode.EPHEMERAL_5M,
     ): String {
         val payload = ReasoningPayloadMapper.payload(config)
         val effectiveResponseFormat = if (config.providerType.supportsResponseFormat) responseFormat else null
@@ -399,7 +407,11 @@ class LlmClient(
         } else {
             sendMessages
         }
-        val effectiveMessages = if (ProviderFamily.supportsOpenRouterCacheControl(config)) OpenRouterCacheControl.injectBreakpoints(cleanedMessages) else cleanedMessages
+        val effectiveMessages = if (ProviderFamily.supportsOpenRouterCacheControl(config) && cacheControlMode != OpenRouterCacheControlMode.DISABLED) {
+            OpenRouterCacheControl.injectBreakpoints(cleanedMessages, cacheControlMode)
+        } else {
+            cleanedMessages
+        }
 
         val streamOptions = if (stream && config.providerType.supportsStreamUsage) {
             StreamOptionsDto(includeUsage = true)

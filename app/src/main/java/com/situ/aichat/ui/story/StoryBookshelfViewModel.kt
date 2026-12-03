@@ -11,17 +11,18 @@ import com.situ.aichat.story.StoryDeleter
 import com.situ.aichat.story.StoryGenerationTaskManager
 import com.situ.aichat.story.StoryReadingProgressLogic
 import com.situ.aichat.story.StoryReadingProgressStore
-import com.situ.aichat.story.StoryStateTransitions
-import com.situ.aichat.story.StoryStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /** 书架续读导航目标（continueReading 异步算出 → 屏幕收事件后导航）。 */
@@ -56,11 +57,12 @@ class StoryBookshelfViewModel @Inject constructor(
     /** 触发重读阅读进度（回前台 / 从阅读器返回时调用，因 SharedPreferences 非响应式）。 */
     private val refreshTick = MutableStateFlow(0)
 
-    /** 各故事上次阅读章号（storyId → 章号），随 [stories] 或 [refreshTick] 重算。 */
+    /** 各故事上次阅读章号（storyId → 章号），在 IO 线程读取 SharedPreferences 避免冷启主线程读盘。 */
     val lastReadChapterNumbers: StateFlow<Map<String, Int>> =
         combine(stories, refreshTick) { list, _ ->
             list.mapNotNull { story -> readingProgressStore.lastReadChapterNumber(story.id)?.let { story.id to it } }.toMap()
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+        }.flowOn(Dispatchers.IO)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private val _resumeTarget = MutableSharedFlow<StoryResumeTarget>(extraBufferCapacity = 1)
     val resumeTarget = _resumeTarget.asSharedFlow()
@@ -68,18 +70,6 @@ class StoryBookshelfViewModel @Inject constructor(
     /** 从阅读器返回 / 回前台：重读续读章号（store 非响应式）。 */
     fun refreshReadingProgress() {
         refreshTick.value++
-    }
-
-    /** 暂停/恢复连载（1:1 iOS toggleStatus：仅 paused↔serializing 互切，其它状态不动）。定向写 status + updatedAt（D1 安全）。
-     *  菜单入口已按状态隐藏无效项（[StoryCardLogic.menuActions]），else-return 只剩防御职责。 */
-    fun togglePause(story: StoryEntity) {
-        val newStatus = when (story.status) {
-            StoryStatus.PAUSED -> StoryStatus.SERIALIZING
-            StoryStatus.SERIALIZING -> StoryStatus.PAUSED
-            else -> return
-        }
-        StoryStateTransitions.check(story.status, newStatus, "StoryBookshelfViewModel.togglePause")
-        viewModelScope.launch { repository.updateStatus(story.id, newStatus, System.currentTimeMillis()) }
     }
 
     private val _toastEvents = MutableSharedFlow<Int>(extraBufferCapacity = 1)
@@ -120,10 +110,14 @@ class StoryBookshelfViewModel @Inject constructor(
     fun continueReading(story: StoryEntity) {
         viewModelScope.launch {
             val chapters = repository.getChapterMetas(story.id)
+            val (lastId, advancedFrom) = withContext(Dispatchers.IO) {
+                readingProgressStore.lastReadChapterId(story.id) to
+                    readingProgressStore.advancedFromChapterNumber(story.id)
+            }
             val resume = StoryReadingProgressLogic.preferredResumeChapter(
                 sortedChapters = chapters,
-                lastReadChapterId = readingProgressStore.lastReadChapterId(story.id),
-                advancedFromChapterNumber = readingProgressStore.advancedFromChapterNumber(story.id),
+                lastReadChapterId = lastId,
+                advancedFromChapterNumber = advancedFrom,
             )
             _resumeTarget.emit(
                 if (resume != null) StoryResumeTarget.Reader(resume.id) else StoryResumeTarget.ChapterList(story.id),

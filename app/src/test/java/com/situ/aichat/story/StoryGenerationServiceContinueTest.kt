@@ -30,20 +30,14 @@ class StoryGenerationServiceContinueTest {
             llmClient = mockk(),
             contextLog = mockk(relaxed = true),
             storyRepository = storyRepository,
+            archiveDao = mockk(relaxed = true),
             apiConfigRepository = mockk(),
-            apiFunctionRouter = mockk(),
-            storyChatInfluenceBuilder = mockk(),
             storyCharacterDataCollector = mockk(),
             storyChapterMaterializer = mockk(),
-            storyPayloadResolver = mockk(),
             storyWorldInfoService = mockk(),
+            storyChapterVectorService = mockk(relaxed = true),
+            storyArchiveCoordinator = mockk(relaxed = true),
             settingsRepository = mockk(),
-            // 大纲编排外搬（卷二 C4 文件瘦身）：本组用例不碰大纲面，桩成**恒等直通**——
-            // 与外搬前「无需生成大纲时 ensureOutline 原样返回入参」的行为一致，后续步骤照旧拿到同一个故事。
-            storyOutlineOrchestrator = mockk<StoryOutlineOrchestrator>().also { orchestrator ->
-                coEvery { orchestrator.ensureOutline(any(), any(), any(), any()) } answers { firstArg() }
-            },
-            storyCompressionCoordinator = mockk(relaxed = true),
         )
         coEvery {
             storyRepository.updateContinueState(any(), any(), any(), any(), any(), any())

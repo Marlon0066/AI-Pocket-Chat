@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -100,11 +99,26 @@ fun StoryCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    DateFormatters.dateYMD(story.updatedAt),
-                    style = AppTheme.typography.caption,
-                    color = AppTheme.colors.text.tertiary,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        DateFormatters.dateYMD(story.updatedAt),
+                        style = AppTheme.typography.caption,
+                        color = AppTheme.colors.text.tertiary,
+                        maxLines = 1,
+                    )
+                    if (story.lastArchiveChapter > 0) {
+                        Text(
+                            stringResource(R.string.story_card_archive_watermark, story.lastArchiveChapter),
+                            style = AppTheme.typography.caption,
+                            color = AppTheme.colors.text.tertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
 
@@ -147,21 +161,20 @@ private fun StatusBadge(status: String) {
     }
 }
 
-// MARK: - 详情行（genre · 第N章 · 标题 / 尚未生成 / 计划 N 章）
+// MARK: - 详情行（genre · 第N章 · 标题 / 尚未开始写章）
 
 @Composable
 private fun detailLine(story: StoryEntity): String {
     val latestNumber = story.cachedLatestChapterNumber
     val latestTitle = story.cachedLatestChapterTitle
-    return when {
-        latestNumber != null && !latestTitle.isNullOrEmpty() ->
-            stringResource(R.string.story_detail_chapter, story.genre, latestNumber, latestTitle)
-        story.maxChapters == null -> stringResource(R.string.story_detail_no_chapter, story.genre)
-        else -> stringResource(R.string.story_detail_planned, story.genre, story.maxChapters)
+    return if (latestNumber != null && !latestTitle.isNullOrEmpty()) {
+        stringResource(R.string.story_detail_chapter, story.genre, latestNumber, latestTitle)
+    } else {
+        stringResource(R.string.story_detail_no_chapter, story.genre)
     }
 }
 
-// MARK: - 快捷操作（重生成 / 生成中 / 去做选择 / 继续阅读 / 阅读最新）
+// MARK: - 快捷操作（重生成 / 生成中 / 继续阅读 / 阅读最新）
 
 @Composable
 private fun QuickAction(
@@ -172,27 +185,23 @@ private fun QuickAction(
 ) {
     val kind = StoryCardLogic.quickAction(
         status = story.status,
-        hasPendingChoice = story.cachedHasPendingChoice,
         latestChapterNumber = story.cachedLatestChapterNumber,
         lastReadChapterNumber = lastReadChapterNumber,
     ) ?: return
     val c = AppTheme.colors
     val (content, container) = when (kind) {
         StoryQuickAction.REGENERATE -> c.status.onError to c.status.errorContainer
-        StoryQuickAction.MAKE_CHOICE -> c.status.onWarning to c.status.warningContainer
         StoryQuickAction.GENERATING -> c.text.secondary to c.surface.sunken
         else -> c.accent.text to c.accent.container
     }
     val icon: ImageVector = when (kind) {
         StoryQuickAction.REGENERATE -> AppActionIcons.Refresh
         StoryQuickAction.GENERATING -> Icons.Filled.MoreHoriz
-        StoryQuickAction.MAKE_CHOICE -> Icons.Outlined.Forum
         else -> Icons.AutoMirrored.Filled.MenuBook
     }
     val title = when (kind) {
         StoryQuickAction.REGENERATE -> stringResource(R.string.story_quick_regenerate)
         StoryQuickAction.GENERATING -> stringResource(R.string.story_quick_generating)
-        StoryQuickAction.MAKE_CHOICE -> stringResource(R.string.story_quick_make_choice, story.cachedLatestChapterNumber ?: 0)
         StoryQuickAction.CONTINUE_READING -> stringResource(R.string.story_quick_continue, lastReadChapterNumber ?: 0)
         StoryQuickAction.READ_LATEST -> stringResource(R.string.story_quick_read_latest)
     }

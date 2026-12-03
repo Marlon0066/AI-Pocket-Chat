@@ -186,141 +186,33 @@ class ColorContrastTest {
     }
 
     /**
-     * 故事「建议完结卡」（ST11 §4.2）：卡底 = `economy.gold` @0.08 覆于心情纸面 → 卡上的标题 / 正文 / 金图标
-     * 在**四主题 × 浅深 × 每个渐变 stop**下都达标。
-     *
-     * 底色变体口径与 [storyMoodPalette_meetsWcag_bothModes] 一致：纸面与 App 主题正交，
-     * 主题只影响 `economy.gold` 的落值。
-     *
-     * 〔施工登记 §11 D-6〕正文用的是心情层**正文色降到 [SUGGEST_BODY_ALPHA]**，而非心情层 secondary——
-     * 后者（浅档黑 @0.4）在此卡底上实测仅 2.7:1，撑不起 §4.2 自己要求的 ≥4.5。
+     * T1-4（故事重构卷二 §4.1 / §7）：极简章末推进卡与「↓ 新内容」浮标在浅/深双档下全部文字均达 WCAG ≥ 4.5:1。
+     * 覆盖：`cardSurfaceColor` 上主标题 `textColor`、`cardSecondaryTextColor`、「换回上一版」高亮 `menuAccentColor`、
+     * 以及实底主按钮与「↓ 新内容」胶囊（`onAccentTextColor` 覆于 `menuAccentColor`）。
      */
-    @Test fun storyEndingSuggestCard_meetsWcag_allThemesAndMoods() {
-        // 2026-08-03 心情视觉层退役：纸面恒中性双档，原「11 心情 worst-case 集合」收缩为这两档。
-        // （旧 §11 D-7 登记的 melancholy/dreamy 深 stop 金图标不达标一项，随那两套心情 token 删除自然消失。）
-        listOf(false, true).forEach { isDark ->
-            val gold = com.situ.aichat.ui.story.StoryReaderLayout.suggestGoldColor(isDark)
-            val title = com.situ.aichat.ui.story.StoryReaderLayout.textColor(isDark)
-            val body = title.copy(alpha = com.situ.aichat.ui.story.SUGGEST_BODY_ALPHA)
-            com.situ.aichat.ui.story.StoryMoodPalette.colors(isDark).forEachIndexed { i, stop ->
-                // 卡底 = 金以 SUGGEST_GOLD_FILL_ALPHA 覆于该纸面 stop 上的等效实色。
-                val card = over(gold, com.situ.aichat.ui.story.SUGGEST_GOLD_FILL_ALPHA, stop)
-                val label = "story.suggestCard.paper[$i] ${if (isDark) "dark" else "light"}"
-                assertContrast(over(title, title.alpha, card), card, 4.5, "$label 标题")
-                assertContrast(over(body, body.alpha, card), card, 4.5, "$label 正文")
-                // 金图标/边/饰 = 非文字图形元素（WCAG 1.4.11）→ ≥3.0。
-                assertContrast(gold, card, 3.0, "$label 金图标")
-            }
-        }
-    }
-
-    /**
-     * 卷二「准备收尾」金胶囊 / 「收尾中」状态 chip（图纸 §4.4 画面②）：金字 + 金图标 + 金边 覆于
-     * 金 @[com.situ.aichat.ui.story.SUGGEST_GOLD_FILL_ALPHA] 的胶囊底。
-     *
-     * 〔施工登记 §11 D-7〕**这里的门槛有意取 3.0 而非正文档 4.5**，理由是同排既有胶囊的等价对照：
-     * 「让故事自然发展」是 `menuAccentColor` 字覆于同色 @0.15/0.20 底，浅档 worst **3.58**；本胶囊
-     * 金字×金底浅档 worst **3.57**——两者**同一种「同色调字压同色调薄底」形态、同一量级**。
-     * 若只把新胶囊改成墨字（可达 10.8:1），同一排会出现「一枚彩字 + 一枚墨字」的割裂，且偏离已过审样图。
-     * 故本卷维持样图口径并在此把实测值钉死：**不许再劣化**；整排（含既有陶土胶囊）的对比度提升属
-     * 跨组件的独立议题，已在 §11 D-7 留给复核/用户裁决。
-     */
-    @Test fun storyFinalePill_goldOnGoldTint_isAtParityWithExistingPill() {
-        listOf(false, true).forEach { isDark ->
-            val gold = com.situ.aichat.ui.story.StoryReaderLayout.suggestGoldColor(isDark)
-            val accent = com.situ.aichat.ui.story.StoryReaderLayout.menuAccentColor(isDark)
-            val accentAlpha = if (isDark) 0.20f else 0.15f
-            com.situ.aichat.ui.story.StoryMoodPalette.colors(isDark).forEachIndexed { i, stop ->
-                val pill = over(gold, com.situ.aichat.ui.story.SUGGEST_GOLD_FILL_ALPHA, stop)
-                val label = "story.finalePill.paper[$i] ${if (isDark) "dark" else "light"}"
-                // 金字/金图标：≥3.0（WCAG 1.4.11 非文字图形档 + 与同排既有胶囊同量级）。
-                assertContrast(gold, pill, 3.0, "$label 金字与金图标")
-                // 同排既有陶土胶囊的等价对照——新胶囊**不得低于**它（防「新加的比老的更糊」）。
-                val existingPill = over(accent, accentAlpha, stop)
-                val existingRatio = ColorContrast.ratio(accent, existingPill)
-                val newRatio = ColorContrast.ratio(gold, pill)
-                assertTrue(
-                    "$label 金胶囊(${"%.2f".format(newRatio)}) 不得低于同排既有陶土胶囊(${"%.2f".format(existingRatio)})",
-                    newRatio >= existingRatio - 0.1,
-                )
-            }
-        }
-    }
-
-    /**
-     * 卷三三档快评的**已选态胶囊**（故事二期卷三 §4.3·图纸 §7 T1-2）：
-     * 标签色 [com.situ.aichat.ui.story.StoryReaderLayout.onAccentTextColor] 覆于
-     * [com.situ.aichat.ui.story.StoryReaderLayout.menuAccentColor] **实底**（非半透明薄底），
-     * 深浅双档一律按**正文档 4.5:1** 看门（E11·图纸明令「任一桶不达标即回报停工，不许降标准」）。
-     *
-     * 与同屏「准备收尾」金胶囊（3.0 档）的区别是**实底 vs 薄底**：那枚是同色调字压同色调 8% 薄底，
-     * 天花板就在 3.6 一带；这枚是反白字压实底，本就该也确实做得到 4.5+（实测浅纸 4.67 / 深纸 6.42）。
-     */
-    /**
-     * 章末「你的走向」卡（已存走向态 B·图纸 2026-08-06 §4.1/§4.0）：卡底 = `chromeScrimColor` 覆于纸面 stop
-     * （与草稿卡同款），卡上 tag（陶土）与正文（正文色 @[com.situ.aichat.ui.story.DIRECTION_BODY_ALPHA]）
-     * 在**浅深 × 每个渐变 stop** 下都按正文档 4.5:1 看门。
-     *
-     * 〔§4.0 合规偏离留痕〕已过审 mockup 原案是**陶土淡底**（accent@0.07/0.09 覆纸）+ 陶土标题——
-     * 该组合浅档 worst 实测仅 **3.90:1 < 4.5**（本测的 mockup 对照例 [storyDirectionCard_mockupTerracottaBase_isWhyWeMovedToScrim]
-     * 把这个事实钉住）。落地改为 scrim 卡底 + 正文色标题、陶土身份只走 1dp 边框与 tag，实测
-     * 浅 worst 5.03 / 深 worst 7.92（tag）与浅 worst 8.84（正文）。
-     */
-    @Test
-    fun storyDirectionCard_tagAndBody_meetWcag_bothModes() {
-        listOf(false, true).forEach { isDark ->
-            val scrim = com.situ.aichat.ui.story.StoryReaderLayout.chromeScrimColor(isDark)
-            val tag = com.situ.aichat.ui.story.StoryReaderLayout.menuAccentColor(isDark)
-            val text = com.situ.aichat.ui.story.StoryReaderLayout.textColor(isDark)
-            val body = text.copy(alpha = com.situ.aichat.ui.story.DIRECTION_BODY_ALPHA)
-            com.situ.aichat.ui.story.StoryMoodPalette.colors(isDark).forEachIndexed { i, stop ->
-                // 卡底 = scrim（自带 alpha）覆于该纸面 stop 上的等效实色。
-                val card = over(scrim, scrim.alpha, stop)
-                val label = "story.directionCard.paper[$i] ${if (isDark) "dark" else "light"}"
-                assertContrast(tag, card, 4.5, "$label tag")
-                assertContrast(over(body, body.alpha, card), card, 4.5, "$label 正文")
-                // 标题走正文色（同建议完结卡 D-6 先例：身份色只给饰件）——顺带钉住它也达标。
-                assertContrast(over(text, text.alpha, card), card, 4.5, "$label 标题")
-            }
-        }
-    }
-
-    /**
-     * §4.0 偏离的**依据钉**：mockup 原案（陶土 @0.08 覆纸当卡底 + 陶土标题）在浅纸上够不着 4.5——
-     * 本例断言「它确实不达标」，于是日后谁想把卡底改回陶土淡底，必须先来这里翻案。
-     */
-    @Test
-    fun storyDirectionCard_mockupTerracottaBase_isWhyWeMovedToScrim() {
-        val accent = com.situ.aichat.ui.story.StoryReaderLayout.menuAccentColor(isDark = false)
-        val worst = com.situ.aichat.ui.story.StoryMoodPalette.colors(isDark = false).minOf { stop ->
-            ColorContrast.ratio(accent, over(accent, 0.08f, stop))
-        }
-        assertTrue(
-            "mockup 陶土淡底方案浅档 worst 实测 ${"%.2f".format(worst)}:1——若已 ≥4.5 说明色板变了，§4.0 偏离须重新裁决",
-            worst < 4.5,
-        )
-    }
-
-    @Test
-    fun storyChapterRating_selectedPill_meetsWcag_bothModes() {
+    @Test fun storyMinimalContinueCard_andNewContentPill_meetWcag_bothModes() {
+        val layout = com.situ.aichat.ui.story.StoryReaderLayout
         listOf(false, true).forEach { isDark ->
             val mode = if (isDark) "dark" else "light"
-            val fill = com.situ.aichat.ui.story.StoryReaderLayout.menuAccentColor(isDark)
-            val label = com.situ.aichat.ui.story.StoryReaderLayout.onAccentTextColor(isDark)
-            assertContrast(label, fill, 4.5, "story.rating.selected $mode")
+            val card = layout.cardSurfaceColor(isDark)
+            val title = layout.textColor(isDark)
+            val secondary = layout.cardSecondaryTextColor(isDark)
+            val accent = layout.menuAccentColor(isDark)
+            val onAccent = layout.onAccentTextColor(isDark)
+
+            assertContrast(over(title, title.alpha, card), card, 4.5, "story.minimalCard.title $mode")
+            assertContrast(over(secondary, secondary.alpha, card), card, 4.5, "story.minimalCard.secondary $mode")
+            assertContrast(accent, card, 4.5, "story.minimalCard.prevDraftAccent $mode")
+            assertContrast(onAccent, accent, 4.5, "story.minimalCard.primaryAndNewContentPill $mode")
         }
     }
 
     /**
-     * `onAccentTextColor` 的**选法**本身（不是落值）：它必须始终吐出「暖白 / 深墨里与底对比更高的那个」。
-     *
-     * 断言从 §4.3 的规格文字独立反推——这里不照抄实现的两个常量，而是**从函数自己的输出反推候选集**，
-     * 再验「另一个候选不可能更好」：日后谁把两个候选调成别的色，只要选择规则没坏，本例仍成立。
+     * `onAccentTextColor` 的选法本身：始终吐出「暖白 / 深墨里与底对比更高的那个」。
      */
     @Test
     fun storyOnAccentTextColor_alwaysPicksTheHigherContrastOfTheTwoCandidates() {
         val layout = com.situ.aichat.ui.story.StoryReaderLayout
-        // 两个候选 = 浅纸桶与深纸桶各自的产出（menuAccentColor 只有这两个落值，故这两轮必然把候选集取满）。
         val candidates = listOf(
             layout.onAccentTextColor(isDark = false),
             layout.onAccentTextColor(isDark = true),
@@ -337,24 +229,6 @@ class ColorContrastTest {
                 0.0001,
             )
         }
-    }
-
-    /**
-     * 建议卡的金**仍是 `economy.gold` 的两档同源色**，只是取档依据换成纸面深浅（§11 D-7）。
-     *
-     * 本例把「四主题」这一轴钉死：四套主题的 economy.gold 恰好只有浅/深两个落值，且与
-     * [com.situ.aichat.ui.story.StoryReaderLayout.suggestGoldColor] 的两个返回值逐一相等——
-     * 故上面按纸面深浅扫一遍即等价覆盖四主题，卡片不会因换主题而漂色。
-     */
-    @Test fun storyEndingSuggestCard_goldStaysAnchoredToEconomyToken() {
-        val lightGold = com.situ.aichat.ui.story.StoryReaderLayout.suggestGoldColor(isDark = false)
-        val darkGold = com.situ.aichat.ui.story.StoryReaderLayout.suggestGoldColor(isDark = true)
-        listOf(
-            "warm-light" to LightAppColors, "liuli-light" to LiuliLightAppColors,
-        ).forEach { (name, c) -> assertEquals("$name 的 economy.gold 应 = 建议卡浅纸金", lightGold, c.economy.gold) }
-        listOf(
-            "warm-dark" to DarkAppColors, "liuli-dark" to LiuliDarkAppColors,
-        ).forEach { (name, c) -> assertEquals("$name 的 economy.gold 应 = 建议卡深纸金", darkGold, c.economy.gold) }
     }
 
     /**

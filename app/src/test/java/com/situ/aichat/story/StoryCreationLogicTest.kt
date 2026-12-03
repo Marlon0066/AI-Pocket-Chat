@@ -90,6 +90,12 @@ class StoryCreationLogicTest {
         assertEquals(StoryChatInfluenceWeight.MEDIUM, StoryCreationCatalog.chatInfluenceWeights[2]) // dropFirst(2).first
     }
 
+    @Test fun chapter_length_contains_five_tiers_with_super_long_8000() {
+        assertEquals(5, StoryChapterLength.entries.size)
+        assertEquals(8_000, StoryChapterLength.SUPER_LONG.words)
+        assertEquals(listOf(500, 1500, 3000, 5000, 8000), StoryChapterLength.entries.map { it.words })
+    }
+
     @Test fun style_overridden_hint_only_for_custom_genre_with_identity() {
         // 生效链事实源：resolvedWriterIdentity 只看「身份填没填」，不看类型——但预设类型创建时身份不落库
         // （composeForCreation 仅 isCustomGenre 合成），故提示条件 = 自定义类型 && 身份非空白。

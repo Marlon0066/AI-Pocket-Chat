@@ -61,14 +61,12 @@ internal fun storyActiveById(stories: List<StoryEntity>, id: String): StoryEntit
 internal fun storyArchivedById(stories: List<StoryEntity>, id: String): StoryEntity? =
     stories.firstOrNull { it.id == id && it.status == StoryStatus.COMPLETED }
 
-/** 书架卡菜单分派（原 :167–174 `when`·纯·T1）：暂停与恢复同走「切换暂停」。 */
+/** 书架卡菜单分派（故事重构卷三：仅 3 态，无暂停/恢复）。 */
 internal fun StoryCardMenuAction.dispatch(
-    onTogglePause: () -> Unit,
     onArchive: () -> Unit,
     onOpenSettings: () -> Unit,
     onDelete: () -> Unit,
 ) = when (this) {
-    StoryCardMenuAction.PAUSE, StoryCardMenuAction.RESUME -> onTogglePause()
     StoryCardMenuAction.ARCHIVE -> onArchive()
     StoryCardMenuAction.SETTINGS -> onOpenSettings()
     StoryCardMenuAction.DELETE -> onDelete()

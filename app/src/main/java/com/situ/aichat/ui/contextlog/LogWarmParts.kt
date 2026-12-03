@@ -43,7 +43,7 @@ import com.situ.aichat.ui.designsystem.appCardSurface
  */
 
 /** 状态药丸的色调（两张脸共用同一套 status / accent token）。 */
-enum class LogPillTone { SUCCESS, ERROR, NEUTRAL, USER }
+enum class LogPillTone { SUCCESS, WARNING, ERROR, NEUTRAL, USER }
 
 /** 提示框色调：告警 = warning 家族 + WarningAmber；说明 = info 家族 + Info。 */
 enum class LogNoticeTone { WARNING, INFO }
@@ -110,6 +110,7 @@ fun LogPill(text: String, tone: LogPillTone, modifier: Modifier = Modifier) {
     val c = AppTheme.colors
     val (bg, fg) = when (tone) {
         LogPillTone.SUCCESS -> c.status.successContainer to c.status.onSuccess
+        LogPillTone.WARNING -> c.status.warningContainer to c.status.onWarning
         LogPillTone.ERROR -> c.status.errorContainer to c.status.onError
         LogPillTone.NEUTRAL -> c.surface.sunken to c.text.secondary
         LogPillTone.USER -> c.accent.container to c.accent.onContainer

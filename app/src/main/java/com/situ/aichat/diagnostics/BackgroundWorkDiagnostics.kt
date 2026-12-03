@@ -39,19 +39,46 @@ class BackgroundWorkDiagnostics @Inject constructor(
     /** 回前台健康快照：列「排队为何不跑」+「最近被停原因」，并打一行汇总。诊断绝不抛。 */
     suspend fun logForegroundSnapshot() {
         runCatching {
-            val pending = logPendingJobs()
-            val stopped = logRecentStopReasons()
-            Log.i(TAG, "后台健康快照：排队待跑 $pending 个 · 近期被系统停 $stopped 个（详见上方；两者皆 0 = 一切正常）")
+            val pending = collectPendingJobs()
+            pending.forEach { item ->
+                Log.i(TAG, "排队 job #${item.jobId}：${item.reasonLabel}")
+            }
+            val stopped = collectStoppedWorkers()
+            stopped.forEach { item ->
+                Log.i(
+                    TAG,
+                    "近期被停 worker [${item.workerName}] 态=${item.stateName} 原因=${item.stopReasonLabel} 已重试${item.runAttemptCount}次",
+                )
+            }
+            Log.i(
+                TAG,
+                "后台健康快照：排队待跑 ${pending.size} 个 · 近期被系统停 ${stopped.size} 个（详见上方；两者皆 0 = 一切正常）",
+            )
         }.onFailure { Log.w(TAG, "诊断快照失败（不影响功能）：${it.message}") }
     }
 
-    /** 枚举本应用在 JobScheduler 里排队（含 WorkManager 底层 job）的任务，逐条打出「为何还没跑」。返回排队数。 */
-    private fun logPendingJobs(): Int {
-        val js = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return 0
+    /** 读取后台任务实时健康快照供体检页展示；全链 [runCatching] 兜底，异常时返回 `failedToInspect = true`。 */
+    suspend fun inspectSnapshot(): BgWorkHealthSnapshot = runCatching {
+        BgWorkHealthSnapshot(
+            pendingJobs = collectPendingJobs(),
+            stoppedWorkers = collectStoppedWorkers(),
+            apiLevel = Build.VERSION.SDK_INT,
+            failedToInspect = false,
+        )
+    }.getOrElse {
+        BgWorkHealthSnapshot(
+            apiLevel = Build.VERSION.SDK_INT,
+            failedToInspect = true,
+        )
+    }
+
+    /** 枚举本应用在 JobScheduler 里排队（含 WorkManager 底层 job）的任务及其原因。 */
+    private fun collectPendingJobs(): List<BgPendingJobItem> {
+        val js = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return emptyList()
         // allPendingJobs 只含本应用 uid 调度的 job（WorkManager 的也在内）。
         val jobs = js.allPendingJobs
-        if (jobs.isEmpty()) return 0
-        jobs.forEach { job ->
+        if (jobs.isEmpty()) return emptyList()
+        return jobs.map { job ->
             val why = when {
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA ->
                     js.getPendingJobReasons(job.id).joinToString().ifEmpty { "(无阻塞原因)" }
@@ -59,24 +86,28 @@ class BackgroundWorkDiagnostics @Inject constructor(
                     pendingJobReasonLabel(js.getPendingJobReason(job.id))
                 else -> "(API<34：原因不可查)"
             }
-            Log.i(TAG, "排队 job #${job.id}：$why")
+            BgPendingJobItem(jobId = job.id, reasonLabel = why)
         }
-        return jobs.size
     }
 
-    /** 快照式读一遍 WorkManager 的 WorkInfo，打出最近被系统中途停过的 worker（stopReason≠未停）。返回被停数。 */
-    private suspend fun logRecentStopReasons(): Int {
+    /** 快照式读一遍 WorkManager 的 WorkInfo，筛选近期被系统中途停过的 worker（stopReason≠未停）。 */
+    private suspend fun collectStoppedWorkers(): List<BgStoppedWorkerItem> {
         val infos = WorkManager.getInstance(context)
             .getWorkInfosFlow(WorkQuery.fromStates(WorkInfo.State.entries))
             .first()
-        val stopped = infos.filter { it.stopReason != WorkInfo.STOP_REASON_NOT_STOPPED }
-        stopped.forEach { wi ->
-            // WorkManager 自动把 worker 类全名加成 tag；取它当可读名，取不到回退短 id。
-            val name = wi.tags.firstOrNull { it.endsWith("Worker") }?.substringAfterLast('.')
-                ?: wi.id.toString().take(8)
-            Log.i(TAG, "近期被停 worker [$name] 态=${wi.state} 原因=${stopReasonLabel(wi.stopReason)} 已重试${wi.runAttemptCount}次")
-        }
-        return stopped.size
+        return infos
+            .filter { it.stopReason != WorkInfo.STOP_REASON_NOT_STOPPED }
+            .map { wi ->
+                // WorkManager 自动把 worker 类全名加成 tag；取它当可读名，取不到回退短 id。
+                val name = wi.tags.firstOrNull { it.endsWith("Worker") }?.substringAfterLast('.')
+                    ?: wi.id.toString().take(8)
+                BgStoppedWorkerItem(
+                    workerName = name,
+                    stateName = wi.state.name,
+                    stopReasonLabel = stopReasonLabel(wi.stopReason),
+                    runAttemptCount = wi.runAttemptCount,
+                )
+            }
     }
 
     companion object {

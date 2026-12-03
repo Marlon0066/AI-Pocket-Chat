@@ -6,12 +6,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.situ.aichat.ui.designsystem.AppShapes
 
@@ -36,6 +38,18 @@ fun StoryCover(
     val titleColor = StoryCoverArt.titleColor(palette)
     Canvas(modifier.clip(shape)) {
         drawRect(Brush.linearGradient(listOf(palette.start, palette.end), start = Offset.Zero, end = Offset(size.width, size.height)))
+        val spineWidth = size.width * 0.08f
+        drawRect(
+            color = Color.Black.copy(alpha = 0.14f),
+            topLeft = Offset.Zero,
+            size = Size(spineWidth, size.height),
+        )
+        drawLine(
+            color = Color.White.copy(alpha = 0.22f),
+            start = Offset(spineWidth, 0f),
+            end = Offset(spineWidth, size.height),
+            strokeWidth = 1.dp.toPx(),
+        )
         drawStoryGlyph(coverColorScheme, glyphInk, jitter)
         drawVerticalTitle(title, titleColor, titleSizeSp, palette.lightSurface)
     }

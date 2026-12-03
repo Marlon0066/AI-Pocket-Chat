@@ -116,9 +116,12 @@ class LogHomeModelTest {
     @Test
     fun homeTab_fromRaw() {
         assertEquals(LogHomeTab.TREND, LogHomeTab.fromRaw("trend"))
-        assertEquals(LogHomeTab.FLOW, LogHomeTab.fromRaw("flow"))
-        assertEquals(LogHomeTab.CONVERSATION, LogHomeTab.fromRaw(""))
-        assertEquals(LogHomeTab.CONVERSATION, LogHomeTab.fromRaw("乱写"))
-        assertEquals(LogHomeTab.CONVERSATION, LogHomeTab.fromRaw(null))
+        assertEquals(LogHomeTab.HEALTH, LogHomeTab.fromRaw("health"))
+        assertEquals(LogHomeTab.FEED, LogHomeTab.fromRaw("feed"))
+        assertEquals("兼容旧偏好 conversation → FEED（E13）", LogHomeTab.FEED, LogHomeTab.fromRaw("conversation"))
+        assertEquals("兼容旧偏好 flow → FEED（E13）", LogHomeTab.FEED, LogHomeTab.fromRaw("flow"))
+        assertEquals(LogHomeTab.FEED, LogHomeTab.fromRaw(""))
+        assertEquals(LogHomeTab.FEED, LogHomeTab.fromRaw("乱写"))
+        assertEquals(LogHomeTab.FEED, LogHomeTab.fromRaw(null))
     }
 }

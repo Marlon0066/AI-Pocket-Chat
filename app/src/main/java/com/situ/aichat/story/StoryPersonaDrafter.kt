@@ -70,8 +70,8 @@ class StoryPersonaDrafter @Inject constructor(
                 config = config,
                 messages = messages,
                 temperature = TEMPERATURE,
-                // 思考模型 ×3：复用卷一压缩同款倍率函数，额度只防截断、不是「写更长」的邀请。
-                maxTokens = StoryGenerationPromptBuilder.preferredCompressionMaxTokens(BASE_MAX_TOKENS, config.isThinkingModel),
+                // 思考模型 ×3：复用总档整理同款倍率函数，额度只防截断、不是「写更长」的邀请。
+                maxTokens = StoryContextBudgetPolicy.preferredBackgroundMaxTokens(BASE_MAX_TOKENS, config.isThinkingModel),
             )
             StoryTextCleaning.cleanContentThinkingTags(response).trim().ifEmpty {
                 Log.w(TAG, "反差起草返回为空")

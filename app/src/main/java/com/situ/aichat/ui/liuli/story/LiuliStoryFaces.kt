@@ -24,12 +24,13 @@ fun SkinnedStoryBookshelfScreen(
     onOpenSettings: (String) -> Unit,
     onOpenArchive: (String) -> Unit,
     onViewAllArchive: () -> Unit,
+    onOpenGlobalSettings: () -> Unit,
 ) {
     if (LocalAppSkin.current == AppSkin.LIULI) {
-        LiuliStoryBookshelfScreen(onBack, onOpenStory, onOpenChapter, onCreateStory, onOpenSettings, onOpenArchive, onViewAllArchive)
+        LiuliStoryBookshelfScreen(onBack, onOpenStory, onOpenChapter, onCreateStory, onOpenSettings, onOpenArchive, onViewAllArchive, onOpenGlobalSettings)
         return
     }
-    StoryBookshelfScreen(onBack, onOpenStory, onOpenChapter, onCreateStory, onOpenSettings, onOpenArchive, onViewAllArchive)
+    StoryBookshelfScreen(onBack, onOpenStory, onOpenChapter, onCreateStory, onOpenSettings, onOpenArchive, onViewAllArchive, onOpenGlobalSettings)
 }
 
 @Composable

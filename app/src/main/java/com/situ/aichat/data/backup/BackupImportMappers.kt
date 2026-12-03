@@ -26,6 +26,9 @@ import com.situ.aichat.data.local.entity.ScheduleEventEntity
 import com.situ.aichat.data.local.entity.StoryChapterEntity
 import com.situ.aichat.data.local.entity.StoryCharacterRoleEntity
 import com.situ.aichat.data.local.entity.StoryEntity
+import com.situ.aichat.story.StoryLegacyArchiveMerger
+import com.situ.aichat.story.StoryStatus
+import com.situ.aichat.story.StoryUpdateMode
 import com.situ.aichat.util.StringListJson
 import java.util.UUID
 
@@ -386,54 +389,75 @@ internal fun MonthlyReviewExport.toEntity() = MonthlyReviewEntity(
  * 有限连载模式已整体退役（J2 存量转无限），老备份包里的「共 60 章 / 已自动扩展 2 次」不许还魂
  * （引擎侧满章/扩展分支已删，带回来只会是永远读不到的死数据）。两列本身保留不删（J3）。
  */
-internal fun StoryExport.toEntity() = StoryEntity(
-    id = id,
-    title = title,
-    genre = genre,
-    coverColorScheme = coverColorScheme,
-    createdAt = createdAt,
-    updatedAt = updatedAt,
-    worldSetting = worldSetting,
-    plotDirection = plotDirection,
-    writingStyle = writingStyle,
-    chapterLengthPreference = chapterLengthPreference,
-    maxChapters = null,
-    autoExtendCount = 0,
-    chatInfluenceWeight = chatInfluenceWeight,
-    narrativePerson = narrativePerson,
-    updateMode = updateMode,
-    unlockHour = unlockHour,
-    unlockMinute = unlockMinute,
-    status = status,
-    storySummary = storySummary,
-    currentArc = currentArc,
-    characterStates = characterStates,
-    openThreads = openThreads,
-    storyBible = storyBible,
-    lastCompressedAtChapter = lastCompressedAtChapter,
-    lastBibleCompressedAtChapter = lastBibleCompressedAtChapter,
-    storyOutline = storyOutline,
-    pendingChapterBeats = pendingChapterBeats,
-    pendingBeatsUserEdited = pendingBeatsUserEdited,
-    currentArcStartChapter = currentArcStartChapter,
-    arcHistory = arcHistory,
-    intimacyLedger = intimacyLedger,
-    sceneState = sceneState,
-    sceneLedger = sceneLedger,
-    customPromptsJson = customPromptsJson,
-    requestedEndingType = requestedEndingType,
-    requestedEndingDetail = requestedEndingDetail,
-    rewriteInstruction = rewriteInstruction,
-    pendingRewriteDraftJson = pendingRewriteDraftJson,
-    finaleEndingType = finaleEndingType,
-    finaleEndingDetail = finaleEndingDetail,
-    finalEndingType = finalEndingType,
-    cachedChapterCount = cachedChapterCount,
-    cachedLatestChapterNumber = cachedLatestChapterNumber,
-    cachedLatestChapterTitle = cachedLatestChapterTitle,
-    cachedLatestChapterCreatedAt = cachedLatestChapterCreatedAt,
-    cachedHasPendingChoice = cachedHasPendingChoice,
-)
+internal fun StoryExport.toEntity(): StoryEntity {
+    val normalizedStatus = if (status == StoryStatus.WAITING_CHOICE || status == StoryStatus.PAUSED) {
+        StoryStatus.SERIALIZING
+    } else {
+        status
+    }
+    val resolvedArchive = storyMasterArchive?.takeIf { it.isNotBlank() }
+        ?: StoryLegacyArchiveMerger.merge(storySummary, storyBible, intimacyLedger, sceneLedger)
+    val maxKnownChapter = cachedLatestChapterNumber
+        ?: chapters?.maxOfOrNull { it.chapterNumber }
+        ?: 0
+    val legacyWatermark = maxOf(lastCompressedAtChapter ?: 0, lastBibleCompressedAtChapter ?: 0)
+    val resolvedArchiveChapter = if (lastArchiveChapter > 0) {
+        lastArchiveChapter
+    } else {
+        minOf(maxKnownChapter, legacyWatermark).coerceAtLeast(0)
+    }
+    return StoryEntity(
+        id = id,
+        title = title,
+        genre = genre,
+        coverColorScheme = coverColorScheme,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        worldSetting = worldSetting,
+        plotDirection = plotDirection,
+        writingStyle = writingStyle,
+        chapterLengthPreference = chapterLengthPreference,
+        maxChapters = null,
+        autoExtendCount = 0,
+        chatInfluenceWeight = chatInfluenceWeight,
+        narrativePerson = narrativePerson,
+        updateMode = StoryUpdateMode.FREE,
+        unlockHour = unlockHour,
+        unlockMinute = unlockMinute,
+        status = normalizedStatus,
+        storySummary = storySummary,
+        currentArc = currentArc,
+        characterStates = characterStates,
+        openThreads = openThreads,
+        storyBible = storyBible,
+        lastCompressedAtChapter = lastCompressedAtChapter,
+        lastBibleCompressedAtChapter = lastBibleCompressedAtChapter,
+        storyOutline = storyOutline,
+        pendingChapterBeats = pendingChapterBeats,
+        pendingBeatsUserEdited = pendingBeatsUserEdited,
+        currentArcStartChapter = currentArcStartChapter,
+        arcHistory = arcHistory,
+        intimacyLedger = intimacyLedger,
+        sceneState = sceneState,
+        sceneLedger = sceneLedger,
+        customPromptsJson = customPromptsJson,
+        requestedEndingType = requestedEndingType,
+        requestedEndingDetail = requestedEndingDetail,
+        rewriteInstruction = rewriteInstruction,
+        pendingRewriteDraftJson = pendingRewriteDraftJson,
+        finaleEndingType = finaleEndingType,
+        finaleEndingDetail = finaleEndingDetail,
+        finalEndingType = finalEndingType,
+        cachedChapterCount = cachedChapterCount,
+        cachedLatestChapterNumber = cachedLatestChapterNumber,
+        cachedLatestChapterTitle = cachedLatestChapterTitle,
+        cachedLatestChapterCreatedAt = cachedLatestChapterCreatedAt,
+        cachedHasPendingChoice = false,
+        storyMasterArchive = resolvedArchive,
+        lastArchiveChapter = resolvedArchiveChapter,
+        archiveIntervalOverride = archiveIntervalOverride,
+    )
+}
 
 internal fun StoryChapterExport.toEntity(storyId: String) = StoryChapterEntity(
     id = id,
@@ -451,10 +475,12 @@ internal fun StoryChapterExport.toEntity(storyId: String) = StoryChapterEntity(
     userChoice = userChoice,
     choiceMadeAt = choiceMadeAt,
     chapterSummary = chapterSummary,
-    unlockAt = unlockAt,
+    unlockAt = null,
     aiSuggestedEnding = aiSuggestedEnding,
     previousDraftJson = previousDraftJson,
     userRating = userRating,
+    sentUserPrompt = sentUserPrompt,
+    embedding = null,
 )
 
 internal fun StoryCharacterRoleExport.toEntity(storyId: String) = StoryCharacterRoleEntity(

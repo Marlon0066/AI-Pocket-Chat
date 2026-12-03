@@ -20,7 +20,6 @@ enum class ApiFunction(val raw: String, val displayName: String, val subtitle: S
     MOMENT_GENERATION("momentGeneration", "朋友圈", "角色自动发朋友圈动态和评论；思考/普通均可"),
     SCHEDULE_GENERATION("scheduleGeneration", "日程生成", "生成角色每日日程并按天气调整；思考模型排得更合理"),
     STORY_CREATION("storyCreation", "故事创作", "写故事内容，支持思考模型（长篇更连贯）"),
-    STORY_STRUCTURING("storyStructuring", "故事结构化", "将故事整理为结构化数据，建议用普通模型（省钱且够用）"),
     GROWTH_ANALYSIS("growthAnalysis", "成长分析", "后台分析角色成长变化；思考模型更准，普通模型也够用"),
     RELATIONSHIP_ANALYSIS("relationshipAnalysis", "关系分析", "后台分析关系变化；思考模型更准，普通模型也够用"),
     NOTIFICATION_TEMPLATE("notificationTemplate", "通知文案", "生成推送通知的文字内容，普通模型即可"),
@@ -41,7 +40,7 @@ enum class ApiFunction(val raw: String, val displayName: String, val subtitle: S
             MEMORY_SUMMARY, IMAGE_UNDERSTANDING, GROWTH_ANALYSIS, RELATIONSHIP_ANALYSIS,
             PERSONA_COMPILE, OUR_DAYS -> ApiFunctionCategory.BACKGROUND
             DIARY_GENERATION, MOMENT_GENERATION, SCHEDULE_GENERATION, STORY_CREATION,
-            STORY_STRUCTURING, NOTIFICATION_TEMPLATE, WORLD -> ApiFunctionCategory.CONTENT
+            NOTIFICATION_TEMPLATE, WORLD -> ApiFunctionCategory.CONTENT
         }
 
     companion object {

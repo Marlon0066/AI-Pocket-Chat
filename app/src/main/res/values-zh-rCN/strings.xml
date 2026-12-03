@@ -36,7 +36,6 @@
     <!-- 高级模式（SETTINGS_REORG D4：门后只剩提示词模块+上下文日志；开关行并入「关于」组） -->
     <string name="settings_state_on">已开启</string>
     <string name="settings_state_off">已关闭</string>
-    <string name="settings_context_log_title">上下文日志</string>
     <string name="placeholder_coming_soon">即将推出</string>
 
     <!-- Language switching -->
@@ -471,18 +470,10 @@
     <string name="profile_hint_companion_pref">比如：希望 TA 怎么称呼你、想被哄还是想拌嘴、你的雷点…</string>
     <string name="profile_footer_companion_pref">会悄悄告诉 TA，让 TA 更懂怎么陪你</string>
     <!-- 上下文日志·缓存命中率（四小件 2026-07-16） -->
-    <string name="contextlog_cache_rate_label">缓存命中率</string>
-    <string name="contextlog_cache_rate_count">近 %d 条有缓存数据</string>
-    <string name="contextlog_cache_rate_inline">命中率 %d%%</string>
-    <string name="contextlog_alert_title">近 24 小时失败告警</string>
     <string name="contextlog_alert_line">「%1$s」失败 %2$d/%3$d（%4$d%%）</string>
-    <string name="contextlog_alert_action">查看失败</string>
-    <string name="contextlog_copy_all">复制全文</string>
     <string name="contextlog_copied">已复制</string>
     <string name="contextlog_copy_too_large">内容过大，已转为导出文件</string>
     <string name="contextlog_export_failed">导出失败</string>
-    <string name="contextlog_viewer_chars">共 %1$s 字 · 完整记录</string>
-    <string name="contextlog_viewer_chars_truncated">共 %1$s 字 · 已截断</string>
     <string name="profile_footer_birthday">填写生日后，角色会在你生日当天主动送礼物。选填。</string>
 
     <!-- 提示词模块编辑器 (P2.5) -->
@@ -1047,7 +1038,7 @@
     <string name="api_fn_follow_active_named">跟随主力（%1$s）</string>
     <string name="api_fn_follow_active">跟随主力</string>
     <string name="api_fn_mixed_label">已按单项分别指定</string>
-    <string name="api_fn_fine_expand_title">按单个子功能精细指定（15 项）</string>
+    <string name="api_fn_fine_expand_title">按单个子功能精细指定（14 项）</string>
     <string name="api_fn_open_full_table">进入全表</string>
     <string name="api_fn_cat_conversation">对话</string>
     <string name="api_fn_cat_background">后台任务</string>
@@ -1711,94 +1702,42 @@
 	<string name="story_status_generating">生成中</string>
 	<string name="story_status_failed">生成失败</string>
 	<string name="story_action_delete">删除</string>
-	<string name="story_menu_pause">暂停连载</string>
-	<string name="story_menu_resume">恢复连载</string>
 	<string name="story_menu_settings">查看设定</string>
 	<string name="story_menu_delete">删除故事</string>
 	<string name="story_menu_archive">完结归档</string>
 	<string name="story_archive_confirm_title">放入档案？</string>
-	<string name="story_archive_confirm_msg">《%1$s》将标记为完结，收进书架的档案分组。以后想继续写，在故事设定页点「续写这个故事」即可。</string>
+	<string name="story_archive_confirm_msg">《%1$s》将标记为完结，收进书架的档案分组。以后想继续写，在剧组手账页点「续写这个故事」即可。</string>
 	<string name="story_archive_confirm_action">放入档案</string>
 	<string name="story_archived_toast">已放入档案</string>
 	<string name="story_missing_toast">这本书已被删除</string>
 	<string name="story_archive_busy_toast">正在生成中，稍后再试</string>
 	<!-- 卷二 终章弧「从容收尾」文案族（图纸 §4.4·样图 story_finale_arc_mockup 四画面） -->
-	<string name="story_finale_planned_toast">收尾计划已定，接下来几章会慢慢收束</string>
-	<string name="story_finale_cancelled_toast">已取消收尾计划</string>
-	<string name="story_finale_pill">准备收尾</string>
-	<string name="story_finale_chip">收尾中 · 本弧第 %1$d/%2$d 章</string>
-	<string name="story_finale_cancel">取消收尾</string>
-	<string name="story_finale_cancel_confirm">取消收尾计划？下一章起回到正常连载。</string>
-	<string name="story_finale_sheet_title">为这个故事收尾</string>
-	<string name="story_finale_option_graceful">从容收尾</string>
-	<string name="story_finale_option_graceful_desc">接下来用 3-5 章慢慢收：伏笔一一回收、感情线落定，最后一章写一个加长的大结局。</string>
-	<string name="story_finale_option_immediate">立即结局</string>
-	<string name="story_finale_option_immediate_desc">下一章直接写结局章（一章收完）。</string>
-	<string name="story_ending_suggest_graceful">从容收尾（再写几章，把伏笔一一收好）</string>
 	<!-- ST11 失败卡结局意图提示行（§4.4）：失败不再清结局意图，告知重试仍写结局 -->
 	<string name="story_retry_ending_hint">上次在写结局章，重试将继续完成结局</string>
 	<!-- ST11 章末推进区（§4.1）：无选项末章也有方向盘 -->
-	<string name="story_continue_header">接下来</string>
-	<string name="story_continue_flow">让故事自然发展</string>
 	<!-- 已存走向态 B（图纸 2026-08-06 §4.6）：走向卡 + 主胶囊三模式文案 -->
-	<string name="story_continue_direction_title">你的走向</string>
-	<string name="story_continue_direction_tag">已保存 · 待生成</string>
-	<string name="story_continue_by_direction">按走向继续写</string>
-	<string name="story_continue_next_chapter">继续写下一章</string>
 	<!-- ST11 建议完结卡（§4.2）：AI 自标结局降级为建议，完结由用户盖章 -->
-	<string name="story_ending_suggest_title">AI 觉得，故事可以在这里画上句号</string>
-	<string name="story_ending_suggest_body">看完这一章，由你决定——就此完结收进档案，或者当它没说，继续写下去。</string>
-	<string name="story_ending_suggest_finish">就此完结</string>
-	<string name="story_ending_suggest_continue">还想继续写</string>
 	<!-- ST11 档案救济（§4.5）：存量已完结书请回在读区 -->
 	<string name="story_archive_continue_writing">继续写这个故事</string>
 	<string name="story_continue_writing_toast">已回到连载，正在写下一章</string>
 	<string name="story_quick_regenerate">重新生成</string>
 	<string name="story_quick_generating">生成中…</string>
-	<string name="story_quick_make_choice">去做选择 · 第%1$d章</string>
 	<string name="story_quick_continue">继续阅读 · 第%1$d章</string>
 	<string name="story_quick_read_latest">阅读最新章节</string>
 	<string name="story_detail_chapter">%1$s · 第%2$d章 · %3$s</string>
 	<string name="story_detail_no_chapter">%1$s · 尚未生成章节</string>
-	<string name="story_detail_planned">%1$s · 计划 %2$d 章</string>
+	<string name="story_card_archive_watermark">· 已整理至第 %1$d 章</string>
 	<!-- 章节列表（11.1h-3） -->
 	<!-- ST7c 章节列表 = 时间线 -->
 	<string name="story_chapter_nav_title">章节</string>
-	<string name="story_chapter_head_meta">%1$s · 已读 %2$d 话 · %3$d 次选择</string>
+	<string name="story_chapter_head_meta_v2">%1$s · 已读 %2$d 话</string>
 	<string name="story_chapter_ep">第 %1$d 话</string>
 	<string name="story_chapter_new_badge">新</string>
-	<string name="story_chapter_choice_echo">▶ 当时你选了：%1$s</string>
 	<string name="story_empty_chapter_title">还没有章节</string>
 	<string name="story_empty_failed">生成失败，请点击重试。</string>
 	<string name="story_empty_waiting">正在等待第一章生成，或稍后再回来查看。</string>
-	<string name="story_unlocked">已解锁</string>
-	<string name="story_unlock_in">🔒 %1$s后解锁</string>
-	<string name="story_remaining_hm">%1$d小时%2$d分</string>
-	<string name="story_remaining_m">%1$d分</string>
 	<!-- 阅读器 UI（11.1i）：选择分支 / 反悔窗口 / 自由输入 -->
-	<string name="story_choice_header">你的回应</string>
-	<string name="story_choice_prompt_second">你要怎么选择？</string>
-	<string name="story_choice_prompt_first_role">%1$s会怎么做？</string>
-	<string name="story_choice_prompt_first">你会怎么做？</string>
-	<string name="story_choice_prompt_third_role">接下来%1$s会怎么做？</string>
-	<string name="story_choice_prompt_third">故事将如何发展？</string>
-	<string name="story_choice_free_input">自由输入…</string>
-	<string name="story_choice_feedback">已选择：</string>
-	<string name="story_choice_feedback_role">%1$s选择了：</string>
-	<string name="story_choice_pending">已选择：%1$s</string>
-	<string name="story_choice_undo_short">撤销</string>
-	<string name="story_choice_undo_a11y">撤销选择，剩余 %1$d 秒</string>
-	<string name="story_choice_option_a11y">选择：%1$s</string>
-	<string name="story_custom_choice_title">自由输入</string>
-	<string name="story_custom_choice_hint_first_role">描述%1$s接下来的行动或反应。</string>
-	<string name="story_custom_choice_hint_default">你可以输入任何会影响剧情发展的内容。</string>
-	<string name="story_custom_choice_hint_third_role">描述你希望故事如何发展。</string>
-	<string name="story_custom_choice_hint_third">描述你希望接下来发生什么。</string>
-	<string name="story_custom_choice_placeholder">比如：犹豫片刻，鼓起勇气走过去搭话。</string>
-	<string name="story_custom_choice_footer">想到多少写多少，不限字数</string>
-	<string name="story_custom_choice_count">%1$d 字</string>
 	<!-- 阅读器 UI（11.1i）：封面 / 导航 / 菜单 / 生成中 / 锁态 -->
-	<string name="story_reader_start_reading">开始阅读</string>
 	<string name="story_reader_cover_chapter">第 %1$s 章</string>
 	<string name="story_reader_chapter_n">第%1$d章</string>
 	<string name="story_reader_untitled">未命名章节</string>
@@ -1808,8 +1747,6 @@
 	<string name="story_reader_progress_time">%1$d%% · 还剩 %2$d 分钟</string>
 	<string name="story_reader_progress_pct">%1$d%%</string>
 	<string name="story_reader_menu">故事菜单</string>
-	<string name="story_reader_menu_animations">阅读动画</string>
-	<string name="story_reader_menu_animations_hint">段落浮现 · 动态文字</string>
 	<!-- P1-6 字号分档（安卓超越，iOS 无字号调节） -->
 	<string name="story_reader_menu_font_size">字号</string>
 	<string name="story_reader_font_size_small">小</string>
@@ -1820,21 +1757,10 @@
 	<string name="story_reader_go_chat">去聊天，好了通知我</string>
 	<!-- P1-20 a11y（措辞=iOS accessibilityLabel：Helpers.swift:168 / Choices.swift:74+:107） -->
 	<string name="story_reader_go_chat_a11y">去聊天，生成完成后通知我</string>
-	<string name="story_reader_generating_keep_reading">可以接着读这一章</string>
 	<string name="story_reader_chapter_ready">第%1$d章写好了 · 翻开 ›</string>
-	<string name="story_choice_free_input_a11y">输入自定义选择</string>
-	<string name="story_reader_locked_hint">到达解锁时间后即可阅读</string>
 	<!-- 阅读器 UI（11.1i）：alert / dialog -->
-	<string name="story_alert_next_title">要立刻看下一章吗？</string>
-	<string name="story_alert_next_msg">你的选择已经保存——稍后回到章末推进区随时能继续，开着追更也会自动更新。</string>
-	<string name="story_alert_next_later">稍后</string>
-	<string name="story_alert_next_now">立即生成</string>
 	<string name="story_alert_error_title">提示</string>
 	<string name="story_alert_error_retry">重试</string>
-	<string name="story_alert_continue_title">继续推进</string>
-	<string name="story_alert_continue_msg">将为你生成下一章内容，可能需要等待 30-90 秒。</string>
-	<string name="story_alert_continue_pending_msg">当前章节还有未完成的选择，继续推进将跳过该选择。确定要继续吗？</string>
-	<string name="story_alert_continue_confirm">生成下一章</string>
 	<string name="story_ending_picker_title">选择结局类型</string>
 	<string name="story_ending_picker_msg">AI 将为你创作最终章，这个操作不可撤销。</string>
 	<string name="story_ending_open">开放式结局</string>
@@ -1843,10 +1769,6 @@
 	<string name="story_ending_custom_title">描述你想要的结局</string>
 	<string name="story_ending_custom_msg">请简要描述你希望的结局方向，AI 会据此创作最终章。</string>
 	<string name="story_ending_custom_hint">比如：希望男女主最终在一起</string>
-	<string name="story_ending_pending_title">当前章有未做的选择</string>
-	<string name="story_ending_pending_msg">最新章节还有未完成的选择。你可以先去做选择，或者跳过直接进入结局。</string>
-	<string name="story_ending_pending_go">带我去做选择</string>
-	<string name="story_ending_pending_skip">跳过选择，直接写结局</string>
 	<string name="story_rewrite_title">重写本章</string>
 	<string name="story_rewrite_msg">重写会覆盖当前章节内容，确定吗？</string>
 	<string name="story_rewrite_direct">直接重写</string>
@@ -1867,37 +1789,12 @@
 	<string name="story_reader_menu_summary">本章小结</string>
 	<string name="story_summary_edit_msg">AI 靠它记住本章剧情来写后面的章节；写歪的一章，改这里就能纠偏。</string>
 	<string name="story_summary_edit_hint">用一两句话概括这一章发生了什么</string>
-	<string name="story_reader_menu_states">角色现状</string>
-	<string name="story_states_empty">还没有角色状态记录，生成一章后自动出现</string>
 	<!-- 故事二期卷三 §4.2：本章操作行 + 浮层三动作 -->
-	<string name="story_chapter_actions_desc">本章操作</string>
-	<string name="story_chapter_action_rewrite">这章换一版</string>
-	<string name="story_chapter_action_prev_draft">看上一版</string>
-	<string name="story_chapter_action_summary">编辑本章小结</string>
 	<!-- 故事二期卷三 §4.3：三档快评行 -->
-	<string name="story_rating_ask">这一章怎么样？</string>
-	<string name="story_rating_done">已记下，下一章会参考</string>
-	<string name="story_rating_good">爽</string>
-	<string name="story_rating_ok">还行</string>
-	<string name="story_rating_bad">不行</string>
 	<!-- 故事二期卷三 §4.4：导演台 -->
-	<string name="story_director_title">导演下一章</string>
-	<string name="story_director_sub">走向管写什么，节拍管怎么展开——都可留空</string>
-	<string name="story_director_flow_label">剧情走向（可留空）</string>
-	<string name="story_director_flow_hint">比如：让她主动约你去看那场雨。</string>
-	<string name="story_director_beats_label">本章节拍</string>
-	<string name="story_director_beats_hint">比如：先铺垫两人的试探，重点场景放在后半章，结尾留一个钩子。</string>
-	<string name="story_director_beats_hint2">底稿是 AI 预排的；改过即最高优先。清空保存 = 本章自由发挥。</string>
-	<string name="story_director_restore_ai">恢复 AI 预排</string>
 	<!-- 已存走向态 B（图纸 2026-08-06 §4.6）：导演台编辑模式的撤回钮 + 确认弹窗 + 覆盖提示 -->
-	<string name="story_director_withdraw">撤回走向</string>
-	<string name="story_director_withdraw_title">撤回这条走向？</string>
-	<string name="story_director_withdraw_body">撤回后这条走向不再生效：本章有选项则重新开放选择，否则下一章由 AI 自由发挥。</string>
-	<string name="story_director_withdraw_confirm">撤回</string>
-	<string name="story_director_flow_saved_hint">保存会覆盖已存走向；要取消走向请点「撤回走向」。</string>
 	<!-- 故事二期卷三 §4.5/§4.6：推进区入口改指导演台 + 菜单「书页」首行 -->
-	<string name="story_continue_director_hint">导演下一章</string>
-	<string name="story_reader_menu_book_hub">书页</string>
+	<string name="story_reader_menu_book_hub">剧组手账</string>
 	<!-- 故事创建 UI（11.1j） -->
 	<string name="story_create_title">创建故事</string>
 	<string name="story_create_genre_section">快速创建</string>
@@ -1927,7 +1824,6 @@
 	<string name="story_create_style">文风偏好</string>
 	<string name="story_create_style_overridden_hint">已填写「写作身份」，文风偏好不再发给 AI，笔调完全由你写的身份决定</string>
 	<string name="story_create_chapter_length">章节长度</string>
-	<string name="story_create_chat_influence">聊天影响权重</string>
 	<string name="story_create_start">开始创作</string>
 	<string name="story_create_footer">保存设定后会立刻生成第一章。</string>
 	<string name="story_create_failed">创建失败</string>
@@ -1944,14 +1840,7 @@
 	<string name="story_length_medium">中章约1500字</string>
 	<string name="story_length_long">长章约3000字</string>
 	<string name="story_length_extra_long">超长章约5000字</string>
-	<string name="story_influence_none">无影响</string>
-	<string name="story_influence_light">轻度</string>
-	<string name="story_influence_medium">中度</string>
-	<string name="story_influence_heavy">重度</string>
-	<string name="story_influence_none_detail">完全隔离聊天记录，只按故事设定、前情和故事内选择推进。</string>
-	<string name="story_influence_light_detail">只参考最近聊天话题和语气细节，不改变主线、关键关系和结局。</string>
-	<string name="story_influence_medium_detail">会参考关系状态、长期记忆和近期互动，影响角色态度与部分剧情推进。</string>
-	<string name="story_influence_heavy_detail">会综合关系、情绪、成长和共同记忆，明显影响支线，且可作用到部分关键剧情节点。</string>
+	<string name="story_length_super_long">超长史诗约8000字</string>
 	<string name="story_field_world_title">世界观描述</string>
 	<string name="story_field_world_placeholder">描述故事发生的世界背景、规则体系、地理环境等…</string>
 	<string name="story_field_plot_title">剧情方向</string>
@@ -1972,9 +1861,6 @@
 	<!-- 故事设定 UI（11.1j） -->
 	<string name="story_settings_save_failed">保存失败</string>
 	<string name="story_settings_field_length">章节长度</string>
-	<string name="story_settings_field_influence">聊天影响</string>
-	<string name="story_settings_mode_chase">追更模式</string>
-	<string name="story_settings_unlock_time">每日解锁时间</string>
 	<!-- 卷三 UI 四件（温度入口 / 节奏偏好 / 上回说到 / 按弧分组）·图纸 §4.5 -->
 	<string name="story_temp_label">创作温度 · 全局</string>
 	<string name="story_temp_thinking_hint">当前故事创作用的是思考模型：温度对它不生效，换普通模型即生效。</string>
@@ -1985,29 +1871,15 @@
 	<string name="story_recap_title">◑ 上回说到</string>
 	<string name="story_recap_collapse">收起</string>
 	<string name="story_recap_chip">◑ 上回说到 ›</string>
-	<string name="story_arc_section_format">第 %1$d–%2$d 章 · %3$s</string>
-	<string name="story_arc_section_ongoing_format">第 %1$d 章起 · %2$s · 进行中</string>
 	<!-- 进行中弧无主题时的退化文案（图纸 §11 D-4：避免「· 进行中 · 进行中」重复） -->
-	<string name="story_arc_section_ongoing_plain">第 %1$d 章起 · 进行中</string>
-	<string name="story_settings_chase_sub">每天定时解锁新章，像追一部连载</string>
 	<string name="story_settings_world_title">世界观设定参与生成</string>
-	<string name="story_settings_world_sub">把绑定角色世界书里的设定写进每一章</string>
-	<string name="story_settings_reminder">更新提醒</string>
-	<string name="story_settings_reminder_on">仅有新章时</string>
-	<string name="story_settings_summary_empty">暂无摘要，下一章生成后自动填充</string>
-	<string name="story_settings_arc_title">当前剧情弧线</string>
-	<string name="story_settings_arc_empty">暂无弧线信息</string>
-	<string name="story_settings_states_empty">暂无角色状态</string>
-	<string name="story_settings_threads_empty">暂无伏笔</string>
-	<string name="story_settings_bible_empty">暂无记录，章节生成后自动累积</string>
+	<string name="story_settings_world_sub">蓝灯条目常驻系统底座、动态条目随尾部触发，不破坏前缀热缓存</string>
 	<string name="story_settings_roles">参演角色</string>
 	<string name="story_settings_no_roles">暂无角色</string>
 	<string name="story_settings_role_user_suffix"> · 用户角色</string>
 	<string name="story_settings_continue">续写这个故事</string>
 	<string name="story_settings_restart">重新开始新故事</string>
-	<string name="story_settings_resume">恢复连载</string>
 	<string name="story_settings_ops_footer_completed">续写会把状态改回连载中；重开会复制当前设定并创建一部新故事，原故事保留。</string>
-	<string name="story_settings_ops_footer_paused">恢复后会重新参与自动更新。</string>
 	<!-- 故事设定页「创作设定」组（图纸二 D2·2026-08-01 过审） -->
 	<string name="story_settings_genre_row">题材</string>
 	<string name="story_settings_style_row">文风</string>
@@ -2036,10 +1908,8 @@
 	<string name="story_roles_source_custom">本书专属</string>
 	<string name="story_create_custom_roles_label">故事专属角色</string>
 	<string name="story_create_add_custom_role">＋ 添加故事专属角色</string>
-	<string name="story_create_custom_roles_footer">开书后随时可以在「故事设定 → 参演角色」里继续加。</string>
+	<string name="story_create_custom_roles_footer">开书后随时可以在「剧组手账 → 参演角色」里继续加。</string>
 	<!-- 生成组格式开关（图纸二 D3） -->
-	<string name="story_toggle_choices">章末给选项</string>
-	<string name="story_toggle_choices_sub">打开后每章结尾给出 2-3 个选项；关闭（默认）时结尾自然收束</string>
 	<!-- 我的模板：存入端（图纸四） -->
 	<string name="story_save_template_row">存为我的模板</string>
 	<string name="story_save_template_msg">存下这本书的整套创作设定（不含角色和书名），开新书一键套用。</string>
@@ -2056,41 +1926,40 @@
 	<string name="story_template_broken">这个模板已损坏，长按可以删掉它</string>
 	<!-- 书页（故事二期卷二·双 Tab 档案/设定，取代故事设定屏 + 圣经编辑屏）。
 	     注：既有的 story_hub_chapter / story_hub_no_chapter 属圈子枢纽状态卡，与本组无关。 -->
-	<string name="story_hub_title">书页</string>
-	<string name="story_hub_tab_archive">档案</string>
-	<string name="story_hub_tab_settings">设定</string>
+	<string name="story_hub_title">剧组手账</string>
+	<string name="story_hub_tab_archive">故事总档</string>
+	<string name="story_hub_tab_settings">人物与设定</string>
+	<string name="story_master_archive_synced">已整理至第 %1$d 章</string>
+	<string name="story_master_archive_first_cycle">第 1 周期 · 尚未生成总档</string>
+	<string name="story_master_archive_wait_first">写出第 1 章后将按周期自动整理</string>
+	<string name="story_master_archive_countdown">距下次自动整理还剩 %1$d 章（每 %2$d 章）</string>
+	<string name="story_master_archive_due">已满 %1$d 章周期，下章落库后自动整理</string>
+	<string name="story_master_archive_action">立即整理</string>
+	<string name="story_master_archive_running">整理中…</string>
+	<string name="story_master_archive_edit_hint">点击修订</string>
+	<string name="story_master_archive_empty">每满一个整理周期将自动沉淀剧情脉络、人物状态、未解伏笔与关系台账，绝不剧透或擅自规划未来走向；你也可以随时点上方「立即整理」或点此手动编写底稿。</string>
+	<string name="story_master_archive_up_to_date">总档已涵盖最新章节，无需重复整理</string>
+	<string name="story_master_archive_no_api">请先配置故事创作模型 API 后再整理</string>
+	<string name="story_master_archive_done">《故事总档》已整理更新</string>
+	<string name="story_master_archive_failed">总档整理未完成，原档案已完好保留</string>
+	<string name="story_cache_card_title">热窗缓存与本地向量</string>
+	<string name="story_cache_card_badge">0 额外调用</string>
+	<string name="story_cache_label_window">当前热窗</string>
+	<string name="story_cache_window_empty">尚未开始写章</string>
+	<string name="story_cache_window_single">第 %1$d 章完整原文</string>
+	<string name="story_cache_window_range">第 %1$d–%2$d 章完整原文直吃热缓存</string>
+	<string name="story_cache_label_vectors">本地向量</string>
+	<string name="story_cache_vectors_value">已索引 %1$d / %2$d 章（手机端侧离线 · 0 API 费用）</string>
+	<string name="story_cache_label_policy">保鲜策略</string>
+	<string name="story_cache_policy_value">Claude 保鲜：%1$s · DeepSeek/OpenAI 自动命中</string>
+	<string name="story_book_archive_interval_title">本书自动整理周期</string>
+	<string name="story_book_archive_interval_follow">跟随全局（每 %1$d 章）</string>
 	<string name="story_hub_continue">继续阅读</string>
 	<string name="story_hub_progress_chapter">%1$s · 第 %2$d 章</string>
-	<string name="story_hub_progress_arc">%1$s · 本弧第 %2$d 章</string>
-	<string name="story_hub_notestrip">AI 每章自动续记，你随时可改——你改过之后，AI 在你的版本上继续记。</string>
-	<string name="story_hub_sec_beats">下一章节拍</string>
-	<string name="story_hub_sec_summary_bible">前情摘要 · 故事圣经</string>
-	<string name="story_hub_arc_range">当前弧从第 %1$d 章开始 · 本弧预计 %2$d 章</string>
-	<string name="story_hub_beats_dialog_title">下一章节拍 · AI 预排</string>
 	<!-- 档案卡的维护者标签 -->
-	<string name="story_hub_tag_ai_maintained">AI 维护</string>
-	<string name="story_hub_tag_ai_planned">AI 预排</string>
-	<string name="story_hub_tag_ai_appended">AI 续记</string>
-	<string name="story_hub_tag_compressed">压缩产物</string>
-	<string name="story_hub_tag_user_edited">已由你修改</string>
 	<string name="story_hub_tag_new">NEW</string>
 	<!-- 档案卡空态 -->
-	<string name="story_hub_empty_outline">还没有大纲——写第一章时生成</string>
-	<string name="story_hub_empty_beats">还没有预排</string>
-	<string name="story_hub_empty_intimacy">还没有记录</string>
-	<string name="story_hub_empty_scene_ledger">还没有记录</string>
-	<string name="story_hub_empty_scene_state">当前不在场景中</string>
 	<!-- 弧线大纲导演手记（图纸 2026-08-05·样图 story_outline_loop_mockup 两画面） -->
-	<string name="story_continue_draft_title">下一章打算</string>
-	<string name="story_continue_draft_tag_ai">AI 预排</string>
-	<string name="story_continue_draft_tag_user">你已指定</string>
-	<string name="story_outline_regen_row">按最新剧情重排</string>
-	<string name="story_outline_regen_running">正在重排…</string>
-	<string name="story_outline_regen_title">按最新剧情重排？</string>
-	<string name="story_outline_regen_body">AI 将根据最新剧情重写整份弧线大纲，消耗一次 AI 调用。当前大纲（包括你手改过的内容）会被整体替换。</string>
-	<string name="story_outline_regen_confirm">重排</string>
-	<string name="story_outline_regen_done">大纲已按最新剧情重排</string>
-	<string name="story_outline_regen_failed">重排未完成，请稍后再试</string>
 	<!-- 设定 Tab 行右侧值标（推导单源 = StoryEditableField.valueLabel） -->
 	<string name="story_hub_value_default">出厂默认</string>
 	<string name="story_hub_value_custom">已自定义</string>
@@ -2100,9 +1969,13 @@
 	<string name="story_hub_value_book_off">本书已关</string>
 	<string name="story_hub_value_unset">未设置</string>
 	<!-- 设定 Tab 分组 -->
-	<string name="story_hub_group_craft">写法</string>
-	<string name="story_hub_group_toggles">生成开关</string>
-	<string name="story_hub_group_serial">连载与管理</string>
+	<string name="story_hub_group_craft">写作偏好</string>
+	<string name="story_hub_advanced_craft_toggle">底层写作指令</string>
+	<string name="story_hub_advanced_craft_sub">写作身份 · 类型技法 · 写作铁律</string>
+	<string name="story_hub_advanced_craft_custom_count">已自定义 %1$d/3</string>
+	<string name="story_hub_advanced_craft_all_default">全部默认</string>
+	<string name="story_hub_group_toggles">世界书联动</string>
+	<string name="story_hub_group_serial">创作与管理</string>
 	<string name="story_hub_global_prefs_row">全局写作偏好（温度 · 全局忌口/节拍/画像）→</string>
 	<string name="story_hub_archive_row">归档本书</string>
 	<string name="story_hub_delete_row">删除本书</string>
@@ -2118,14 +1991,7 @@
 	<string name="story_field_pacing_name">节奏偏好</string>
 	<string name="story_field_beats_name">场面节拍</string>
 	<string name="story_field_taste_name">口味画像</string>
-	<string name="story_field_outline_name">弧线大纲</string>
-	<string name="story_field_intimacy_name">关系史</string>
-	<string name="story_field_scene_ledger_name">场景台账</string>
-	<string name="story_field_scene_state_name">场景状态</string>
-	<string name="story_field_states_name">角色现状</string>
-	<string name="story_field_threads_name">伏笔悬念</string>
-	<string name="story_field_summary_name">前情摘要</string>
-	<string name="story_field_bible_name">故事圣经</string>
+	<string name="story_field_master_archive_name">故事总档</string>
 	<!-- 统一编辑页：三态段与页内元件 -->
 	<string name="story_field_editor_sub_book">本书</string>
 	<string name="story_field_mode_follow">跟随全局</string>
@@ -2145,8 +2011,6 @@
 	<string name="story_field_preset_literary">文艺含蓄</string>
 	<string name="story_field_preset_mixed">张弛有度</string>
 	<!-- 生成开关新增一行（场景状态快照·卷一第十字段） -->
-	<string name="story_toggle_snapshot">场景状态快照</string>
-	<string name="story_toggle_snapshot_sub">每章末记下人物位置与衣着，下一章接得上</string>
 	<!-- 角色弹层「私下反差」栏（提案 §5.1/§6.3·mockup 屏 5） -->
 	<string name="story_role_persona_label">私下反差</string>
 	<string name="story_role_persona_placeholder">例如：人前清冷疏离说一不二，私下只对他黏人爱撒娇……</string>
@@ -2163,7 +2027,21 @@
 	<string name="story_global_value_set">已设置</string>
 	<string name="story_global_value_unset">未设置</string>
 	<string name="story_create_preset_hint">点预设填入，可继续修改</string>
-	<string name="story_global_settings_footer">这里改的是所有书共用的偏好；想让某本书不一样，去那本书的「书页 · 设定」里单独覆盖。</string>
+	<string name="story_global_settings_footer">这里改的是所有书共用的偏好；想让某本书不一样，去那本书的「剧组手账 · 人物与设定」里单独覆盖。</string>
+	<string name="story_global_group_memory_cache">记忆整理与省流</string>
+	<string name="story_global_archive_interval_label">自动整理《故事总档》周期</string>
+	<string name="story_global_archive_interval_value">每 %1$d 章</string>
+	<string name="story_global_archive_interval_hint">满周期后台自动整理脉络、人物、伏笔与台账，绝不规划未来走向；超长章触及安全上限时会自动保护。</string>
+	<string name="story_global_claude_cache_title">Claude 缓存保鲜档</string>
+	<string name="story_global_claude_cache_subtitle">仅影响 OpenRouter Claude；DeepSeek / OpenAI 等自动缓存不受影响</string>
+	<string name="story_claude_cache_auto">智能</string>
+	<string name="story_claude_cache_5m">5分钟</string>
+	<string name="story_claude_cache_1h">1小时</string>
+	<string name="story_claude_cache_off">关闭</string>
+	<string name="story_claude_cache_desc_auto">1 小时内连追自动切 1h 保鲜防慢读失效，隔天冷启自动回 5m 省钱（推荐）</string>
+	<string name="story_claude_cache_desc_5m">固定 5 分钟短效缓存，适合快速连续生成</string>
+	<string name="story_claude_cache_desc_1h">固定 1 小时保鲜缓存，适合细读慢品长章</string>
+	<string name="story_claude_cache_desc_off">不发送 Claude 显式缓存控制头</string>
 	<string name="moment_hub_pet">宠物</string>
 	<string name="moment_hub_pet_desc">一起养一只宠物吧</string>
 	<!-- 圈子枢纽实时状态卡（Fable5 重设计·去 genre 故事副标题 + 宠物状态文案·契约 §2/§3） -->
@@ -3876,7 +3754,7 @@
 	<string name="settings_hub_pet">宠物</string>
 	<string name="settings_hub_wallet">钱包与礼物</string>
 	<string name="settings_hub_advanced">高级调优与诊断</string>
-	<string name="settings_hub_advanced_subtitle">提示词模块 · 内容过滤 · 上下文日志</string>
+	<string name="settings_hub_advanced_subtitle">提示词模块 · 内容过滤 · 性能采集</string>
 	<string name="settings_hub_about_footer">AI Pocket Chat v%1$s · 关于与协议 ›</string>
 	<string name="settings_hub_search_results">搜索结果</string>
 	<string name="settings_hub_search_matched">匹配：%1$s</string>
@@ -3932,11 +3810,14 @@
 	<string-array name="settings_kw_notifications">
 		<item>免打扰</item><item>深夜免打扰</item><item>提醒</item><item>红包过期</item><item>关系里程碑</item><item>经济动态</item><item>后台</item><item>省电</item><item>电池优化</item><item>白名单</item><item>自启动</item><item>保活</item><item>小米</item><item>HyperOS</item>
 	</string-array>
+	<string-array name="settings_kw_status_and_log">
+		<item>状态</item><item>日志</item><item>上下文日志</item><item>体检</item><item>健康</item><item>趋势</item><item>缓存</item><item>省流</item><item>报错</item><item>失败</item><item>深层记忆</item><item>后台保活</item><item>Token</item><item>搜索</item>
+	</string-array>
 	<string-array name="settings_kw_backup">
 		<item>导出</item><item>导入</item><item>恢复</item><item>自动备份</item><item>图片和语音</item>
 	</string-array>
 	<string-array name="settings_kw_advanced">
-		<item>提示词模块</item><item>记忆提示词</item><item>内容过滤</item><item>上下文日志</item><item>性能采集</item><item>深层记忆</item>
+		<item>提示词模块</item><item>记忆提示词</item><item>内容过滤</item><item>性能采集</item>
 	</string-array>
 	<string-array name="settings_kw_about">
 		<item>版本</item><item>协议</item><item>许可</item><item>致谢</item>
@@ -3950,7 +3831,6 @@
 	<string name="settings_adv_memory_prompts_title">记忆提示词</string>
 	<string name="settings_adv_memory_prompts_sub">自定义记忆提取与注入的原文模板</string>
 	<string name="settings_adv_content_filter_sub">按规则清理或替换 AI 回复里的内容</string>
-	<string name="settings_adv_context_log_sub">查看每轮实际发给 AI 的内容和回复</string>
 	<string name="settings_adv_perf_sub">记录本地运行耗时，方便排查卡顿</string>
 
 	<string name="settings_voice_service_row">语音服务</string>
@@ -3977,7 +3857,7 @@
 	<string name="settings_world_new_resident_sub">会创建一个新的角色，搬进你的世界里生活</string>
 	<string name="settings_story_reset_defaults">回到出厂默认</string>
 	<string name="settings_story_reset_confirm_title">回到出厂默认？</string>
-	<string name="settings_story_reset_confirm_body">会把全局的文字忌口、场面节拍和口味画像清空回出厂默认；单本书里单独改过的不受影响。</string>
+	<string name="settings_story_reset_confirm_body">会把全局的文字忌口、场面节拍与口味画像清空回出厂默认，并将整理周期恢复为每 10 章、Claude 保鲜档恢复为智能；单本书里单独改过的不受影响。</string>
 	<string name="notif_character_msg_title">角色消息通知</string>
 	<string name="notif_character_msg_sub">总控主动消息、离开时的回复、见面余温和世界动态</string>
 	<string name="notif_disabled_reason">先开启上方的「角色消息通知」</string>
@@ -4090,4 +3970,285 @@
 	<string name="pet_touch_zone_belly">小肚皮</string>
 	<string name="pet_notif_walk_done">%1$s 散步回来啦，带回了一张新明信片，快来看看吧~</string>
 	<string name="pet_notif_coparent_note">%1$s 刚刚替你照看了一下 %2$s，给你留了张小纸条~</string>
+
+    <!-- Status & Logs v2 (slog_*, 216 keys) -->
+    <!-- 1. 入口与页眉 / 分段 (12) -->
+    <string name="slog_title">状态与日志</string>
+    <string name="slog_hub_sub_ok">一切正常</string>
+    <string name="slog_hub_sub_fail">近 24h 有 %1$d 条异常</string>
+    <string name="slog_hub_sub_bg_warn">需留意后台保活</string>
+    <string name="slog_tab_feed">动态</string>
+    <string name="slog_tab_health">体检</string>
+    <string name="slog_tab_trend">趋势</string>
+    <string name="slog_action_search">搜索日志</string>
+    <string name="slog_action_manage">记录管理</string>
+    <string name="slog_search_placeholder">搜对话内容、世界书或报错…</string>
+    <string name="slog_search_clear">清空搜索</string>
+    <string name="slog_back">返回</string>
+    <!-- 2. 完整记录提醒条与管理半屏 (16) -->
+    <string name="slog_detail_banner_title">完整内容记录已关闭</string>
+    <string name="slog_detail_banner_desc">开启后可查看每次发给 TA 的完整内容并支持全文搜索（仅存本机，绝不含密钥）</string>
+    <string name="slog_detail_banner_dismiss">关闭提醒</string>
+    <string name="slog_manage_title">记录与隐私管理</string>
+    <string name="slog_manage_detail_title">记录完整详细内容</string>
+    <string name="slog_manage_detail_desc">关闭时仅存耗时、省流与统计，不存聊天正文</string>
+    <string name="slog_manage_retention_title">本地保留条数</string>
+    <string name="slog_manage_retention_val">%1$d 条</string>
+    <string name="slog_manage_stored_info">当前已存 %1$d 条，超出上限自动清理最早记录</string>
+    <string name="slog_manage_purge_title">仅清除已存正文</string>
+    <string name="slog_manage_purge_desc">删掉所有上下文与回复全文，保留统计与趋势</string>
+    <string name="slog_manage_clear_title">清空全部日志</string>
+    <string name="slog_manage_clear_desc">永久删除全部记录与历史趋势</string>
+    <string name="slog_manage_privacy_note">绝不记录 API 密钥 · 仅存本机 · 不随云端备份导出</string>
+    <string name="slog_manage_confirm_purge">确认清除正文</string>
+    <string name="slog_manage_confirm_clear">确认清空</string>
+    <!-- 3. 动态流筛选、标签与搜索摘录 (18) -->
+    <string name="slog_filter_all">全部</string>
+    <string name="slog_filter_attention">需留意</string>
+    <string name="slog_filter_chat">对话</string>
+    <string name="slog_filter_background">后台动作</string>
+    <string name="slog_filter_cache_low">省流偏低</string>
+    <string name="slog_filter_char_all">全部角色</string>
+    <string name="slog_badge_failed">没回复成功</string>
+    <string name="slog_badge_slow">等得久</string>
+    <string name="slog_badge_low_cache">省流偏低</string>
+    <string name="slog_badge_thinking">深度思考</string>
+    <string name="slog_badge_retry">重试 %1$d 次</string>
+    <string name="slog_badge_kids">附带 %1$d 项后台</string>
+    <string name="slog_badge_no_text">仅摘要</string>
+    <string name="slog_search_loc_prompt">命中发给 TA 的内容</string>
+    <string name="slog_search_loc_reply">命中 TA 的回复</string>
+    <string name="slog_search_loc_tool">命中工具调用</string>
+    <string name="slog_search_loc_error">命中报错详情</string>
+    <string name="slog_search_loc_meta">命中角色或模型</string>
+    <!-- 4. 体检页 4 卡与系统保活 (24) -->
+    <string name="slog_health_overall_good">一切运行安稳</string>
+    <string name="slog_health_overall_attention">有几处值得顺手看看</string>
+    <string name="slog_health_overall_action">有项关键状态需要处理</string>
+    <string name="slog_health_bg_title">手机后台保活</string>
+    <string name="slog_health_bg_battery_ok">电池白名单已开启</string>
+    <string name="slog_health_bg_battery_warn">未加入省电白名单，熄屏易被系统掐断</string>
+    <string name="slog_health_bg_notif_ok">通知权限正常</string>
+    <string name="slog_health_bg_notif_warn">未开启通知权限，TA 主动找你时无法提醒</string>
+    <string name="slog_health_bg_btn_battery">开启免优化</string>
+    <string name="slog_health_bg_btn_autostart">去设自启动</string>
+    <string name="slog_health_bg_btn_notif">去开通知</string>
+    <string name="slog_health_bg_sched_ok">系统排班正常，近期无任务被强停</string>
+    <string name="slog_health_bg_sched_warn">排队 %1$d 个 · 近期被系统中断 %2$d 个</string>
+    <string name="slog_health_bg_pro_expand">展开专业排班明细</string>
+    <string name="slog_health_bg_pro_collapse">收起专业排班明细</string>
+    <string name="slog_health_mem_title">深层记忆引擎</string>
+    <string name="slog_health_mem_loaded">已就绪，记忆联想工作中</string>
+    <string name="slog_health_mem_idle">待命中（聊起往事时自动唤醒，平时零耗电）</string>
+    <string name="slog_health_mem_failed">加载受阻，当前已回退为基础关键词回忆</string>
+    <string name="slog_health_ai_title">AI 服务与省流</string>
+    <string name="slog_health_ai_no_config">尚未配置 AI 服务</string>
+    <string name="slog_health_ai_btn_config">去检查 AI 服务</string>
+    <string name="slog_health_ai_btn_saver">调整智能省流</string>
+    <string name="slog_health_perf_entry">性能自采诊断</string>
+    <!-- 5. 升级趋势页 (20) -->
+    <string name="slog_trend_range_7d">近 7 天</string>
+    <string name="slog_trend_range_30d">近 30 天</string>
+    <string name="slog_trend_headline">近 %1$d 天共交流 %2$d 次，流畅度 %3$d%%</string>
+    <string name="slog_trend_headline_cache">近 %1$d 天交流 %2$d 次，缓存帮你省下 %3$d%% 对话开销</string>
+    <string name="slog_trend_kpi_calls">总互动与任务</string>
+    <string name="slog_trend_kpi_cache">对话省流率</string>
+    <string name="slog_trend_kpi_smooth">回复流畅度</string>
+    <string name="slog_trend_kpi_volume">累计内容体量</string>
+    <string name="slog_trend_cache_excellent">很省流</string>
+    <string name="slog_trend_cache_good">还不错</string>
+    <string name="slog_trend_cache_low">偏低</string>
+    <string name="slog_trend_cache_none">服务商未报</string>
+    <string name="slog_trend_chart_usage_title">每日用量与省流</string>
+    <string name="slog_trend_chart_cache_title">对话缓存命中走势</string>
+    <string name="slog_trend_day_detail">%1$d 日明细：%2$d 次调用 · 省流 %3$s · 失败 %4$d 次</string>
+    <string name="slog_trend_scene_title">各场景占比</string>
+    <string name="slog_trend_scene_chat">对话与语音</string>
+    <string name="slog_trend_scene_memory">记忆与分析</string>
+    <string name="slog_trend_scene_creation">创作与生活</string>
+    <string name="slog_trend_scene_world">世界与系统</string>
+    <!-- 6. 趋势角色/模型 + 无损结构化 UI + 详情/阅读器公用 (22) -->
+    <string name="slog_trend_chars_title">最近常聊的角色</string>
+    <string name="slog_trend_models_title">各模型表现</string>
+    <string name="slog_trend_usage_a11y">近 %1$d 天每日用量柱图，最高单日 %2$s，当前选中 %3$d 日</string>
+    <string name="slog_trend_cache_a11y">近 %1$d 天对话缓存命中率曲线，40%% 虚线为省流基准，当前选中 %2$d 日</string>
+    <string name="slog_struct_header_obj">结构化数据 · %1$d 项</string>
+    <string name="slog_struct_header_arr">结构化列表 · %1$d 条</string>
+    <string name="slog_struct_copy_raw">复制原始 JSON</string>
+    <string name="slog_struct_bool_true">是</string>
+    <string name="slog_struct_bool_false">否</string>
+    <string name="slog_struct_null">无</string>
+    <string name="slog_struct_empty_str">空文本</string>
+    <string name="slog_struct_empty_list">空列表（0 项）</string>
+    <string name="slog_struct_expand_more">展开其余 %1$d 项</string>
+    <string name="slog_struct_collapse_more">收起多余项</string>
+    <string name="slog_pro_expand">展开专业详情</string>
+    <string name="slog_pro_collapse">收起专业详情</string>
+    <string name="slog_entry_open_sent">查看发给 TA 的完整内容</string>
+    <string name="slog_entry_reply_title">TA 的回复</string>
+    <string name="slog_entry_brain_title">TA 这次看到了什么</string>
+    <string name="slog_entry_tools_title">TA 顺手办的事</string>
+    <string name="slog_entry_kids_title">这轮附带的后台动作</string>
+    <string name="slog_entry_turn_on_detail">开启完整记录</string>
+    <!-- 7. 6 工具友好名 (6) -->
+    <string name="slog_tool_record_promise">记下约定</string>
+    <string name="slog_tool_resolve_promise">划掉已完成约定</string>
+    <string name="slog_tool_propose_meeting">发起未来见面邀约</string>
+    <string name="slog_tool_calendar_action">操作日程与提醒</string>
+    <string name="slog_tool_suggest_offline">提议线下见面</string>
+    <string name="slog_tool_end_offline">结束线下见面</string>
+    <!-- 8. 8 类失败温润标题与恢复建议 (16) -->
+    <string name="slog_fail_head_timeout">等太久没收到回应</string>
+    <string name="slog_fail_act_timeout">服务商响应偏慢，稍等几秒再发一句即可重试</string>
+    <string name="slog_fail_head_bad_format">服务商返回格式异常</string>
+    <string name="slog_fail_act_bad_format">请检查模型名、接口地址是否填对，再重新发一句</string>
+    <string name="slog_fail_head_rate_limited">请求太频繁，被暂时限流了</string>
+    <string name="slog_fail_act_rate_limited">服务商限制了频率，歇半分钟再聊或换个备用模型</string>
+    <string name="slog_fail_head_content_blocked">内容被服务商审核拦住了</string>
+    <string name="slog_fail_act_content_blocked">换个表达方式，或切换限制更宽松的服务商</string>
+    <string name="slog_fail_head_invalid_key">API 密钥验证未通过</string>
+    <string name="slog_fail_act_invalid_key">去「AI 服务」核对密钥是否抄错、过期或已停用</string>
+    <string name="slog_fail_head_insufficient_balance">服务商账户余额不足</string>
+    <string name="slog_fail_act_insufficient_balance">请到对应服务商官网充值，或切换其他可用模型</string>
+    <string name="slog_fail_head_network">没连上 AI 服务器</string>
+    <string name="slog_fail_act_network">检查手机网络或代理是否通畅，再发一句试试</string>
+    <string name="slog_fail_head_other">这次调用出了点小意外</string>
+    <string name="slog_fail_act_other">展开下方专业详情可看原始报错，或换个模型再试</string>
+    <!-- 9. 44 个结构化高频字段友好名 (44) -->
+    <string name="slog_field_title">标题</string>
+    <string name="slog_field_content">内容</string>
+    <string name="slog_field_summary">摘要</string>
+    <string name="slog_field_mood">心情</string>
+    <string name="slog_field_emotion">情绪</string>
+    <string name="slog_field_importance">重要度</string>
+    <string name="slog_field_category">分类</string>
+    <string name="slog_field_tags">标签</string>
+    <string name="slog_field_date">日期</string>
+    <string name="slog_field_time">时间</string>
+    <string name="slog_field_start_time">开始时间</string>
+    <string name="slog_field_end_time">结束时间</string>
+    <string name="slog_field_location">地点</string>
+    <string name="slog_field_activity">活动</string>
+    <string name="slog_field_reason">原因</string>
+    <string name="slog_field_score">评分</string>
+    <string name="slog_field_delta">变化量</string>
+    <string name="slog_field_decision">决定</string>
+    <string name="slog_field_amount">数额</string>
+    <string name="slog_field_message">消息</string>
+    <string name="slog_field_facts">事实</string>
+    <string name="slog_field_memories">记忆</string>
+    <string name="slog_field_promises">约定</string>
+    <string name="slog_field_items">条目</string>
+    <string name="slog_field_action">动作</string>
+    <string name="slog_field_description">说明</string>
+    <string name="slog_field_notes">备注</string>
+    <string name="slog_field_intensity">强度</string>
+    <string name="slog_field_confidence">置信度</string>
+    <string name="slog_field_status">状态</string>
+    <string name="slog_field_type">类型</string>
+    <string name="slog_field_name">名称</string>
+    <string name="slog_field_id">编号</string>
+    <string name="slog_field_due_date">到期日</string>
+    <string name="slog_field_reminder">提醒</string>
+    <string name="slog_field_reply">回复</string>
+    <string name="slog_field_thought">想法</string>
+    <string name="slog_field_scene">场景</string>
+    <string name="slog_field_target">对象</string>
+    <string name="slog_field_duration">时长</string>
+    <string name="slog_field_events">事件</string>
+    <string name="slog_field_schedule">日程</string>
+    <string name="slog_field_weather">天气</string>
+    <string name="slog_field_result">结果</string>
+    <!-- 10. 38 个来源生活化名称 (38) -->
+    <string name="slog_src_chat">对话聊天</string>
+    <string name="slog_src_voice_call">语音通话</string>
+    <string name="slog_src_busy_reply">忙碌简短回复</string>
+    <string name="slog_src_recovery_reply">回过神来补回复</string>
+    <string name="slog_src_offline_afterglow">见面后的余温消息</string>
+    <string name="slog_src_image_understanding">看懂你发的图片</string>
+    <string name="slog_src_memory_summary">整理近期记忆摘要</string>
+    <string name="slog_src_structured_memory">归档重要事实记忆</string>
+    <string name="slog_src_in_scene_recap">梳理本段前情提要</string>
+    <string name="slog_src_offline_meeting_memory">记下本次线下见面</string>
+    <string name="slog_src_our_days">写下日子手记</string>
+    <string name="slog_src_growth_analysis">感受彼此成长变化</string>
+    <string name="slog_src_relationship_analysis">体会当前关系温度</string>
+    <string name="slog_src_meeting_detection">记下未来的见面约定</string>
+    <string name="slog_src_open_loop_scan">记下心里惦记的事</string>
+    <string name="slog_src_open_loop_message">想起惦记的事找你</string>
+    <string name="slog_src_promise_reconcile">核对约定完成进度</string>
+    <string name="slog_src_persona_compile">整理角色心境与人设</string>
+    <string name="slog_src_persona_review">性格复盘</string>
+    <string name="slog_src_affinity_sense">感知此刻好感波动</string>
+    <string name="slog_src_moment_post">发一条朋友圈动态</string>
+    <string name="slog_src_moment_comment">回复朋友圈评论</string>
+    <string name="slog_src_diary_generation">写一篇私密日记</string>
+    <string name="slog_src_diary_comment">回应你的日记</string>
+    <string name="slog_src_pet_diary">记下宠物今日趣事</string>
+    <string name="slog_src_story_generation">续写互动故事章节</string>
+    <string name="slog_src_story_archive">整理故事总档</string>
+    <string name="slog_src_proactive_gift">悄悄挑份礼物送你</string>
+    <string name="slog_src_gift_reaction">拆开礼物的即时反应</string>
+    <string name="slog_src_world_bulletin">编写世界每日小报</string>
+    <string name="slog_src_world_eavesdrop">听到世界街角闲聊</string>
+    <string name="slog_src_world_lore">记录世界风物见闻</string>
+    <string name="slog_src_world_first_meet">生成世界初遇瞬间</string>
+    <string name="slog_src_schedule_generation">安排今天的个人日程</string>
+    <string name="slog_src_schedule_weather_adjust">按天气微调今天日程</string>
+    <string name="slog_src_notification_template">准备问候提醒文案</string>
+    <string name="slog_src_dynamic_notification">想你了组织一条通知</string>
+    <string name="slog_src_salary_inference">估算角色日常收入</string>
+    <string name="slog_src_red_packet_decision">决定如何回应红包</string>
+    <!-- Status & Logs v2 extra UI labels (logv2_*, independent from locked slog_/clog_ parity counts) -->
+    <string name="logv2_reader_filter_structured">结构化</string>
+    <string name="logv2_search_empty_detail_off">当前未开启完整内容记录，只能搜角色名、模型名与报错</string>
+    <string name="logv2_search_empty_no_match">没有找到匹配「%1$s」的记录</string>
+    <string name="logv2_feed_saved_pct">已省 %1$d%%</string>
+    <string name="logv2_feed_tools_prefix">顺手办了：%1$s</string>
+    <string name="logv2_feed_empty_filtered">当前筛选下暂无动态</string>
+    <string name="logv2_health_smooth_24h">24h 流畅度 %1$d%%</string>
+    <string name="logv2_health_ai_calls_24h">近 24h 共 %1$d 次 · 成功率 %2$d%%</string>
+    <string name="logv2_health_ai_latency">平均耗时 %1$ss</string>
+    <string name="logv2_health_ai_cache_on">智能省流已开 · 24h 命中 %1$s</string>
+    <string name="logv2_health_ai_cache_off">智能省流未开</string>
+    <string name="logv2_health_storage_title">日志存储与隐私</string>
+    <string name="logv2_health_storage_manage">管理容量与隐私</string>
+    <string name="logv2_health_bg_pro_empty">暂无排队任务或被系统强停记录</string>
+    <string name="logv2_health_bg_sched_inspect_failed">暂无法读取系统排班状态，可点下方展开查看</string>
+    <string name="logv2_health_bg_job_item">Job #%1$d · %2$s</string>
+    <string name="logv2_health_bg_worker_item">%1$s · %2$s · %3$s · 重试 %4$d 次</string>
+    <string name="logv2_trend_saved_sub">其中缓存省下 %1$s</string>
+    <string name="logv2_trend_day_calls">当日次数</string>
+    <string name="logv2_trend_day_cache">当日省流</string>
+    <string name="logv2_trend_day_fail">当日失败</string>
+    <string name="logv2_trend_legend_fail">失败</string>
+    <string name="logv2_trend_char_sub">对话 %1$d · 后台 %2$d</string>
+    <string name="logv2_trend_model_sub">%1$d 次 · 流畅度 %2$s · 省流 %3$s</string>
+    <string name="logv2_entry_copy_reply">复制回复</string>
+    <string name="logv2_entry_copy_diag">复制诊断摘要</string>
+    <string name="logv2_entry_detail_turned_on">已开启，下一次对话起生效</string>
+    <string name="logv2_entry_enable_saver">去开启智能省流</string>
+    <string name="logv2_entry_http_status">HTTP 状态码</string>
+    <string name="logv2_entry_raw_error">原始报错</string>
+    <string name="logv2_tool_marker_note">本轮走文本暗号轨，未下发结构化工具</string>
+    <string name="logv2_tool_none">本轮未发起工具调用</string>
+    <string name="logv2_tool_sent_count">下发 %1$d 个工具</string>
+    <string name="logv2_tool_args_label">参数详情</string>
+    <string name="logv2_tool_fallback_note">工具调用异常，已自动降级为纯文本重发</string>
+    <string name="logv2_tool_followup_note">已回喂工具结果并取回文字回复</string>
+    <string name="logv2_reader_media_image">图片附件</string>
+    <string name="logv2_reader_media_voice">语音附件</string>
+    <string name="logv2_manage_purge_body">删除所有已存的上下文与回复正文，保留统计、趋势与元数据。</string>
+	<!-- 故事重构卷二：极简纯纸本流式阅读与章末推进卡 -->
+	<string name="story_stream_new_content">↓ 新内容</string>
+	<string name="story_stream_writing_live">正在创作第%1$d章</string>
+	<string name="story_stream_watch_live">正在写第%1$d章 · 查看直播 ›</string>
+	<string name="story_end_card_title">接下来怎么发展？</string>
+	<string name="story_end_card_finished">第%1$d章已读完</string>
+	<string name="story_end_card_placeholder">写一句下一章想看的情节，或留空让故事自然往下走…</string>
+	<string name="story_continue_next_chapter_n">继续写第%1$d章</string>
+	<string name="story_continue_by_direction_n">按走向写第%1$d章</string>
+	<string name="story_end_action_ending">写大结局</string>
+	<string name="story_end_completed_title">全书已完结</string>
+	<string name="story_end_completed_sub">还可以随时开启续篇，继续这段故事</string>
 </resources>

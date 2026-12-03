@@ -13,8 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * 琉璃 2.0 卷六·三·下甲 T1-3：生成完成后「翻不翻章」协作者（图纸 §3.6 [StoryReaderGenerationWatcher]）。
- * G1 = 暖陶现行为（自动跳最新章）；G2–G7 = 琉璃 R2「写好了 · 翻开」与清空时机。
+ * T2-1（故事重构卷二 §7）：流式零跳顶交接与旧章「翻开」胶囊协作者测试（[StoryReaderGenerationWatcher]）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class StoryReaderGenerationWatcherTest {
@@ -32,14 +31,26 @@ class StoryReaderGenerationWatcherTest {
         val current: MutableStateFlow<String>,
         val storyId: MutableStateFlow<String?>,
         var latest: StoryChapterEntity?,
+        var viewingLive: Boolean,
     ) {
         lateinit var watcher: StoryReaderGenerationWatcher
     }
 
-    private fun TestScope.rig(current: String, latest: StoryChapterEntity?, autoJump: Boolean, storyId: String? = "s1"): Rig {
-        val r = Rig(MutableStateFlow(null), MutableStateFlow(current), MutableStateFlow(storyId), latest)
-        r.watcher = StoryReaderGenerationWatcher(backgroundScope, r.gen, r.storyId, { r.latest }, r.current)
-        r.watcher.autoJump = autoJump
+    private fun TestScope.rig(
+        current: String,
+        latest: StoryChapterEntity?,
+        viewingLive: Boolean,
+        storyId: String? = "s1",
+    ): Rig {
+        val r = Rig(MutableStateFlow(null), MutableStateFlow(current), MutableStateFlow(storyId), latest, viewingLive)
+        r.watcher = StoryReaderGenerationWatcher(
+            scope = backgroundScope,
+            activeGeneration = r.gen,
+            storyId = r.storyId,
+            latestChapterMeta = { r.latest },
+            currentChapterId = r.current,
+            isViewingLiveStream = { r.viewingLive },
+        )
         r.watcher.start()
         runCurrent()
         return r
@@ -55,38 +66,50 @@ class StoryReaderGenerationWatcherTest {
     }
 
     @Test
-    fun g1_autoJump_jumpsToLatest_noReady() = runTest {
-        val r = rig(current = "c2", latest = c2, autoJump = true)
+    fun g1_viewingLiveStream_seamlesslyHandsOffAndPublishesSkipResetId() = runTest {
+        val r = rig(current = "c2", latest = c2, viewingLive = true)
         finishWriting(r, 3, after = c3)
         assertEquals("c3", r.current.value)
+        assertEquals("c3", r.watcher.handedOffLiveChapterId.value)
         assertNull(r.watcher.ready.value)
+
+        r.watcher.consumeLiveHandoff()
+        assertNull(r.watcher.handedOffLiveChapterId.value)
     }
 
     @Test
-    fun g2_noAutoJump_staysAndOffersReady() = runTest {
-        val r = rig(current = "c2", latest = c2, autoJump = false)
+    fun g2_readingOlderChapter_staysAndOffersReadyPill() = runTest {
+        val r = rig(current = "c1", latest = c2, viewingLive = false)
         finishWriting(r, 3, after = c3)
-        assertEquals("c2", r.current.value)
+        assertEquals("c1", r.current.value)
+        assertNull(r.watcher.handedOffLiveChapterId.value)
         assertEquals(StoryReadyChapter("c3", 3), r.watcher.ready.value)
     }
 
     @Test
-    fun g3_failedWrite_noReady() = runTest {
-        val same = rig(current = "c2", latest = c2, autoJump = false)
-        finishWriting(same, 3, after = null)
-        assertNull(same.watcher.ready.value)
-        assertEquals("c2", same.current.value)
+    fun g3_failedWrite_noJumpNoHandoffNoReady() = runTest {
+        val liveFail = rig(current = "c2", latest = c2, viewingLive = true)
+        finishWriting(liveFail, 3, after = null)
+        assertEquals("c2", liveFail.current.value)
+        assertNull(liveFail.watcher.handedOffLiveChapterId.value)
+        assertNull(liveFail.watcher.ready.value)
 
-        // 最新章 ≠ 当前章但章号对不上（在写第 3 章失败，最新仍是第 2 章）→ 不出钮、也不跳。
-        val mismatch = rig(current = "c1", latest = c2, autoJump = false)
-        finishWriting(mismatch, 3, after = null)
-        assertNull(mismatch.watcher.ready.value)
-        assertEquals("c1", mismatch.current.value)
+        // 最新章 ≠ 当前章但章号对不上（在写第 3 章失败，最新仍是第 2 章）→ 绝不切章也不出胶囊。
+        val mismatchLive = rig(current = "c1", latest = c2, viewingLive = true)
+        finishWriting(mismatchLive, 3, after = null)
+        assertEquals("c1", mismatchLive.current.value)
+        assertNull(mismatchLive.watcher.handedOffLiveChapterId.value)
+        assertNull(mismatchLive.watcher.ready.value)
+
+        val mismatchOld = rig(current = "c1", latest = c2, viewingLive = false)
+        finishWriting(mismatchOld, 3, after = null)
+        assertEquals("c1", mismatchOld.current.value)
+        assertNull(mismatchOld.watcher.ready.value)
     }
 
     @Test
     fun g4_openReady_jumpsAndClears_noopWhenEmpty() = runTest {
-        val r = rig(current = "c2", latest = c2, autoJump = false)
+        val r = rig(current = "c2", latest = c2, viewingLive = false)
         r.watcher.openReady()
         runCurrent()
         assertEquals("没有写好的章时点翻开不动", "c2", r.current.value)
@@ -96,11 +119,12 @@ class StoryReaderGenerationWatcherTest {
         runCurrent()
         assertEquals("c3", r.current.value)
         assertNull(r.watcher.ready.value)
+        assertNull("用户主动点翻开属于普通切章，不置免回顶标记", r.watcher.handedOffLiveChapterId.value)
     }
 
     @Test
     fun g5_userNavigatesToReadyChapter_clears() = runTest {
-        val r = rig(current = "c2", latest = c2, autoJump = false)
+        val r = rig(current = "c2", latest = c2, viewingLive = false)
         finishWriting(r, 3, after = c3)
         assertEquals(StoryReadyChapter("c3", 3), r.watcher.ready.value)
         r.current.value = "c3"
@@ -109,8 +133,8 @@ class StoryReaderGenerationWatcherTest {
     }
 
     @Test
-    fun g6_newRoundOfWriting_clears() = runTest {
-        val r = rig(current = "c2", latest = c2, autoJump = false)
+    fun g6_newRoundOfWriting_clearsReady() = runTest {
+        val r = rig(current = "c2", latest = c2, viewingLive = false)
         finishWriting(r, 3, after = c3)
         assertEquals(StoryReadyChapter("c3", 3), r.watcher.ready.value)
         r.gen.value = writing(4)
@@ -120,12 +144,14 @@ class StoryReaderGenerationWatcherTest {
 
     @Test
     fun g7_noStoryId_doesNothing() = runTest {
-        val jump = rig(current = "c2", latest = c2, autoJump = true, storyId = null)
-        finishWriting(jump, 3, after = c3)
-        assertEquals("c2", jump.current.value)
+        val live = rig(current = "c2", latest = c2, viewingLive = true, storyId = null)
+        finishWriting(live, 3, after = c3)
+        assertEquals("c2", live.current.value)
+        assertNull(live.watcher.handedOffLiveChapterId.value)
 
-        val ready = rig(current = "c2", latest = c2, autoJump = false, storyId = null)
-        finishWriting(ready, 3, after = c3)
-        assertNull(ready.watcher.ready.value)
+        val old = rig(current = "c2", latest = c2, viewingLive = false, storyId = null)
+        finishWriting(old, 3, after = c3)
+        assertEquals("c2", old.current.value)
+        assertNull(old.watcher.ready.value)
     }
 }

@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -35,10 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
@@ -59,7 +54,6 @@ import com.situ.aichat.ui.liuli.designsystem.LiuliPopupSurface
 import com.situ.aichat.ui.liuli.designsystem.LiuliSegmented
 import com.situ.aichat.ui.liuli.designsystem.LiuliShapes
 import com.situ.aichat.ui.liuli.designsystem.LiuliSlider
-import com.situ.aichat.ui.liuli.designsystem.LiuliSwitch
 import com.situ.aichat.ui.liuli.designsystem.LiuliTheme
 import com.situ.aichat.ui.liuli.glass.liuliGlass
 import com.situ.aichat.ui.liuli.page.LiuliCompactTopBar
@@ -77,10 +71,8 @@ import com.situ.aichat.ui.story.storyReaderFontSizeLabels
 import com.situ.aichat.ui.story.storyReaderProgressLabel
 import com.situ.aichat.ui.theme.LocalIsDarkTheme
 
-// 琉璃阅读器外框（琉璃 2.0 卷六·三·下甲 §4.3）：顶部玻璃胶囊（R3）+ ⋮ 玻璃菜单 + 底部可拖进度坞。
+// 琉璃阅读器外框（故事重构卷二 §4.5）：顶部玻璃胶囊 + 瘦身 ⋮ 玻璃菜单（书页 / 本章小结 / 字号）+ 底部可拖进度坞。
 
-// 坞：左右内缩 12 / 离导航栏 12 / 高 44（= 暖陶岛高）/ 件缝 12（亦为坞与进度卡缝）/ 列表底留白 68（+ 导航栏）；
-// 进度片左右 16 · 字与滑杆 2（12sp 字 + 2 + 20 滑杆 = 38 ≤ 44）· 进出 180ms + 6dp（= LiuliCompactTopBar）· 菜单锚「钮高 + 8」。
 internal val READER_DOCK_INSET_H = LiuliPageGeometry.floatingBarInset
 internal val READER_DOCK_BOTTOM = LiuliPageGeometry.floatingBarInset
 internal val READER_DOCK_HEIGHT = StoryReaderLayout.islandHeight
@@ -92,38 +84,37 @@ private const val DOCK_MOTION_MS = 180
 private val DOCK_SLIDE = 6.dp
 private val MENU_ANCHOR_GAP = 8.dp
 
-/** 顶部玻璃胶囊「‹ · 书名 · 第 N 章 · ⋮」（R3·现成 [LiuliCompactTopBar] 接线）。 */
+/** 顶部玻璃胶囊「‹ · 书名 · 第 N 章 · ⋮」。 */
 @Composable
 internal fun BoxScope.LiuliStoryReaderCapsule(
     visible: Boolean,
     storyTitle: String?,
     chapter: StoryChapterEntity?,
-    readingAnimationsEnabled: Boolean,
     fontSizeIndex: Int,
     onBack: () -> Unit,
     onOpenBookHub: (() -> Unit)?,
-    onToggleAnimations: (Boolean) -> Unit,
+    onEditChapterSummary: (() -> Unit)?,
     onSetFontSizeIndex: (Int) -> Unit,
     onMenuExpandedChange: (Boolean) -> Unit,
+    liveChapterNumber: Int? = null,
 ) {
     LiuliCompactTopBar(
         title = storyReaderCapsuleTitle(storyTitle),
         visible = visible,
         leading = { LiuliPageCircleAction(onClick = onBack, contentDescription = stringResource(R.string.action_back), icon = AppTopBarIcons.Back) },
         trailing = {
-            LiuliStoryReaderMenu(readingAnimationsEnabled, fontSizeIndex, onOpenBookHub, onToggleAnimations, onSetFontSizeIndex, onMenuExpandedChange)
+            LiuliStoryReaderMenu(fontSizeIndex, onOpenBookHub, onEditChapterSummary, onSetFontSizeIndex, onMenuExpandedChange)
         },
-        titleSuffix = storyReaderChapterSuffix(chapter),
+        titleSuffix = storyReaderChapterSuffix(chapter, liveChapterNumber),
     )
 }
 
-/** ⋮ 玻璃菜单：书页 / 阅读动画 / 字号（项目同暖陶·开关与字号拨完不关菜单 = 活预览）。 */
+/** ⋮ 玻璃菜单（卷二 §4.5）：书页 / 本章小结 / 字号四档（移除已退役「阅读动画」开关，动作行高 48dp）。 */
 @Composable
 private fun LiuliStoryReaderMenu(
-    readingAnimationsEnabled: Boolean,
     fontSizeIndex: Int,
     onOpenBookHub: (() -> Unit)?,
-    onToggleAnimations: (Boolean) -> Unit,
+    onEditChapterSummary: (() -> Unit)?,
     onSetFontSizeIndex: (Int) -> Unit,
     onExpandedChange: (Boolean) -> Unit,
 ) {
@@ -144,15 +135,15 @@ private fun LiuliStoryReaderMenu(
                 MenuActionRow(Icons.AutoMirrored.Filled.MenuBook, stringResource(R.string.story_reader_menu_book_hub), onGlass.primary, AppTheme.colors.accent.text) {
                     setExpanded(false); onOpenBookHub()
                 }
+            }
+            if (onEditChapterSummary != null) {
+                MenuActionRow(AppActionIcons.Edit, stringResource(R.string.story_reader_menu_summary), onGlass.primary, AppTheme.colors.accent.text) {
+                    setExpanded(false); onEditChapterSummary()
+                }
+            }
+            if (onOpenBookHub != null || onEditChapterSummary != null) {
                 MenuHairline(divider)
             }
-            LiuliStoryReaderToggleRow(
-                title = stringResource(R.string.story_reader_menu_animations),
-                hint = stringResource(R.string.story_reader_menu_animations_hint),
-                checked = readingAnimationsEnabled,
-                onToggle = onToggleAnimations,
-            )
-            MenuHairline(divider)
             Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                 Text(stringResource(R.string.story_reader_menu_font_size), fontSize = 11.sp, color = onGlass.secondary)
                 Spacer(Modifier.height(6.dp))
@@ -168,29 +159,7 @@ private fun LiuliStoryReaderMenu(
     }
 }
 
-/** 开关行（双行式·整行点击切换·开关只作视觉·语义同暖陶 `MenuToggleRow`）。 */
-@Composable
-private fun LiuliStoryReaderToggleRow(title: String, hint: String, checked: Boolean, onToggle: (Boolean) -> Unit) {
-    val onGlass = LiuliTheme.onGlass
-    val switchState = stringResource(if (checked) R.string.a11y_switch_on else R.string.a11y_switch_off)
-    Row(
-        Modifier.fillMaxWidth().clickable { onToggle(!checked) }
-            .semantics { role = Role.Switch; stateDescription = switchState }
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 15.sp, color = onGlass.primary)
-            Text(hint, fontSize = 11.sp, color = onGlass.secondary)
-        }
-        LiuliSwitch(checked = checked, onCheckedChange = null)
-    }
-}
-
-/**
- * 底部玻璃进度坞「‹ · 进度条 · ›」：进度条可拖（拖动中字显「f%」不显分钟·松手回真实进度）；
- * 完结书末章右侧 = 「开启续篇」。进度两量在坞里读（滚动只重组坞）。
- */
+/** 底部玻璃进度坞「‹ · 进度条 · ›」：进度两量在坞里读（滚动只重组坞）。 */
 @Composable
 internal fun LiuliStoryReaderDock(
     visible: Boolean,
@@ -214,7 +183,7 @@ internal fun LiuliStoryReaderDock(
     ) {
         val dark = LocalIsDarkTheme.current
         var seekFraction by remember { mutableStateOf<Float?>(null) }
-        val percent by progress.percent // 读点下沉到坞里：滚动只重组坞
+        val percent by progress.percent
         val minutes by progress.remainingMinutes
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding()
@@ -256,7 +225,6 @@ internal fun LiuliStoryReaderDock(
     }
 }
 
-/** 坞两端圆钮：外套 44 盒让 48 触达外溢不占版（同 [LiuliPageCircleAction] 法）。 */
 @Composable
 private fun DockCircle(icon: ImageVector, @StringRes cdRes: Int, enabled: Boolean, onClick: () -> Unit) {
     Box(Modifier.size(READER_DOCK_HEIGHT), contentAlignment = Alignment.Center) {

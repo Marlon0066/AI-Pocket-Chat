@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.situ.aichat.data.local.dao.LogDao
 import com.situ.aichat.data.local.entity.LogEntryEntity
+import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.diagnostics.CacheComparison
 import com.situ.aichat.diagnostics.LogAnalysisReader
 import com.situ.aichat.diagnostics.LogRequestShape
@@ -29,11 +30,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 
-/** 上下文阅读器状态（四期·图纸五 §3.1）。 */
+/** 上下文阅读器状态（四期·图纸五 §3.1 + 卷二 §3.4）。 */
 data class ContextLogReaderUiState(
     val loaded: Boolean = false,
     val entry: LogEntryEntity? = null,
@@ -45,25 +48,32 @@ data class ContextLogReaderUiState(
     val view: LogReaderView? = null,
     /** 形状 token 之和（详细关提示「约 N tk」用）；没有形状 → null。 */
     val shapeTokens: Int? = null,
+    /** 当前「记录完整详细内容」开关态（实时跟随设置，供关闭态一键开启即刻回显）。 */
+    val detailEnabled: Boolean = false,
 )
 
 /**
- * 上下文阅读器 VM（四期·图纸五 §3.1·只服务 `contextLog/sent/{id}`）：路由带 id，一次性读；请求解码 / 目录切分 / 下标对照 / 分块
- * 与搜索都在 Dispatchers.Default（单条可达 20 万字）。条目页 VM 不背这些——一轮详情 / 地图 / 失败页用不上。
+ * 上下文阅读器 VM（四期·图纸五 §3.1 + 卷二 §3.4·只服务 `contextLog/sent/{id}`）：路由带 id，一次性读；请求解码 / 目录切分 / 下标对照 / 分块
+ * 与搜索都在 Dispatchers.Default（单条可达 20 万字）。条目页 VM 不背这些——统一详情页用不上。
  */
 @HiltViewModel
 class ContextLogReaderViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val logDao: LogDao,
     private val analysisReader: LogAnalysisReader,
+    private val settingsRepository: SettingsRepository,
     private val json: Json,
 ) : ViewModel() {
     private val entryId: Long = savedStateHandle.get<String>(ContextLogEntryViewModel.ARG_ID)?.toLongOrNull() ?: -1L
     private val query = MutableStateFlow("")
 
     val state: StateFlow<ContextLogReaderUiState> =
-        flow { emit(load()) }.flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ContextLogReaderUiState())
+        combine(
+            flow { emit(load()) }.flowOn(Dispatchers.Default),
+            settingsRepository.appSettings.map { it.logDetailEnabled },
+        ) { base, detailEnabled ->
+            base.copy(detailEnabled = detailEnabled)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ContextLogReaderUiState())
 
     /** 当前搜索结果；没在搜 / 关键词去首尾空白后为空 / 没有视图 → null。 */
     val search: StateFlow<LogReaderSearch?> =
@@ -72,6 +82,10 @@ class ContextLogReaderViewModel @Inject constructor(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setQuery(text: String) { query.value = text }
+
+    fun enableDetailLogging() {
+        viewModelScope.launch { settingsRepository.setLogDetailEnabled(true) }
+    }
 
     private suspend fun load(): ContextLogReaderUiState {
         val entry = logDao.getById(entryId) ?: return ContextLogReaderUiState(loaded = true)
