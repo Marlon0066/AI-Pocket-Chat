@@ -96,6 +96,7 @@ fun ApiConfigEditScreen(
         mutableStateOf(config?.let { ThinkingBudgetLevel.fromRaw(it.thinkingBudgetLevelRaw) } ?: ThinkingBudgetLevel.AUTO)
     }
     var providerMenuOpen by remember { mutableStateOf(false) }
+    var showCatalogSheet by remember { mutableStateOf(false) }
 
     val support = ThinkingBudgetSupport.resolve(provider, baseUrl, model)
     val effectiveThinking = when (thinkingMode) {
@@ -145,7 +146,7 @@ fun ApiConfigEditScreen(
                 value = provider.displayName,
                 expanded = providerMenuOpen,
                 onExpandedChange = { providerMenuOpen = it },
-                label = "服务商",
+                label = stringResource(R.string.api_provider_label),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 ApiProviderType.entries.forEach { p ->
@@ -168,19 +169,23 @@ fun ApiConfigEditScreen(
                     baseUrl = it
                     viewModel.clearModels() // 换了端点，旧列表即刻作废
                 },
-                label = "Base URL",
+                label = stringResource(R.string.api_base_url_label),
                 isError = urlInsecure,
                 supportingText = if (urlInsecure) stringResource(R.string.api_url_https_required) else null,
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            ModelDropdownField(
+            WarmModelInputRow(
                 model = model,
                 onModelChange = { model = it },
-                state = modelCatalogState,
-                onFetch = { viewModel.fetchModels(provider, baseUrl, apiKey) },
+                catalogState = modelCatalogState,
+                onOpenCatalog = {
+                    if (modelCatalogState is ModelCatalogUiState.Idle) {
+                        viewModel.fetchModels(provider, baseUrl, apiKey)
+                    }
+                    showCatalogSheet = true
+                },
             )
-            KnownCapabilityHint(model)
 
             ApiKeyField(
                 value = apiKey,
@@ -307,6 +312,16 @@ fun ApiConfigEditScreen(
                 Text(stringResource(R.string.api_save))
             }
         }
+    }
+
+    if (showCatalogSheet) {
+        ApiModelCatalogSheet(
+            catalogState = modelCatalogState,
+            selectedModelId = model,
+            onRefresh = { viewModel.fetchModels(provider, baseUrl, apiKey) },
+            onPickModel = { model = it },
+            onDismiss = { showCatalogSheet = false },
+        )
     }
 }
 

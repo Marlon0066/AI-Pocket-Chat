@@ -9,9 +9,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +51,8 @@ import androidx.compose.ui.unit.Dp
  */
 private val MENU_WIDTH = 160.dp
 private val MENU_ROW_HEIGHT = 40.dp
+/** 超长菜单（如百条音色）最大滚动高度，≤8 项常规菜单零视觉变化。 */
+private val MENU_MAX_HEIGHT = 320.dp
 private const val MENU_ENTER_SCALE = 0.9f
 /** 行左右内距（原来写在 `Text` 上·抽出来给勾也用同一枚）。 */
 private val MENU_ROW_PAD_H = 14.dp
@@ -60,12 +65,14 @@ private val MENU_CHECK_GAP = 8.dp
  *
  * [selected]（卷五 A-4 ②·**加法零回归**：默认 false = 与增补前逐字节同渲染）= 这一项是当前值 → 行尾打一枚
  * 勾。给「下拉行」这类**选值**菜单用；动作菜单（倒数条的改期 / 取消）一律不传。
+ * [enabled]（**加法零回归**：默认 true）= false 时置灰且不响应点击、不关菜单（如能力探测中的「重新检测能力」）。
  */
 @Immutable
 data class LiuliMenuEntry(
     val text: String,
     val danger: Boolean = false,
     val selected: Boolean = false,
+    val enabled: Boolean = true,
     val onClick: () -> Unit,
 )
 
@@ -147,31 +154,39 @@ fun LiuliPopupMenu(
     val onGlass = LiuliTheme.onGlass
     val haptics = LocalAppHaptics.current
     LiuliPopupSurface(expanded, onDismiss, modifier, offset, alignment, width, focusable) {
-        items.forEach { entry ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(MENU_ROW_HEIGHT)
-                    .clickable(role = Role.Button) { haptics.light(); entry.onClick(); onDismiss() }
-                    .padding(horizontal = MENU_ROW_PAD_H),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    entry.text,
-                    style = AppTypography.label,
-                    color = if (entry.danger) colors.status.onError else onGlass.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (entry.selected) {
-                    Spacer(Modifier.width(MENU_CHECK_GAP))
-                    Icon(
-                        AppActionIcons.Check,
-                        contentDescription = null,
-                        tint = colors.accent.text,
-                        modifier = Modifier.size(MENU_CHECK),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = MENU_MAX_HEIGHT)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            items.forEach { entry ->
+                val baseColor = if (entry.danger) colors.status.onError else onGlass.primary
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(MENU_ROW_HEIGHT)
+                        .clickable(enabled = entry.enabled, role = Role.Button) { haptics.light(); entry.onClick(); onDismiss() }
+                        .padding(horizontal = MENU_ROW_PAD_H),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        entry.text,
+                        style = AppTypography.label,
+                        color = if (entry.enabled) baseColor else baseColor.copy(alpha = 0.38f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (entry.selected) {
+                        Spacer(Modifier.width(MENU_CHECK_GAP))
+                        Icon(
+                            AppActionIcons.Check,
+                            contentDescription = null,
+                            tint = colors.accent.text,
+                            modifier = Modifier.size(MENU_CHECK),
+                        )
+                    }
                 }
             }
         }

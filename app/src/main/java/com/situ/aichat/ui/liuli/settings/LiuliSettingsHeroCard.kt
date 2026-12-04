@@ -50,7 +50,7 @@ internal fun LiuliSettingsHeroCard(
                 onClick()
             }
             .padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -65,7 +65,10 @@ internal fun LiuliSettingsHeroCard(
                 modifier = Modifier.size(14.dp),
             )
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            modifier = Modifier.padding(top = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
                 text = title,
                 style = typography.label,
@@ -77,7 +80,7 @@ internal fun LiuliSettingsHeroCard(
                 text = value,
                 style = typography.secondary,
                 color = if (valueWarning) colors.status.onWarning else colors.text.secondary,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }

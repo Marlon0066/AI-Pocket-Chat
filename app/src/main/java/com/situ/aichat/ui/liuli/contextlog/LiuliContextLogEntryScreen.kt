@@ -52,6 +52,7 @@ import com.situ.aichat.ui.contextlog.ContextLogEntryViewModel
 import com.situ.aichat.ui.contextlog.LogShareActions
 import com.situ.aichat.ui.contextlog.model.LogFormat
 import com.situ.aichat.ui.contextlog.model.LogFriendlyCopy
+import com.situ.aichat.ui.contextlog.model.hasMapEntries
 import com.situ.aichat.ui.contextlog.shared.LogContextMapColumn
 import com.situ.aichat.ui.contextlog.shared.LogEntryHeroPills
 import com.situ.aichat.ui.contextlog.shared.LogEntryOwnerHeader
@@ -126,19 +127,24 @@ internal fun LiuliContextLogEntryContent(
         if (!state.loaded) return@LiuliLogPage
         val e = state.entry ?: run { item(key = "missing") { LiuliLogCaption(stringResource(R.string.clog_entry_missing)) }; return@LiuliLogPage }
         item(key = "hero") { LiuliHeroConclusionCard(state, e, onOpenApiSettings, g) }
-        item(key = "sent-link") {
-            LiuliGroup(g) {
+        item(key = "brain-map") {
+            LiuliGroup(g, header = stringResource(R.string.slog_entry_brain_title)) {
+                val map = state.map
+                LiuliLogFreeRow(first = true) {
+                    Column(Modifier.fillMaxWidth()) {
+                        if (map != null) {
+                            LogContextMapColumn(map = map, colors = logMapColors(), miniMap = state.miniMap, isTurn = state.isTurn)
+                        } else {
+                            Text(stringResource(R.string.clog_map_old), style = AppTypography.secondary, color = colors.text.secondary)
+                        }
+                    }
+                }
                 val sentSub = "${stringResource(R.string.clog_messages_count, e.messageCount)} · ${sentSubtitleText(state.adaptation)}"
-                LiuliNavRow(stringResource(R.string.slog_entry_open_sent), onClick = { onOpenSent(e.id) }, subtitle = sentSub, divider = false)
-            }
-        }
-        state.map?.let { map ->
-            item(key = "brain-map") {
-                LiuliGroup(g, header = stringResource(R.string.slog_entry_brain_title)) {
-                    LiuliLogFreeRow(first = true) { Column(Modifier.fillMaxWidth()) { LogContextMapColumn(map = map, colors = logMapColors()) } }
-                    val cut = state.comparison?.cacheBreak?.kind
-                    val avoidable = cut != null && cut !in setOf(CacheBreakKind.TAIL, CacheBreakKind.SAVED_BLOCK, CacheBreakKind.NO_PREVIOUS, CacheBreakKind.NO_DATA)
-                    if (!state.cacheSaverEnabled && avoidable) LiuliNavRow(stringResource(R.string.logv2_entry_enable_saver), onClick = onOpenSaver)
+                LiuliNavRow(stringResource(R.string.slog_entry_open_sent), onClick = { onOpenSent(e.id) }, subtitle = sentSub, divider = true)
+                val cut = state.comparison?.cacheBreak?.kind
+                val avoidable = cut != null && cut !in setOf(CacheBreakKind.TAIL, CacheBreakKind.SAVED_BLOCK, CacheBreakKind.NO_PREVIOUS, CacheBreakKind.NO_DATA)
+                if (hasMapEntries(map) && !state.cacheSaverEnabled && avoidable) {
+                    LiuliNavRow(stringResource(R.string.logv2_entry_enable_saver), onClick = onOpenSaver, divider = true)
                 }
             }
         }

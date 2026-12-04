@@ -54,12 +54,8 @@ import kotlinx.coroutines.flow.Flow
 import com.situ.aichat.ui.settings.ToolDetectionStatusBlock
 import com.situ.aichat.ui.settings.resolveNewApiKey
 
-/** 两处硬编码中文（与暖陶 `ApiConfigEditScreen.kt:148 / :171` 同值·A-6）。 */
-private const val PROVIDER_LABEL = "服务商"
-private const val BASE_URL_LABEL = "Base URL"
-
 /** 本屏同时只许一个下拉展开——用一枚枚举当「谁开着」的钥匙。 */
-private enum class EditMenu { Provider, Model, Thinking, Intensity, Tool, Vision, Audio }
+private enum class EditMenu { Provider, Thinking, Intensity, Tool, Vision, Audio }
 
 /**
  * API 配置编辑页（琉璃·图纸 2026-09-06 卷五 §4.1 屏 8·A-9 长表单 + `bottomBar` 保存栏）。
@@ -168,6 +164,7 @@ internal fun LiuliApiConfigEditContent(
         mutableStateOf(config?.let { ThinkingBudgetLevel.fromRaw(it.thinkingBudgetLevelRaw) } ?: ThinkingBudgetLevel.AUTO)
     }
     var openMenu by remember { mutableStateOf<EditMenu?>(null) }
+    var showCatalogSheet by remember { mutableStateOf(false) }
 
     val support = ThinkingBudgetSupport.resolve(provider, baseUrl, model)
     val effectiveThinking = when (thinkingMode) {
@@ -230,9 +227,9 @@ internal fun LiuliApiConfigEditContent(
                         .fillMaxWidth()
                         .padding(horizontal = LiuliPageGeometry.gutter, vertical = LiuliPageGeometry.titleGap),
                 ) {
-                    LiuliGroup(footer = liuliKnownCapabilityHint(model)) {
+                    LiuliGroup {
                         LiuliMenuRow(
-                            title = PROVIDER_LABEL,
+                            title = stringResource(R.string.api_provider_label),
                             value = provider.displayName,
                             options = ApiProviderType.entries.map { p ->
                                 LiuliMenuEntry(
@@ -246,7 +243,7 @@ internal fun LiuliApiConfigEditContent(
                             divider = false,
                         )
                         LiuliInputRow(
-                            label = BASE_URL_LABEL,
+                            label = stringResource(R.string.api_base_url_label),
                             value = baseUrl,
                             onValueChange = {
                                 baseUrl = it
@@ -254,16 +251,16 @@ internal fun LiuliApiConfigEditContent(
                             },
                             supportingText = if (urlInsecure) stringResource(R.string.api_url_https_required) else null,
                         )
-                        LiuliCatalogField(
-                            value = model,
-                            onValueChange = { model = it },
-                            label = LiuliApiText.MODEL_LABEL,
-                            items = modelCatalogState.models.map { it.id to (it.subtitle?.let { s -> "${it.name} · $s" } ?: it.name) },
-                            loading = modelCatalogState.isLoading,
-                            error = modelCatalogState.error,
-                            onFetch = { onFetchModels(provider, baseUrl, apiKey) },
-                            emptyHint = stringResource(R.string.api_model_no_match),
-                            fetchedEmptyHint = if (modelCatalogState is ModelCatalogUiState.Empty) stringResource(R.string.api_models_empty_hint) else null,
+                        LiuliModelInputRow(
+                            model = model,
+                            onModelChange = { model = it },
+                            catalogState = modelCatalogState,
+                            onOpenCatalog = {
+                                if (modelCatalogState is ModelCatalogUiState.Idle) {
+                                    onFetchModels(provider, baseUrl, apiKey)
+                                }
+                                showCatalogSheet = true
+                            },
                         )
                         LiuliApiKeyRow(
                             value = apiKey,
@@ -271,6 +268,7 @@ internal fun LiuliApiConfigEditContent(
                                 apiKey = it
                                 onClearModels() // 换了 Key，旧列表即刻作废
                             },
+                            label = stringResource(R.string.api_key_label),
                             supportingText = stringResource(R.string.api_key_keep),
                         )
                     }
@@ -377,5 +375,14 @@ internal fun LiuliApiConfigEditContent(
             }
         }
         LiuliSnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
+        if (showCatalogSheet) {
+            LiuliModelCatalogSheet(
+                catalogState = modelCatalogState,
+                selectedModelId = model,
+                onRefresh = { onFetchModels(provider, baseUrl, apiKey) },
+                onPickModel = { model = it },
+                onDismiss = { showCatalogSheet = false },
+            )
+        }
     }
 }

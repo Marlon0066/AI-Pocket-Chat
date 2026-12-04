@@ -2,7 +2,9 @@ package com.situ.aichat.ui.liuli.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -10,28 +12,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
 import com.situ.aichat.data.model.ApiProviderType
-import com.situ.aichat.data.repository.isHttpsBaseUrl
+import com.situ.aichat.ui.designsystem.AppTheme
+import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.liuli.designsystem.LiuliButton
 import com.situ.aichat.ui.liuli.designsystem.LiuliButtonStyle
 import com.situ.aichat.ui.liuli.designsystem.LiuliMenuEntry
+import com.situ.aichat.ui.liuli.designsystem.LiuliSpinner
 import com.situ.aichat.ui.liuli.page.LiuliGroup
 import com.situ.aichat.ui.liuli.page.LiuliInputRow
 import com.situ.aichat.ui.liuli.page.LiuliMenuRow
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
 import com.situ.aichat.ui.liuli.page.LiuliRowBase
+import com.situ.aichat.ui.settings.ApiConfigFormDraft
 import com.situ.aichat.ui.settings.ModelCatalogUiState
-
-/** 两处硬编码中文（与暖陶 `ApiConfigScreen.kt:187 / :244` 同值·A-6）。 */
-private const val PROVIDER_LABEL = "服务商"
-private const val BASE_URL_LABEL = "Base URL"
-private const val SAVE_AND_ACTIVATE_LABEL = "保存并启用"
+import com.situ.aichat.ui.settings.canSave
+import com.situ.aichat.ui.settings.isUrlInsecure
+import com.situ.aichat.ui.settings.missingFieldLabels
 
 /**
- * 新建配置表单（琉璃·图纸 2026-09-06 卷五 §4.1 屏 7 的第一张卡）。字段顺序 / 校验 / 守卫逐字继承暖陶
- * `ApiConfigScreen` 的第一段（`:180–247`）：换服务商同时重置 baseUrl / model 并清模型列表；
- * baseUrl 非 https 即红；**「保存并启用」四条件守卫**（key / baseUrl / model 非空 + https）在钮的
- * `enabled` 上——暖陶把它写在 onClick 里做静默 no-op，琉璃提到 enabled 让钮自己灰掉（同一套条件·
- * 用户少点一次没反应的钮）。
+ * 琉璃新建配置表单（0 配置内联态与非空态新建弹层共用）。
+ * 模型行下紧贴 [LiuliKnownCapabilityRow] 内联能力芯片，不再飘出卡片脚注。
  */
 @Composable
 internal fun LiuliApiConfigForm(
@@ -49,17 +49,18 @@ internal fun LiuliApiConfigForm(
     onFetchModels: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
+    saving: Boolean = false,
+    footer: String? = null,
+    onOpenCatalog: () -> Unit = onFetchModels,
 ) {
-    val urlInsecure = baseUrl.isNotBlank() && !isHttpsBaseUrl(baseUrl)
-    val missing = buildList {
-        if (baseUrl.isBlank()) add("Base URL")
-        if (model.isBlank()) add(LiuliApiText.MODEL_LABEL)
-        if (apiKey.isBlank()) add("API Key")
-    }
-    val canSave = missing.isEmpty() && isHttpsBaseUrl(baseUrl)
-    LiuliGroup(modifier = modifier, footer = liuliKnownCapabilityHint(model)) {
+    val draft = ApiConfigFormDraft(provider = provider, baseUrl = baseUrl, model = model, apiKey = apiKey)
+    val urlInsecure = draft.isUrlInsecure()
+    val missing = draft.missingFieldLabels(stringResource(R.string.api_model_name_label))
+    val canSave = draft.canSave() && !saving
+
+    LiuliGroup(modifier = modifier, footer = footer) {
         LiuliMenuRow(
-            title = PROVIDER_LABEL,
+            title = stringResource(R.string.api_provider_label),
             value = provider.displayName,
             options = ApiProviderType.entries.map { p ->
                 LiuliMenuEntry(text = p.displayName, selected = provider == p, onClick = { onProviderChange(p) })
@@ -69,24 +70,22 @@ internal fun LiuliApiConfigForm(
             divider = false,
         )
         LiuliInputRow(
-            label = BASE_URL_LABEL,
+            label = stringResource(R.string.api_base_url_label),
             value = baseUrl,
             onValueChange = onBaseUrlChange,
             supportingText = if (urlInsecure) stringResource(R.string.api_url_https_required) else null,
         )
-        LiuliCatalogField(
-            value = model,
-            onValueChange = onModelChange,
-            label = LiuliApiText.MODEL_LABEL,
-            items = catalogState.models.map { it.id to (it.subtitle?.let { s -> "${it.name} · $s" } ?: it.name) },
-            loading = catalogState.isLoading,
-            error = catalogState.error,
-            onFetch = onFetchModels,
-            emptyHint = stringResource(R.string.api_model_no_match),
-            // 拉到 0 条（`Empty`·与从没拉过明确区分）→ 中性提示「可直接输入模型名」（暖陶 :597–601·复核 R1 A2）。
-            fetchedEmptyHint = if (catalogState is ModelCatalogUiState.Empty) stringResource(R.string.api_models_empty_hint) else null,
+        LiuliModelInputRow(
+            model = model,
+            onModelChange = onModelChange,
+            catalogState = catalogState,
+            onOpenCatalog = onOpenCatalog,
         )
-        LiuliApiKeyRow(value = apiKey, onValueChange = onApiKeyChange)
+        LiuliApiKeyRow(
+            value = apiKey,
+            onValueChange = onApiKeyChange,
+            label = stringResource(R.string.api_key_label),
+        )
         LiuliRowBase(verticalPadding = LiuliPageGeometry.rowTwoLinePad) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -98,13 +97,18 @@ internal fun LiuliApiConfigForm(
                     enabled = canSave,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(SAVE_AND_ACTIVATE_LABEL)
+                    if (saving) {
+                        LiuliSpinner(size = 14.dp, color = AppTheme.colors.accent.onPrimary)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(stringResource(R.string.api_save_and_activate))
                 }
                 if (missing.isNotEmpty()) {
+                    val sep = stringResource(R.string.api_capability_separator)
                     Text(
-                        text = stringResource(R.string.settings_api_missing_fields, missing.joinToString("、")),
-                        style = com.situ.aichat.ui.designsystem.AppTypography.caption,
-                        color = com.situ.aichat.ui.designsystem.AppTheme.colors.text.tertiary,
+                        text = stringResource(R.string.settings_api_missing_fields, missing.joinToString(sep)),
+                        style = AppTypography.caption,
+                        color = AppTheme.colors.text.tertiary,
                     )
                 }
             }

@@ -933,7 +933,6 @@
     <string name="api_capability_tool_full">工具(完整)</string>
     <string name="api_capability_audio">音频输入</string>
     <string name="api_capability_detecting">检测中…</string>
-    <string name="api_capability_redetect">重新检测</string>
     <string name="api_capability_known_prefix">已知支持：</string>
     <string name="api_capability_known_none">已知模型，无特殊能力</string>
     <string name="api_capability_none_detected">暂未检测到特殊能力</string>
@@ -970,7 +969,6 @@
     <string name="api_scan_no_qr">未识别到二维码，换一张图试试</string>
     <string name="api_scan_permission_needed">需要相机权限才能扫码，可改用「从相册选择」</string>
     <string name="action_close">关闭</string>
-    <string name="api_function_assignment_prefix">用于：</string>
     <string name="api_config_saved">已保存</string>
     <string name="api_detection_hint">检测无法判定，请确认 API Key 与 URL 正确后重试</string>
     <string name="api_save_failed_keychain">API Key 未能保存到安全存储，请重试。如果问题持续，请尝试重启应用。</string>
@@ -1035,11 +1033,9 @@
     <string name="api_fn_group_bg_sub">总结 · 成长 · 日记 · 朋友圈 · 日程 · 世界</string>
     <string name="api_fn_group_vision_title">照片看图理解</string>
     <string name="api_fn_group_vision_sub">为发出的图片生成记忆描述</string>
-    <string name="api_fn_follow_active_named">跟随主力（%1$s）</string>
     <string name="api_fn_follow_active">跟随主力</string>
     <string name="api_fn_mixed_label">已按单项分别指定</string>
     <string name="api_fn_fine_expand_title">按单个子功能精细指定（14 项）</string>
-    <string name="api_fn_open_full_table">进入全表</string>
     <string name="api_fn_cat_conversation">对话</string>
     <string name="api_fn_cat_background">后台任务</string>
     <string name="api_fn_cat_content">内容生成</string>
@@ -2710,7 +2706,6 @@
 	<string name="a11y_not_selected">未选中</string>
 
 	<!-- 无障碍（P15·P0-9）：contentDescription 抽资源（per-app 语言切换后 TalkBack 随切；专用 a11y 标签避免误用业务串） -->
-	<string name="a11y_already_enabled">已启用</string>
 	<string name="a11y_cancel_quote">取消引用</string>
 	<string name="a11y_send">发送</string>
 	<!-- P1-1 气泡合并朗读句（=iOS MessageBubbleView accessibilityDescription；iOS role 用字面「角色」，安卓用角色名） -->
@@ -4239,6 +4234,13 @@
     <string name="logv2_reader_media_image">图片附件</string>
     <string name="logv2_reader_media_voice">语音附件</string>
     <string name="logv2_manage_purge_body">删除所有已存的上下文与回复正文，保留统计、趋势与元数据。</string>
+    <string name="logv2_map_total_tokens">共 %1$s tk</string>
+    <string name="logv2_map_parts_count">%1$d 部分构成</string>
+    <string name="logv2_map_status_tail_only">仅重算末尾</string>
+    <string name="logv2_map_status_broken">缓存从中间断开</string>
+    <string name="logv2_map_token_value">%1$s tk</string>
+    <string name="logv2_map_cut_ok_title">前面已全部命中缓存</string>
+    <string name="logv2_map_markers_toggle">含 %1$d 处时间标记（模型可见）</string>
 	<!-- 故事重构卷二：极简纯纸本流式阅读与章末推进卡 -->
 	<string name="story_stream_new_content">↓ 新内容</string>
 	<string name="story_stream_writing_live">正在创作第%1$d章</string>
@@ -4251,4 +4253,35 @@
 	<string name="story_end_action_ending">写大结局</string>
 	<string name="story_end_completed_title">全书已完结</string>
 	<string name="story_end_completed_sub">还可以随时开启续篇，继续这段故事</string>
+	<!-- 设置与 API 配置体验重构 -->
+	<string name="api_config_page_title">API 配置</string>
+	<string name="api_provider_label">服务商</string>
+	<string name="api_base_url_label">Base URL</string>
+	<string name="api_model_name_label">模型名</string>
+	<string name="api_key_label">API Key</string>
+	<string name="api_save_and_activate">保存并启用</string>
+	<string name="api_saved_section_count">我的模型配置（%1$d）</string>
+	<string name="api_add_config">添加配置</string>
+	<string name="api_add_sheet_title">添加模型配置</string>
+	<string name="api_add_sheet_subtitle">密钥仅加密存于本机，保存后自动检测模型能力</string>
+	<string name="api_empty_add_header">添加你的第一个 AI 模型</string>
+	<string name="api_empty_add_footer">保存后将自动检测模型的思考、视觉与工具调用能力，密钥仅加密保存在本机。</string>
+	<string name="api_primary_badge">当前主力</string>
+	<string name="api_primary_fallback_hint">未单独指定的场景默认使用</string>
+	<string name="api_set_primary">设为主力</string>
+	<string name="api_capability_redetect_full">重新检测能力</string>
+	<string name="api_delete_config">删除配置</string>
+	<string name="api_used_for_count">用于 %1$d 项：%2$s</string>
+	<string name="api_used_for_none">暂未分配给任何场景</string>
+	<string name="api_section_cache_saver">省流与缓存</string>
+	<string name="api_picker_title">为「%1$s」选模型</string>
+	<string name="api_picker_current_primary">当前主力：%1$s · %2$s</string>
+	<string name="api_picker_no_primary">尚未设置主力配置</string>
+	<string name="api_picker_mixed_hint">点击可一键统一，或下方按 14 项细调</string>
+	<string name="api_picker_follow_sync">%1$s · 随主力切换自动同步</string>
+	<string name="api_catalog_pick_button">选模型</string>
+	<string name="api_catalog_sheet_title">选择在线模型</string>
+	<string name="api_catalog_sheet_title_count">选择在线模型（%1$d）</string>
+	<string name="api_catalog_search_hint">搜索模型名，例如 claude、flash…</string>
+	<string name="api_fn_full_table_hint">点击任意场景即可在底部弹层查看完整模型名与能力标签，未单独指定的将自动跟随当前主力。</string>
 </resources>

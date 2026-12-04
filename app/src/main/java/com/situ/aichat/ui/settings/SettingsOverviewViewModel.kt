@@ -45,7 +45,9 @@ class SettingsOverviewViewModel @Inject constructor(
         logDao.recentFailureCountSince(System.currentTimeMillis() - FailureRateAudit.WINDOW_MILLIS)
 
     private val corePart = combine(
-        apiConfigRepository.observeActive().map { cfg -> cfg?.let { "${it.providerName} · ${it.modelName}" } },
+        apiConfigRepository.observeActive().map { cfg ->
+            cfg?.modelName?.trim()?.ifBlank { cfg.providerName }
+        },
         settingsPreferences.appSkin,
         settingsPreferences.appearanceMode,
         ttsRepository.configuration.map { it.providerType.displayName },

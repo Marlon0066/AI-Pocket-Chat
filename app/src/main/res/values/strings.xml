@@ -905,7 +905,6 @@
     <string name="api_capability_tool_full">Tools (Full)</string>
     <string name="api_capability_audio">Audio Input</string>
     <string name="api_capability_detecting">Detecting…</string>
-    <string name="api_capability_redetect">Re-detect</string>
     <string name="api_capability_known_prefix">Known support: </string>
     <string name="api_capability_known_none">Known model, no special capabilities</string>
     <string name="api_capability_none_detected">No special capabilities detected yet</string>
@@ -942,7 +941,6 @@
     <string name="api_scan_no_qr">No QR code found; try another image</string>
     <string name="api_scan_permission_needed">Camera permission is needed to scan; you can use "Pick from gallery" instead</string>
     <string name="action_close">Close</string>
-    <string name="api_function_assignment_prefix">Used for: </string>
     <string name="api_config_saved">Saved</string>
     <string name="api_detection_hint">Detection could not determine the result. Please check the API key and URL, then retry.</string>
     <string name="api_save_failed_keychain">Could not save the API key to secure storage. Please retry. If it persists, try restarting the app.</string>
@@ -1007,11 +1005,9 @@
     <string name="api_fn_group_bg_sub">Summary · Growth · Diary · Moments · Schedule · World</string>
     <string name="api_fn_group_vision_title">Photo &amp; Vision</string>
     <string name="api_fn_group_vision_sub">Generate memory descriptions for photos</string>
-    <string name="api_fn_follow_active_named">Follow primary (%1$s)</string>
     <string name="api_fn_follow_active">Follow primary</string>
     <string name="api_fn_mixed_label">Customized per function</string>
     <string name="api_fn_fine_expand_title">Customize per sub-function (14 items)</string>
-    <string name="api_fn_open_full_table">Open full table</string>
     <string name="api_fn_cat_conversation">Conversation</string>
     <string name="api_fn_cat_background">Background</string>
     <string name="api_fn_cat_content">Content generation</string>
@@ -2625,7 +2621,6 @@
 	<string tools:ignore="UnusedResources" name="a11y_not_selected">Not selected</string>
 
 	<!-- Accessibility (P15·P0-9): contentDescription extracted to resources (TalkBack follows per-app language) -->
-	<string name="a11y_already_enabled">Enabled</string>
 	<string name="a11y_cancel_quote">Cancel reply</string>
 	<string name="a11y_send">Send</string>
 	<!-- P1-1 merged bubble spoken sentence (=iOS MessageBubbleView accessibilityDescription) -->
@@ -3569,7 +3564,7 @@
 	<string name="clog_break_nav_first">No earlier turn to compare yet</string>
 	<string name="clog_break_nav_old">Older entries can’t show where the cache broke</string>
 	<string tools:ignore="UnusedResources" name="clog_break_nav_sub">Open the full map</string>
-	<string tools:ignore="UnusedResources" name="clog_map_old">Older entries didn’t record the request shape, so there’s no map</string>
+	<string name="clog_map_old">Older entries didn’t record the request shape, so there’s no map</string>
 	<string tools:ignore="UnusedResources" name="clog_sent_title">What was actually sent</string>
 	<string name="clog_sent_sub_asis">Sent as-is, not rewritten</string>
 	<string tools:ignore="PluralsCandidate" name="clog_sent_sub_adapted">Rewritten in %1$d places</string>
@@ -3589,7 +3584,7 @@
 	<string name="clog_map_label_tail">Closing notes</string>
 	<string tools:ignore="PluralsCandidate" name="clog_map_more_modules">%1$d more</string>
 	<string tools:ignore="PluralsCandidate" name="clog_history_row">Chat history · %1$d messages</string>
-	<string name="clog_history_ticks_note">White lines = time markers (the model sees them; you don’t in the chat)</string>
+	<string tools:ignore="UnusedResources" name="clog_history_ticks_note">White lines = time markers (the model sees them; you don’t in the chat)</string>
 	<string name="clog_marker_tick">Tick (the message’s real time)</string>
 	<string name="clog_marker_scene">Scene-break note (says which day that part was said)</string>
 	<string tools:ignore="PluralsCandidate" name="clog_markers_more">…%1$d more markers</string>
@@ -3608,7 +3603,7 @@
 	<string name="clog_cut_body_no_previous">This is the first comparable entry in this chat, so there’s no earlier turn to compare.</string>
 	<string name="clog_cut_body_no_data">Older entries (from before the update) can’t show where the cache broke.</string>
 	<string name="clog_cut_cost">From here on, about %1$s tk is billed at full price.</string>
-	<string tools:ignore="UnusedResources" name="clog_map_purged">Segment details were cleared along with the log text, so only message-level breaks are shown.</string>
+	<string name="clog_map_purged">Segment details were cleared along with the log text, so only message-level breaks are shown.</string>
 	<string tools:ignore="UnusedResources" name="clog_provider_title">Provider report</string>
 	<string tools:ignore="UnusedResources" name="clog_provider_hit">Hit</string>
 	<string tools:ignore="UnusedResources" name="clog_provider_miss">Missed</string>
@@ -4221,6 +4216,13 @@
     <string name="logv2_reader_media_image">Image attachment</string>
     <string name="logv2_reader_media_voice">Voice attachment</string>
     <string name="logv2_manage_purge_body">Deletes all saved prompts and replies while keeping stats, trends, and metadata.</string>
+    <string name="logv2_map_total_tokens">Total %1$s tk</string>
+    <string name="logv2_map_parts_count" tools:ignore="PluralsCandidate">%1$d parts</string>
+    <string name="logv2_map_status_tail_only">Tail recomputed only</string>
+    <string name="logv2_map_status_broken">Cache broke mid-prompt</string>
+    <string name="logv2_map_token_value">%1$s tk</string>
+    <string name="logv2_map_cut_ok_title">Everything ahead hit cache</string>
+    <string name="logv2_map_markers_toggle" tools:ignore="PluralsCandidate">%1$d time markers (model-visible)</string>
 	<!-- Story refactor vol.2: minimalist paper streaming reader & chapter-end continue card -->
 	<string name="story_stream_new_content">↓ New text</string>
 	<string name="story_stream_writing_live">Writing Chapter %1$d</string>
@@ -4234,4 +4236,35 @@
 	<string name="story_end_action_ending">Write finale</string>
 	<string name="story_end_completed_title">Story completed</string>
 	<string name="story_end_completed_sub">You can start a sequel anytime to continue this story</string>
+	<!-- Settings & API config UX redesign -->
+	<string name="api_config_page_title">API Configuration</string>
+	<string name="api_provider_label">Provider</string>
+	<string name="api_base_url_label">Base URL</string>
+	<string name="api_model_name_label">Model</string>
+	<string name="api_key_label">API Key</string>
+	<string name="api_save_and_activate">Save &amp; Activate</string>
+	<string name="api_saved_section_count">My Models (%1$d)</string>
+	<string name="api_add_config">Add Config</string>
+	<string name="api_add_sheet_title">Add Model Config</string>
+	<string name="api_add_sheet_subtitle">API key stays encrypted on-device; capabilities are detected automatically</string>
+	<string name="api_empty_add_header">Add Your First AI Model</string>
+	<string name="api_empty_add_footer">Capabilities are detected automatically after saving. Your API key is stored encrypted on this device.</string>
+	<string name="api_primary_badge">Primary</string>
+	<string name="api_primary_fallback_hint">Default for unassigned scenarios</string>
+	<string name="api_set_primary">Set as Primary</string>
+	<string name="api_capability_redetect_full">Re-detect capabilities</string>
+	<string name="api_delete_config">Delete config</string>
+	<string name="api_used_for_count">Assigned (%1$d): %2$s</string>
+	<string name="api_used_for_none">Not assigned to any scenario</string>
+	<string name="api_section_cache_saver">Caching &amp; Savings</string>
+	<string name="api_picker_title">Choose Model for %1$s</string>
+	<string name="api_picker_current_primary">Current primary: %1$s · %2$s</string>
+	<string name="api_picker_no_primary">No primary model configured</string>
+	<string name="api_picker_mixed_hint">Tap to unify, or fine-tune all 14 below</string>
+	<string name="api_picker_follow_sync">%1$s · Follows active primary</string>
+	<string name="api_catalog_pick_button">Browse</string>
+	<string name="api_catalog_sheet_title">Select Online Model</string>
+	<string name="api_catalog_sheet_title_count">Select Online Model (%1$d)</string>
+	<string name="api_catalog_search_hint">Search models, e.g. claude, flash…</string>
+	<string name="api_fn_full_table_hint">Tap any scenario to view full model names and capabilities. Unassigned items follow the primary model.</string>
 </resources>

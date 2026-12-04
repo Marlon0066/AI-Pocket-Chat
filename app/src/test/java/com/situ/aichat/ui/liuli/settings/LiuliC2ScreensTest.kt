@@ -2,10 +2,12 @@ package com.situ.aichat.ui.liuli.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import com.situ.aichat.data.local.entity.ApiConfigEntity
 import com.situ.aichat.data.model.ApiFunction
 import com.situ.aichat.data.model.ApiFunctionCategory
@@ -85,14 +87,17 @@ internal class LiuliApiFunctionAssignmentContentTest : LiuliScreenTestBase() {
         creationDate = 0L,
     )
 
+    private val cfgMain = config("u1", "DeepSeek", "deepseek-chat").copy(isActive = true)
+    private val cfgAlt = config("u2", "OpenRouter", "@preset/daily-companion-fast-v2")
+
     private fun show(
         assignments: Map<ApiFunction, String> = emptyMap(),
         chatHint: FunctionVisionHint = FunctionVisionHint.NO_CONFIG,
         imageHint: FunctionVisionHint = FunctionVisionHint.NO_CONFIG,
     ) = host {
         LiuliApiFunctionAssignmentContent(
-            configs = listOf(config("u1", "DeepSeek", "deepseek-chat")),
-            activeName = "DeepSeek deepseek-chat",
+            configs = listOf(cfgMain, cfgAlt),
+            activeConfig = cfgMain,
             assignments = assignments,
             chatVisionHint = chatHint,
             imageVisionHint = imageHint,
@@ -101,39 +106,37 @@ internal class LiuliApiFunctionAssignmentContentTest : LiuliScreenTestBase() {
         )
     }
 
-    private fun expandFineList() {
-        compose.onNodeWithText("按单个子功能精细指定（14 项）").performScrollTo().performClick()
-        compose.waitForIdle()
-    }
-
-    @Test fun 展开精细表后每个功能各出一行() {
+    @Test fun 进入全表页即直接展示14项无需展开() {
         show()
-        expandFineList()
-        ApiFunctionCategory.entries.flatMap { it.functions }.forEach { fn ->
-            assertEquals("功能「${fn.displayName}」应恰出现一行", 1, countText(fn.displayName))
-        }
+        compose.onNodeWithText("按单个子功能精细指定（14 项）").assertDoesNotExist()
+        compose.onNodeWithText(ApiFunction.CHAT.displayName).assertIsDisplayed()
+        compose.onNodeWithText(ApiFunction.VOICE_CALL.displayName).assertIsDisplayed()
+        compose.onNode(hasScrollToKeyAction()).performScrollToKey("cat_${ApiFunctionCategory.BACKGROUND.name}")
+        compose.onNodeWithText(ApiFunction.IMAGE_UNDERSTANDING.displayName).assertExists()
+        compose.onNodeWithText(ApiFunction.OUR_DAYS.displayName).assertExists()
+        compose.onNode(hasScrollToKeyAction()).performScrollToKey("cat_${ApiFunctionCategory.CONTENT.name}")
+        compose.onNodeWithText(ApiFunction.WORLD.displayName).assertExists()
     }
 
-    @Test fun 未指派时右值是跟随主力() {
+    @Test fun 未指派时显示跟随主力与主力模型名() {
         show(assignments = emptyMap())
-        assertTrue(countText("跟随主力（DeepSeek deepseek-chat）") >= 1)
+        assertTrue(countText("跟随主力") >= 1)
+        assertTrue(countText("deepseek-chat") >= 1)
     }
 
-    @Test fun 已指派时右值换成服务商加模型() {
-        show(assignments = mapOf(ApiFunction.CHAT to "u1"))
-        expandFineList()
-        assertTrue(countText("DeepSeek deepseek-chat") >= 1)
+    @Test fun 已指派时显示目标完整模型名() {
+        show(assignments = mapOf(ApiFunction.CHAT to "u2"))
+        assertTrue(countText("@preset/daily-companion-fast-v2") >= 1)
     }
 
-    @Test fun 点菜单项恰写一次() {
+    @Test fun 点击选择条弹层选中模型恰写一次() {
         show(assignments = emptyMap())
-        expandFineList()
-        compose.onNodeWithText(ApiFunction.CHAT.displayName).performScrollTo().performClick()
+        compose.onAllNodes(hasText("deepseek-chat"))[0].performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("DeepSeek deepseek-chat").assertIsDisplayed()
-        compose.onNodeWithText("DeepSeek deepseek-chat").performClick()
+        compose.onNodeWithText("为「聊天对话」选模型").assertIsDisplayed()
+        compose.onNodeWithText("@preset/daily-companion-fast-v2").performClick()
         compose.waitForIdle()
-        assertEquals(listOf(ApiFunction.CHAT to "u1"), picks)
+        assertEquals(listOf(ApiFunction.CHAT to "u2"), picks)
     }
 
     @Test fun 无配置时不出视觉脚注而有配置时出() {

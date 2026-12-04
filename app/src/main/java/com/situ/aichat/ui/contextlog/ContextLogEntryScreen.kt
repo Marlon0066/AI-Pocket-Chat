@@ -56,6 +56,7 @@ import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.ui.contextlog.model.LogFormat
 import com.situ.aichat.ui.contextlog.model.LogFriendlyCopy
+import com.situ.aichat.ui.contextlog.model.hasMapEntries
 import com.situ.aichat.ui.contextlog.shared.LogContextMapColumn
 import com.situ.aichat.ui.contextlog.shared.LogEntryHeroPills
 import com.situ.aichat.ui.contextlog.shared.LogEntryOwnerHeader
@@ -138,22 +139,24 @@ internal fun ContextLogEntryContent(
                 return@LazyColumn
             }
             item(key = "hero") { HeroConclusionCard(state, e, onOpenApiSettings) }
-            item(key = "sent-link") {
-                LogCard {
+            item(key = "brain-map") {
+                LogCard(title = stringResource(R.string.slog_entry_brain_title)) {
+                    val map = state.map
+                    if (map != null) {
+                        LogContextMapColumn(map = map, colors = logMapColors(), miniMap = state.miniMap, isTurn = state.isTurn)
+                    } else {
+                        Text(stringResource(R.string.clog_map_old), style = AppTheme.typography.secondary, color = colors.text.secondary)
+                    }
+                    Spacer(Modifier.height(AppSpacing.m))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.surface.stroke))
+                    Spacer(Modifier.height(AppSpacing.xs))
                     val sentSub = "${stringResource(R.string.clog_messages_count, e.messageCount)} · ${sentSubtitleText(state.adaptation)}"
                     LogNavRow(stringResource(R.string.slog_entry_open_sent), onClick = { onOpenSent(e.id) }, subtitle = sentSub)
-                }
-            }
-            state.map?.let { map ->
-                item(key = "brain-map") {
-                    LogCard(title = stringResource(R.string.slog_entry_brain_title)) {
-                        LogContextMapColumn(map = map, colors = logMapColors())
-                        val cut = state.comparison?.cacheBreak?.kind
-                        val avoidable = cut != null && cut !in setOf(CacheBreakKind.TAIL, CacheBreakKind.SAVED_BLOCK, CacheBreakKind.NO_PREVIOUS, CacheBreakKind.NO_DATA)
-                        if (!state.cacheSaverEnabled && avoidable) {
-                            Spacer(Modifier.height(AppSpacing.s))
-                            LogNavRow(stringResource(R.string.logv2_entry_enable_saver), onClick = onOpenSaver)
-                        }
+                    val cut = state.comparison?.cacheBreak?.kind
+                    val avoidable = cut != null && cut !in setOf(CacheBreakKind.TAIL, CacheBreakKind.SAVED_BLOCK, CacheBreakKind.NO_PREVIOUS, CacheBreakKind.NO_DATA)
+                    if (hasMapEntries(map) && !state.cacheSaverEnabled && avoidable) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.surface.stroke))
+                        LogNavRow(stringResource(R.string.logv2_entry_enable_saver), onClick = onOpenSaver)
                     }
                 }
             }

@@ -121,7 +121,7 @@ class SettingsOverviewViewModelTest {
         )
         withSubscription(vm) {
             val s = vm.snapshot.value
-            assertEquals("DeepSeek · deepseek-chat", s.activeConfigLabel)
+            assertEquals("deepseek-chat", s.activeConfigLabel)
             assertEquals(AppSkin.LIULI, s.appSkin)
             assertEquals(AppearanceMode.DARK, s.appearanceMode)
             assertEquals(3..7, s.replySegmentRange)
@@ -184,6 +184,18 @@ class SettingsOverviewViewModelTest {
             val s = vm.snapshot.value
             assertFalse(s.notificationsEnabled)
             assertNull(s.activeNotifCategoryCount)
+        }
+    }
+
+    @Test
+    fun `主力配置模型名空白时回落服务商名称`() {
+        val blankModelCfg = mockk<ApiConfigEntity> {
+            every { providerName } returns "OpenRouter"
+            every { modelName } returns "   "
+        }
+        val vm = buildVm(activeConfig = blankModelCfg)
+        withSubscription(vm) {
+            assertEquals("OpenRouter", vm.snapshot.value.activeConfigLabel)
         }
     }
 }

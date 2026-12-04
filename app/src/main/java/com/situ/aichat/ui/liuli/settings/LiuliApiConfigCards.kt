@@ -1,21 +1,28 @@
 package com.situ.aichat.ui.liuli.settings
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.background
-import androidx.compose.foundation.Image
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,62 +34,50 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.ApiConfigEntity
-import com.situ.aichat.data.remote.llm.ApiBalanceResult
 import com.situ.aichat.data.model.ApiProviderType
-import com.situ.aichat.data.model.ToolSupportLevel
-import com.situ.aichat.data.local.entity.detectedToolSupportLevel
-import com.situ.aichat.data.local.entity.effectiveAudioInputEnabled
-import com.situ.aichat.data.local.entity.effectiveIsThinkingModel
-import com.situ.aichat.data.local.entity.effectiveVisionEnabled
+import com.situ.aichat.data.remote.llm.ApiBalanceResult
+import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.designsystem.AppActionIcons
 import com.situ.aichat.ui.designsystem.AppTheme
+import com.situ.aichat.ui.designsystem.AppTopBarIcons
 import com.situ.aichat.ui.designsystem.AppTypography
-import com.situ.aichat.ui.liuli.designsystem.LiuliButton
-import com.situ.aichat.ui.liuli.designsystem.LiuliButtonStyle
 import com.situ.aichat.ui.liuli.designsystem.LiuliCircleButton
 import com.situ.aichat.ui.liuli.designsystem.LiuliDialog
+import com.situ.aichat.ui.liuli.designsystem.LiuliMaterials
 import com.situ.aichat.ui.liuli.designsystem.LiuliMenuEntry
 import com.situ.aichat.ui.liuli.designsystem.LiuliPopupMenu
 import com.situ.aichat.ui.liuli.designsystem.LiuliShapes
 import com.situ.aichat.ui.liuli.designsystem.LiuliSpinner
 import com.situ.aichat.ui.liuli.designsystem.liuliCardMaterial
-import com.situ.aichat.ui.theme.LocalIsDarkTheme
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
+import com.situ.aichat.ui.liuli.page.liuliTouchHeight
+import com.situ.aichat.ui.settings.formatBalanceText
+import com.situ.aichat.ui.settings.isLowBalance
+import com.situ.aichat.ui.settings.resolvedCapabilityTags
+import com.situ.aichat.ui.settings.supportsBalance
+import com.situ.aichat.ui.theme.LocalIsDarkTheme
 import com.situ.aichat.util.QrCodec
 
-/** 卡内距 / 块间缝 / 徽章排的两轴缝（逐字照暖陶 16 / 8 / 6 / 4）。 */
-private val CARD_PAD = 16.dp
-private val CARD_GAP = 8.dp
-private val BADGE_GAP_H = 6.dp
-private val BADGE_GAP_V = 4.dp
-/** 卡内动作圆钮（同步进钮 28 / 16）与它们之间的缝。 */
+private val CARD_PILL_SHAPE = RoundedCornerShape(percent = 50)
+private val CARD_CHIP_SHAPE = RoundedCornerShape(6.dp)
 private val ACTION_BUTTON = LiuliPageGeometry.stepperButton
 private val ACTION_ICON = LiuliPageGeometry.stepperIcon
-private val ACTION_GAP = 4.dp
-/** 能力芯片：圆角 6 · 内距 8/2（逐字照暖陶 `CapabilityChip`）。 */
-private val CHIP_SHAPE = RoundedCornerShape(6.dp)
-private val CHIP_PAD_H = 8.dp
-private val CHIP_PAD_V = 2.dp
-/** 二维码弹窗里图与警示句的缝（逐字照暖陶的 12）。 */
-private val QR_GAP = 12.dp
-/** 溢出菜单锚点（贴卡右缘往左展开·落在钮下方）。 */
 private val MENU_OFFSET = DpOffset((-8).dp, 36.dp)
-/** 「用于：…」那行的字色透明度（≈ iOS .tertiary·逐字照暖陶 0.6）。 */
-private const val ASSIGNMENT_ALPHA = 0.6f
+private val MENU_WIDTH_CARD = 168.dp
+private const val QR_SIZE = 640
 
-/**
- * API 配置卡（琉璃·图纸 2026-09-06 卷五 §4.1 屏 7）。壳 = [liuliCardMaterial]（独立卡·不是分组·琉璃 2.0 卷二换半透明卡），
- * 卡内行 / 徽章 / 菜单 / 按钮的**条件与文案逐字继承**暖陶 `ConfigCard`。
- *
- * 💰 **只读**：余额只显示不动钱（`supportsBalance` 仅 DeepSeek / OpenRouter·判红阈值 10 逐字照抄）。
- */
+/** 琉璃减负版已保存 API 配置卡（§4.4 #3：顶行余额胶囊 + 单 `···` 菜单，全宽模型名，底栏设为主力/兜底 + 编辑 ›）。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LiuliApiConfigCard(
     cfg: ApiConfigEntity,
@@ -100,213 +95,243 @@ internal fun LiuliApiConfigCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
+    val dark = LocalIsDarkTheme.current
+    val haptics = LocalAppHaptics.current
     var menuOpen by remember { mutableStateOf(false) }
-    val supportsBalance = ApiProviderType.fromRaw(cfg.providerTypeRaw).let {
-        it == ApiProviderType.DEEPSEEK || it == ApiProviderType.OPENROUTER
-    }
+    val supportsBalance = ApiProviderType.fromRaw(cfg.providerTypeRaw).supportsBalance()
+
     Column(
-        modifier
+        modifier = modifier
             .fillMaxWidth()
-            .liuliCardMaterial(LiuliShapes.medium, LocalIsDarkTheme.current)
-            .padding(CARD_PAD),
-        verticalArrangement = Arrangement.spacedBy(CARD_GAP),
+            .liuliCardMaterial(LiuliShapes.medium, dark)
+            .then(
+                if (cfg.isActive) Modifier.border(1.dp, colors.accent.primary.copy(alpha = 0.42f), LiuliShapes.medium)
+                else Modifier,
+            ),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(cfg.providerName, style = AppTypography.bodyEmphasis, color = colors.text.primary)
-                Text(cfg.modelName, style = AppTypography.secondary, color = colors.text.secondary)
-                LiuliBalanceLabel(balance)
-            }
-            if (supportsBalance) {
-                CardActionButton(AppActionIcons.Refresh, stringResource(R.string.api_balance_refresh), onRefreshBalance)
-                Box(Modifier.size(ACTION_GAP))
-            }
-            if (cfg.isActive) {
-                Icon(
-                    Icons.Filled.CheckCircle,
-                    contentDescription = stringResource(R.string.a11y_already_enabled),
-                    tint = colors.status.onSuccess,
-                    modifier = Modifier.size(ACTION_ICON),
-                )
-            } else {
-                LiuliButton(onClick = onActivate, style = LiuliButtonStyle.Text) { Text(ACTIVATE_LABEL) }
-            }
-            Box(Modifier.size(ACTION_GAP))
-            CardActionButton(AppActionIcons.Edit, stringResource(R.string.api_edit), onEdit)
-            Box(Modifier.size(ACTION_GAP))
-            CardActionButton(
-                AppActionIcons.Delete,
-                stringResource(R.string.action_delete),
-                onDelete,
-                tint = colors.status.onError,
-            )
-            Box(Modifier.size(ACTION_GAP))
-            Box {
-                CardActionButton(Icons.Filled.MoreVert, stringResource(R.string.api_more), onClick = { menuOpen = true })
-                LiuliPopupMenu(
-                    expanded = menuOpen,
-                    onDismiss = { menuOpen = false },
-                    items = listOf(
-                        LiuliMenuEntry(text = stringResource(R.string.api_duplicate), onClick = onClone),
-                        // 13.10b 扫码导出：生成含本配置的二维码供另一台设备扫码导入。
-                        LiuliMenuEntry(text = stringResource(R.string.api_export_qr), onClick = onExportQr),
-                    ),
-                    offset = MENU_OFFSET,
-                )
-            }
-        }
-
-        LiuliCapabilityBadges(cfg = cfg, isDetecting = isDetecting)
-
-        // settings-api-6：最近检测返回「不确定」时的原因提示（对齐 iOS detectionHint）。
-        if (isUndetermined) {
-            Text(
-                stringResource(R.string.api_detection_hint),
-                style = AppTypography.secondary,
-                color = colors.status.onError,
-            )
-        }
-
-        // settings-api-3：该配置承接的功能「用于：…」（对齐 iOS functionAssignmentText）。
-        if (functionNames.isNotEmpty()) {
-            Text(
-                stringResource(R.string.api_function_assignment_prefix) +
-                    functionNames.joinToString(stringResource(R.string.api_capability_separator)),
-                style = AppTypography.secondary,
-                color = colors.text.secondary.copy(alpha = ASSIGNMENT_ALPHA),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        LiuliButton(onClick = onRedetect, style = LiuliButtonStyle.Text, enabled = !isDetecting) {
-            Text(stringResource(R.string.api_capability_redetect))
-        }
-    }
-}
-
-/** 「启用」钮文案（暖陶 `ApiConfigScreen.kt:384` 的硬编码同值·A-6）。 */
-private const val ACTIVATE_LABEL = "启用"
-
-/** 卡内一枚 28 圆钮（版位恰 28·48 触达居中外溢）。 */
-@Composable
-private fun CardActionButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    tint: androidx.compose.ui.graphics.Color? = null,
-) {
-    Box(Modifier.size(ACTION_BUTTON), contentAlignment = Alignment.Center) {
-        LiuliCircleButton(onClick = onClick, contentDescription = contentDescription, size = ACTION_BUTTON) {
-            if (tint != null) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(ACTION_ICON))
-            } else {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(ACTION_ICON))
-            }
-        }
-    }
-}
-
-/**
- * 余额行（💰 只读·镜像 iOS `balanceLabel`）：DeepSeek 用 ¥、OpenRouter 用 $；**低于 10 判红**。
- * 三个格式串与阈值逐字照暖陶 `BalanceLabel`（`:449–486`）——这里一个数都不许改。
- */
-@Composable
-private fun LiuliBalanceLabel(result: ApiBalanceResult?) {
-    val colors = AppTheme.colors
-    val style = AppTypography.caption
-    when (result) {
-        is ApiBalanceResult.DeepSeek -> {
-            val low = result.totalBalance < 10
-            Text(
-                "¥%.2f".format(result.totalBalance),
-                style = style,
-                color = if (low) colors.status.onError else colors.text.secondary,
-            )
-        }
-        is ApiBalanceResult.OpenRouter -> {
-            val limit = result.limit
-            if (limit != null) {
-                Text("\$%.2f/\$%.2f".format(result.usage, limit), style = style, color = colors.text.secondary)
-                result.limitRemaining?.let { rem ->
-                    val low = rem < 10
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        stringResource(R.string.api_balance_remaining, "\$%.2f".format(rem)),
-                        style = style,
-                        color = if (low) colors.status.onError else colors.text.secondary,
+                        text = cfg.providerName,
+                        style = AppTypography.secondary.copy(fontWeight = FontWeight(640)),
+                        color = colors.text.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (supportsBalance && (balance is ApiBalanceResult.DeepSeek || balance is ApiBalanceResult.OpenRouter)) {
+                        LiuliBalancePill(balance = balance, onRefresh = onRefreshBalance)
+                    }
+                }
+                if (cfg.isActive) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CARD_PILL_SHAPE)
+                            .background(colors.status.successContainer)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(colors.status.onSuccess))
+                        Text(stringResource(R.string.api_primary_badge), style = AppTypography.caption, color = colors.status.onSuccess)
+                    }
+                }
+                Box {
+                    Box(Modifier.size(ACTION_BUTTON), contentAlignment = Alignment.Center) {
+                        LiuliCircleButton(
+                            onClick = { menuOpen = true },
+                            contentDescription = stringResource(R.string.api_more),
+                            size = ACTION_BUTTON,
+                        ) {
+                            Icon(AppTopBarIcons.More, contentDescription = null, modifier = Modifier.size(ACTION_ICON))
+                        }
+                    }
+                    LiuliPopupMenu(
+                        expanded = menuOpen,
+                        onDismiss = { menuOpen = false },
+                        width = MENU_WIDTH_CARD,
+                        offset = MENU_OFFSET,
+                        items = buildList {
+                            add(
+                                LiuliMenuEntry(
+                                    text = stringResource(R.string.api_capability_redetect_full),
+                                    enabled = !isDetecting,
+                                    onClick = onRedetect,
+                                ),
+                            )
+                            if (supportsBalance) {
+                                add(LiuliMenuEntry(text = stringResource(R.string.api_balance_refresh), onClick = onRefreshBalance))
+                            }
+                            add(LiuliMenuEntry(text = stringResource(R.string.api_duplicate), onClick = onClone))
+                            add(LiuliMenuEntry(text = stringResource(R.string.api_export_qr), onClick = onExportQr))
+                            add(LiuliMenuEntry(text = stringResource(R.string.api_delete_config), danger = true, onClick = onDelete))
+                        },
                     )
                 }
+            }
+
+            Text(
+                text = cfg.modelName,
+                style = AppTypography.bodyEmphasis,
+                color = colors.text.primary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            LiuliCapabilityBadges(cfg = cfg, isDetecting = isDetecting)
+            if (isUndetermined) {
+                Text(stringResource(R.string.api_detection_hint), style = AppTypography.secondary, color = colors.status.onError)
+            }
+            if (functionNames.isNotEmpty()) {
+                val sep = stringResource(R.string.api_capability_separator)
+                Text(
+                    text = stringResource(R.string.api_used_for_count, functionNames.size, functionNames.joinToString(sep)),
+                    style = AppTypography.secondary,
+                    color = colors.text.secondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             } else {
                 Text(
-                    stringResource(R.string.api_balance_used, "\$%.2f".format(result.usage)),
-                    style = style,
-                    color = colors.text.secondary,
+                    text = stringResource(R.string.api_used_for_none),
+                    style = AppTypography.caption,
+                    color = colors.text.tertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        ApiBalanceResult.Unsupported, ApiBalanceResult.Failed, null -> Unit
+
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(LiuliMaterials.divider(dark)))
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (!cfg.isActive) {
+                val activateInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .liuliTouchHeight()
+                        .clickable(interactionSource = activateInteraction, indication = null, role = Role.Button) {
+                            haptics.light()
+                            onActivate()
+                        },
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = stringResource(R.string.api_set_primary),
+                        style = AppTypography.label,
+                        color = colors.accent.onContainer,
+                        modifier = Modifier
+                            .clip(CARD_PILL_SHAPE)
+                            .background(colors.accent.container)
+                            .indication(activateInteraction, LocalIndication.current)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+            } else {
+                Text(
+                    text = stringResource(R.string.api_primary_fallback_hint),
+                    style = AppTypography.caption,
+                    color = colors.text.tertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(CARD_CHIP_SHAPE)
+                    .clickable(role = Role.Button) { haptics.light(); onEdit() }
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.api_edit), style = AppTypography.label, color = colors.text.secondary)
+                Spacer(Modifier.width(2.dp))
+                Icon(AppActionIcons.ChevronRight, contentDescription = null, tint = colors.text.secondary, modifier = Modifier.size(14.dp))
+            }
+        }
     }
 }
 
-/** 能力徽章排（检测中 = 转圈 + 一句；无能力 = 一句；否则 FlowRow 芯片）。条件逐字照暖陶。 */
+@Composable
+private fun LiuliBalancePill(balance: ApiBalanceResult, onRefresh: () -> Unit) {
+    val colors = AppTheme.colors
+    val dark = LocalIsDarkTheme.current
+    val haptics = LocalAppHaptics.current
+    val low = balance.isLowBalance()
+    val text = formatBalanceText(balance) ?: return
+    val refreshCd = stringResource(R.string.api_balance_refresh)
+    val interaction = remember { MutableInteractionSource() }
+    val bg = if (low) colors.status.errorContainer else LiuliMaterials.fieldFill(dark)
+    val fg = if (low) colors.status.onError else colors.text.secondary
+    Box(
+        modifier = Modifier
+            .liuliTouchHeight()
+            .semantics { contentDescription = refreshCd }
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button) { haptics.light(); onRefresh() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(CARD_PILL_SHAPE)
+                .background(bg)
+                .indication(interaction, LocalIndication.current)
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(text = text, style = AppTypography.captionNumeric, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(AppActionIcons.Refresh, contentDescription = null, tint = fg, modifier = Modifier.size(11.dp))
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LiuliCapabilityBadges(cfg: ApiConfigEntity, isDetecting: Boolean) {
     val colors = AppTheme.colors
     if (isDetecting) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BADGE_GAP_H)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             LiuliSpinner()
-            Text(
-                stringResource(R.string.api_capability_detecting),
-                style = AppTypography.secondary,
-                color = colors.text.secondary,
-            )
+            Text(stringResource(R.string.api_capability_detecting), style = AppTypography.secondary, color = colors.text.secondary)
         }
         return
     }
-
-    val labels = buildList {
-        if (cfg.effectiveIsThinkingModel()) add(stringResource(R.string.api_capability_thinking))
-        if (cfg.effectiveVisionEnabled()) add(stringResource(R.string.api_capability_vision))
-        if (cfg.effectiveAudioInputEnabled()) add(stringResource(R.string.api_capability_audio))
-        when (cfg.detectedToolSupportLevel) {
-            ToolSupportLevel.FULL -> add(stringResource(R.string.api_capability_tool_full))
-            ToolSupportLevel.BASIC -> add(stringResource(R.string.api_capability_tool_basic))
-            else -> Unit
-        }
-    }
-
-    if (labels.isEmpty()) {
-        Text(
-            stringResource(R.string.api_capability_none_detected),
-            style = AppTypography.secondary,
-            color = colors.text.secondary,
-        )
+    val tags = cfg.resolvedCapabilityTags()
+    if (tags.isEmpty()) {
+        Text(stringResource(R.string.api_capability_none_detected), style = AppTypography.secondary, color = colors.text.secondary)
         return
     }
-
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(BADGE_GAP_H),
-        verticalArrangement = Arrangement.spacedBy(BADGE_GAP_V),
-    ) {
-        labels.forEach { label ->
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        tags.forEach { tag ->
+            val bg = if (tag.isVision) colors.status.infoContainer else colors.accent.container
+            val fg = if (tag.isVision) colors.status.onInfo else colors.accent.onContainer
             Text(
-                label,
+                text = stringResource(tag.labelRes),
                 style = AppTypography.caption,
-                color = colors.accent.onContainer,
-                modifier = Modifier
-                    .clip(CHIP_SHAPE)
-                    .background(colors.accent.container)
-                    .padding(horizontal = CHIP_PAD_H, vertical = CHIP_PAD_V),
+                color = fg,
+                modifier = Modifier.clip(CARD_CHIP_SHAPE).background(bg).padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
     }
 }
 
-/**
- * 配置二维码导出弹窗（13.10b · C7）。**警示句必留**：payload 里是**明文 API Key**，
- * 谁扫到谁就拿到密钥（勘察表零碰清单里点名的那一条）。
- */
+/** 配置二维码导出弹窗（640px 位图 + 必留红字明文密钥警示；须在 LiuliPage 内容层内调用）。 */
 @Composable
 internal fun LiuliExportQrDialog(payload: String, onDismiss: () -> Unit) {
     val qr = remember(payload) { QrCodec.encode(payload, QR_SIZE).asImageBitmap() }
@@ -320,21 +345,11 @@ internal fun LiuliExportQrDialog(payload: String, onDismiss: () -> Unit) {
                 Image(
                     bitmap = qr,
                     contentDescription = stringResource(R.string.api_export_qr_title),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(LiuliShapes.small),
+                    modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(LiuliShapes.small),
                 )
-                Box(Modifier.size(QR_GAP))
-                Text(
-                    stringResource(R.string.api_export_qr_warning),
-                    style = AppTypography.secondary,
-                    color = AppTheme.colors.status.onError,
-                )
+                Box(Modifier.size(12.dp))
+                Text(stringResource(R.string.api_export_qr_warning), style = AppTypography.secondary, color = AppTheme.colors.status.onError)
             }
         },
     )
 }
-
-/** 二维码位图边长（逐字照暖陶 `ExportQrDialog` 的 640）。 */
-private const val QR_SIZE = 640

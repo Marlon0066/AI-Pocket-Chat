@@ -47,6 +47,7 @@ class LiuliSettingsContentTest {
     private val opened = mutableMapOf<SettingsHubEntry, Int>()
     private var backTaps = 0
     private val configured = mutableStateOf(false)
+    private val configuredLabel = mutableStateOf("deepseek-chat")
     private val batteryExempt = mutableStateOf(true)
 
     private fun show() {
@@ -55,7 +56,7 @@ class LiuliSettingsContentTest {
                 CompositionLocalProvider(LocalAppHaptics provides mockk<AppHaptics>(relaxed = true)) {
                     LiuliSettingsContent(
                         snapshot = SettingsHubSnapshot(
-                            activeConfigLabel = if (configured.value) "深度求索 · deepseek-chat" else null,
+                            activeConfigLabel = if (configured.value) configuredLabel.value else null,
                             appSkin = AppSkin.LIULI,
                             appearanceMode = AppearanceMode.SYSTEM,
                             ttsProviderName = "火山引擎",
@@ -142,8 +143,22 @@ class LiuliSettingsContentTest {
 
         compose.runOnIdle { batteryExempt.value = true; configured.value = true }
         compose.waitForIdle()
-        row("AI 服务").performScrollTo().assert(hasText("深度求索 · deepseek-chat", substring = true))
+        row("AI 服务").performScrollTo().assert(hasText("deepseek-chat", substring = true))
         row("通知与后台保障").performScrollTo().assert(hasText("已开启 8 类", substring = true))
+    }
+
+    @Test fun 超长主力模型名下顶部双大卡强制等高对齐() {
+        configured.value = true
+        configuredLabel.value = "@preset/story-claude-sonnet-4-5-extended-2026-ultra-long"
+        show()
+        val aiBounds = row("AI 服务").getUnclippedBoundsInRoot()
+        val appearanceBounds = row("外观与语言").getUnclippedBoundsInRoot()
+        assertEquals(
+            "顶部两张大卡底边应严格等高对齐",
+            appearanceBounds.bottom.value,
+            aiBounds.bottom.value,
+            1.0f,
+        )
     }
 
     @Test fun 归并关键词搜索全部准确命中并支持清空恢复() {

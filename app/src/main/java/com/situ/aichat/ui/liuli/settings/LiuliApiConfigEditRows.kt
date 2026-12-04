@@ -1,47 +1,65 @@
 package com.situ.aichat.ui.liuli.settings
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
-import com.situ.aichat.data.model.KnownModelCapabilityTable
 import com.situ.aichat.data.model.ThinkingBudgetLevel
+import com.situ.aichat.ui.components.LocalAppHaptics
+import com.situ.aichat.ui.designsystem.AppActionIcons
+import com.situ.aichat.ui.designsystem.AppTheme
+import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.liuli.designsystem.LiuliCircleButton
 import com.situ.aichat.ui.liuli.designsystem.LiuliMenuEntry
+import com.situ.aichat.ui.liuli.designsystem.LiuliSpinner
 import com.situ.aichat.ui.liuli.page.LiuliInputRow
 import com.situ.aichat.ui.liuli.page.LiuliMenuRow
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
+import com.situ.aichat.ui.liuli.page.liuliTouchHeight
+import com.situ.aichat.ui.settings.ModelCatalogUiState
+import com.situ.aichat.ui.settings.knownCapabilityTags
 
-/**
- * API 编辑 / 新建两屏共用的行族（琉璃·图纸 2026-09-06 卷五 §4.1 屏 7 / 屏 8）。
- *
- * 三枚：[LiuliApiKeyRow]（带眼睛的密钥行·暖陶 `ApiKeyField` 的对应件）· [liuliKnownCapabilityHint]
- * （静态能力表提示句·**纯函数自写同值**，暖陶那枚 `KnownCapabilityHint` 是 Composable 长相不出借）·
- * [LiuliModePickerRow]（能力档下拉行·暖陶 `ModePickerRow` 的对应件）。
- */
-
-/** 眼睛钮的视觉直径 / 图标（同步进钮 28 / 16）。 */
 private val EYE_BUTTON = LiuliPageGeometry.stepperButton
 private val EYE_ICON = LiuliPageGeometry.stepperIcon
+private val INLINE_CHIP_SHAPE = RoundedCornerShape(6.dp)
+private val PICK_PILL_SHAPE = RoundedCornerShape(percent = 50)
+private const val DEFAULT_API_KEY_LABEL = "API Key"
 
-/**
- * 带「眼睛」的密钥输入行：默认打码（[PasswordVisualTransformation]），点眼睛切明文。
- * 可见性用 `rememberSaveable` 存（逐字照暖陶 `ApiKeyField.kt:36`——转屏后不该偷偷把明文亮出来，
- * 也不该把用户刚点开的明文又藏回去）。
- */
+/** 带「眼睛」的密钥输入行：默认打码，点眼睛切明文（rememberSaveable 跨转屏保状态）。 */
 @Composable
 internal fun LiuliApiKeyRow(
     value: String,
@@ -50,7 +68,6 @@ internal fun LiuliApiKeyRow(
     label: String = DEFAULT_API_KEY_LABEL,
     supportingText: String? = null,
     divider: Boolean = true,
-    /** 占位（TTS「已设置，留空则不修改」拆到这里·整句塞 96 宽标签列会折成三行·复核 R1 C6）。 */
     placeholder: String? = null,
 ) {
     var visible by rememberSaveable { mutableStateOf(false) }
@@ -64,7 +81,6 @@ internal fun LiuliApiKeyRow(
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         divider = divider,
         trailing = {
-            // 版位恰 28（外层盒），48 触达由圆钮自带的 minimumInteractiveComponentSize 居中外溢。
             Box(Modifier.size(EYE_BUTTON), contentAlignment = Alignment.Center) {
                 LiuliCircleButton(
                     onClick = { visible = !visible },
@@ -82,37 +98,114 @@ internal fun LiuliApiKeyRow(
     )
 }
 
-/** 密钥行的默认标签（暖陶 `ApiKeyField.kt:33` 的硬编码同值·A-6）。 */
-private const val DEFAULT_API_KEY_LABEL = "API Key"
-
-/**
- * 静态已知能力表的即时提示句（模型格下方那一行）。**自写同值**：值与文案逐字照暖陶
- * `ApiConfigScreen.KnownCapabilityHint`（`:314–330`·同一批资源键、同一个 [KnownModelCapabilityTable]），
- * 只是这里返回字符串由调用方决定放哪（组脚注），不自带长相。查不到该模型时返回 null（不出这一行）。
- */
+/** 琉璃模型名输入行 + 尾部「选模型」胶囊钮 + 正下方紧贴已知能力芯片行与目录提示（新建与编辑页共用）。 */
 @Composable
-internal fun liuliKnownCapabilityHint(model: String): String? {
-    val known = KnownModelCapabilityTable.lookup(model) ?: return null
-    val parts = buildList {
-        if (known.isThinking) add(stringResource(R.string.api_capability_thinking))
-        if (known.hasVision) add(stringResource(R.string.api_capability_vision))
-        if (known.hasToolCalling) add(stringResource(R.string.api_capability_tool))
-        if (known.hasAudioInput) add(stringResource(R.string.api_capability_audio))
-    }
-    return if (parts.isEmpty()) {
-        stringResource(R.string.api_capability_known_none)
-    } else {
-        stringResource(R.string.api_capability_known_prefix) +
-            parts.joinToString(stringResource(R.string.api_capability_separator))
+internal fun LiuliModelInputRow(
+    model: String,
+    onModelChange: (String) -> Unit,
+    catalogState: ModelCatalogUiState,
+    onOpenCatalog: () -> Unit,
+    modifier: Modifier = Modifier,
+    divider: Boolean = true,
+) {
+    val colors = AppTheme.colors
+    val haptics = LocalAppHaptics.current
+    val fetchCd = stringResource(R.string.api_fetch_models)
+    val pickInteraction = remember { MutableInteractionSource() }
+    Column(modifier = modifier.fillMaxWidth()) {
+        LiuliInputRow(
+            label = stringResource(R.string.api_model_name_label),
+            value = model,
+            onValueChange = onModelChange,
+            divider = divider,
+            trailing = {
+                Box(
+                    modifier = Modifier
+                        .liuliTouchHeight()
+                        .semantics { contentDescription = fetchCd }
+                        .clickable(interactionSource = pickInteraction, indication = null, role = Role.Button) {
+                            haptics.light()
+                            onOpenCatalog()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 30.dp)
+                            .clip(PICK_PILL_SHAPE)
+                            .background(colors.accent.container)
+                            .indication(pickInteraction, LocalIndication.current)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (catalogState.isLoading) {
+                            LiuliSpinner(size = 12.dp, color = colors.accent.onContainer)
+                        } else {
+                            Icon(AppActionIcons.Refresh, contentDescription = null, tint = colors.accent.onContainer, modifier = Modifier.size(13.dp))
+                        }
+                        Text(stringResource(R.string.api_catalog_pick_button), style = AppTypography.caption, color = colors.accent.onContainer)
+                    }
+                }
+            },
+        )
+        LiuliKnownCapabilityRow(
+            model = model,
+            modifier = Modifier.padding(start = LiuliPageGeometry.groupPadH, end = LiuliPageGeometry.groupPadH, bottom = 10.dp),
+        )
+        catalogState.error?.let { err ->
+            Text(
+                text = err,
+                style = AppTypography.caption,
+                color = colors.status.onError,
+                modifier = Modifier.padding(start = LiuliPageGeometry.groupPadH, end = LiuliPageGeometry.groupPadH, bottom = 8.dp),
+            )
+        }
+        if (catalogState is ModelCatalogUiState.Empty) {
+            Text(
+                text = stringResource(R.string.api_models_empty_hint),
+                style = AppTypography.caption,
+                color = colors.text.secondary,
+                modifier = Modifier.padding(start = LiuliPageGeometry.groupPadH, end = LiuliPageGeometry.groupPadH, bottom = 8.dp),
+            )
+        }
     }
 }
 
-/**
- * 能力档下拉行（暖陶 `ModePickerRow` 的对应件）：标题 +（可选）检测角标作副标 + 右值 + 菜单。
- *
- * 暖陶把角标放在标题行右端、下拉另起一行；琉璃的行本身就是下拉（右值 + chevron），角标便挪到**副标**位
- * ——同一句话、同一处信息，不多占一行。
- */
+/** 紧贴模型名输入行正下方的静态已知模型能力芯片行（同一 LiuliGroup 内部，不再飘出卡片）。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun LiuliKnownCapabilityRow(model: String, modifier: Modifier = Modifier) {
+    val tags = knownCapabilityTags(model) ?: return
+    val colors = AppTheme.colors
+    if (tags.isEmpty()) {
+        Text(stringResource(R.string.api_capability_known_none), style = AppTypography.caption, color = colors.text.secondary, modifier = modifier)
+        return
+    }
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.api_capability_known_prefix),
+            style = AppTypography.caption,
+            color = colors.text.secondary,
+            modifier = Modifier.align(Alignment.CenterVertically),
+        )
+        tags.forEach { tag ->
+            val bg = if (tag.isVision) colors.status.infoContainer else colors.accent.container
+            val fg = if (tag.isVision) colors.status.onInfo else colors.accent.onContainer
+            Text(
+                text = stringResource(tag.labelRes),
+                style = AppTypography.caption,
+                color = fg,
+                modifier = Modifier.clip(INLINE_CHIP_SHAPE).background(bg).padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
 @Composable
 internal fun <T> LiuliModePickerRow(
     title: String,
@@ -130,9 +223,7 @@ internal fun <T> LiuliModePickerRow(
         title = title,
         subtitle = badge,
         value = selectedLabel,
-        options = options.map { (label, value) ->
-            LiuliMenuEntry(text = label, selected = value == selected, onClick = { onSelect(value) })
-        },
+        options = options.map { (label, value) -> LiuliMenuEntry(text = label, selected = value == selected, onClick = { onSelect(value) }) },
         expanded = expanded,
         onExpandedChange = onExpandedChange,
         modifier = modifier,
@@ -140,19 +231,10 @@ internal fun <T> LiuliModePickerRow(
     )
 }
 
-/**
- * 通用「自动 / 开 / 关」三档标签（暖陶 `capabilityModeOptions` 的对应件·同三枚资源键）。
- */
 @Composable
-internal fun <T> liuliCapabilityModeOptions(
-    build: (String, String, String) -> List<Pair<String, T>>,
-): List<Pair<String, T>> = build(
-    stringResource(R.string.api_cmode_auto),
-    stringResource(R.string.api_cmode_enabled),
-    stringResource(R.string.api_cmode_disabled),
-)
+internal fun <T> liuliCapabilityModeOptions(build: (String, String, String) -> List<Pair<String, T>>): List<Pair<String, T>> =
+    build(stringResource(R.string.api_cmode_auto), stringResource(R.string.api_cmode_enabled), stringResource(R.string.api_cmode_disabled))
 
-/** 思考模型检测结果的措辞（暖陶 `thinkingDetectedText` 同值·同三枚资源键）。 */
 @Composable
 internal fun liuliThinkingDetectedText(detected: Int): String = when (detected) {
     1 -> stringResource(R.string.api_det_thinking_model)
@@ -160,7 +242,6 @@ internal fun liuliThinkingDetectedText(detected: Int): String = when (detected) 
     else -> stringResource(R.string.api_det_undetermined)
 }
 
-/** 视觉 / 语音能力检测结果的措辞（暖陶 `capDetectedText` 同值）。 */
 @Composable
 internal fun liuliCapDetectedText(detected: Int): String = when (detected) {
     1 -> stringResource(R.string.api_cap_supported)
@@ -168,7 +249,6 @@ internal fun liuliCapDetectedText(detected: Int): String = when (detected) {
     else -> stringResource(R.string.api_cap_undetected)
 }
 
-/** 思考强度档位名（暖陶 `levelLabel` 同值）。 */
 @Composable
 internal fun liuliLevelLabel(level: ThinkingBudgetLevel): String = when (level) {
     ThinkingBudgetLevel.OFF -> stringResource(R.string.api_level_off)
@@ -178,7 +258,6 @@ internal fun liuliLevelLabel(level: ThinkingBudgetLevel): String = when (level) 
     ThinkingBudgetLevel.HIGH -> stringResource(R.string.api_level_high)
 }
 
-/** 思考强度档位的一句说明（暖陶 `levelHint` 同值）。 */
 @Composable
 internal fun liuliLevelHint(level: ThinkingBudgetLevel): String = when (level) {
     ThinkingBudgetLevel.OFF -> stringResource(R.string.api_levelhint_off)
@@ -186,9 +265,4 @@ internal fun liuliLevelHint(level: ThinkingBudgetLevel): String = when (level) {
     ThinkingBudgetLevel.LOW -> stringResource(R.string.api_levelhint_low)
     ThinkingBudgetLevel.MEDIUM -> stringResource(R.string.api_levelhint_medium)
     ThinkingBudgetLevel.HIGH -> stringResource(R.string.api_levelhint_high)
-}
-
-/** 「模型名」标签（暖陶 `ApiConfigScreen.kt:580` 的硬编码同值·A-6·两屏共用）。 */
-internal object LiuliApiText {
-    const val MODEL_LABEL = "模型名"
 }

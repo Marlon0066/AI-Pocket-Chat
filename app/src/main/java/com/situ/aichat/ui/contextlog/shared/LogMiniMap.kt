@@ -24,11 +24,13 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
 import com.situ.aichat.ui.contextlog.model.LogMiniMapModel
 import com.situ.aichat.ui.contextlog.model.LogMiniPart
 import com.situ.aichat.ui.contextlog.model.LogMiniStyle
+import com.situ.aichat.ui.designsystem.AppSpacing
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.LogMapColors
 import com.situ.aichat.ui.designsystem.LogMapHatchColor
@@ -94,15 +96,21 @@ internal fun miniCutX(parts: List<LogMiniPart>, cutFraction: Float, width: Float
 }
 
 /**
- * 迷你地图横条（§4.8 锁定）：外框 22dp、横条 14dp（上下各留 4dp）整体 7dp 圆角裁切，各部分按占比横排（最小权重 0.01）、
- * 部分间 2dp；红框位置画一条 2dp 红虚线（3dp / 3dp）贯穿外框——**在裁切层之外**，上下各伸出横条 4dp。
+ * 迷你地图横条（§4.2 锁定）：外框 20dp、横条 12dp（上下各留 4dp）整体 6dp 圆角裁切，各部分按占比横排（最小权重 0.01）、
+ * 部分间 2dp；断口位置画一条 2dp 虚线（3dp / 3dp）贯穿外框——**在裁切层之外**，上下各伸出横条 4dp；
+ * [normalCut] 为 true 时走成功语义色（仅重算末尾），否则走错误语义色（中途断开）。
  */
 @Composable
-fun LogMiniMap(model: LogMiniMapModel, colors: LogMapColors, modifier: Modifier = Modifier) {
-    val cutColor = AppTheme.colors.status.onError
-    Box(modifier.fillMaxWidth().height(22.dp)) {
+fun LogMiniMap(
+    model: LogMiniMapModel,
+    colors: LogMapColors,
+    modifier: Modifier = Modifier,
+    normalCut: Boolean = false,
+) {
+    val cutColor = if (normalCut) AppTheme.colors.status.onSuccess else AppTheme.colors.status.onError
+    Box(modifier.fillMaxWidth().height(20.dp).clearAndSetSemantics {}) {
         Row(
-            Modifier.align(Alignment.Center).fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)),
+            Modifier.align(Alignment.Center).fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)),
             horizontalArrangement = Arrangement.spacedBy(MINI_GAP),
         ) {
             model.parts.forEach { part ->
@@ -114,9 +122,12 @@ fun LogMiniMap(model: LogMiniMapModel, colors: LogMapColors, modifier: Modifier 
         }
         model.cutFraction?.let { f ->
             Canvas(Modifier.matchParentSize()) {
+                val strokeW = 2.dp.toPx()
+                val half = strokeW / 2f
                 val x = miniCutX(model.parts, f, size.width, MINI_GAP.toPx())
+                    .coerceIn(half, (size.width - half).coerceAtLeast(half))
                 drawLine(
-                    cutColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2.dp.toPx(),
+                    cutColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = strokeW,
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())),
                 )
             }
@@ -134,13 +145,25 @@ fun LogLegendItem(color: Color, hatched: Boolean, label: String) {
     }
 }
 
-/** 迷你地图图例四项（前置区 / 每轮会变〔斜纹〕/ 聊天记录 / 末尾块）；间距取效果图 `.leg`（行 4dp、列 10dp）。 */
+/** 迷你地图图例（按 [styles] 顺序动态渲染）；间距对齐 `AppSpacing.m` / `AppSpacing.xs`。 */
 @Composable
-fun LogMapLegend(colors: LogMapColors, modifier: Modifier = Modifier) {
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        LogLegendItem(colors.prefix, false, stringResource(R.string.clog_legend_prefix))
-        LogLegendItem(colors.variable, true, stringResource(R.string.clog_legend_variable))
-        LogLegendItem(colors.history, false, stringResource(R.string.clog_legend_history))
-        LogLegendItem(colors.tail, false, stringResource(R.string.clog_legend_tail))
+fun LogMapLegend(
+    colors: LogMapColors,
+    modifier: Modifier = Modifier,
+    styles: List<LogMiniStyle> = LogMiniStyle.entries,
+) {
+    FlowRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.m),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+    ) {
+        styles.forEach { style ->
+            when (style) {
+                LogMiniStyle.PREFIX -> LogLegendItem(colors.prefix, false, stringResource(R.string.clog_legend_prefix))
+                LogMiniStyle.VARIABLE -> LogLegendItem(colors.variable, true, stringResource(R.string.clog_legend_variable))
+                LogMiniStyle.HISTORY -> LogLegendItem(colors.history, false, stringResource(R.string.clog_legend_history))
+                LogMiniStyle.TAIL -> LogLegendItem(colors.tail, false, stringResource(R.string.clog_legend_tail))
+            }
+        }
     }
 }

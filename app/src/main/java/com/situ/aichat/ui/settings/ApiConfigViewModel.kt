@@ -92,6 +92,12 @@ class ApiConfigViewModel @Inject constructor(
     val activeConfig: StateFlow<ApiConfigEntity?> =
         repo.observeActive().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Room 首帧已到达标记：防止有配置用户在首帧 emptyList() 期间闪现「0 配置首次引导表单」。 */
+    val configsLoaded: StateFlow<Boolean> =
+        repo.observeAll()
+            .map { true }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     /** 缓存省钱模式开关（设置全面重构卷二：AI 服务页直控，共用 SettingsRepository 同一存储键）。 */
     val cacheSaverEnabled: StateFlow<Boolean> =
         settingsRepository.appSettings
