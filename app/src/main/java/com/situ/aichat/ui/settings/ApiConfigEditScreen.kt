@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
-import com.situ.aichat.data.repository.isHttpsBaseUrl
+import com.situ.aichat.data.remote.LocalNetworkPolicy
 import com.situ.aichat.data.model.ApiProviderType
 import com.situ.aichat.data.model.AudioInputMode
 import com.situ.aichat.data.model.ThinkingBudgetLevel
@@ -97,6 +97,7 @@ fun ApiConfigEditScreen(
     }
     var providerMenuOpen by remember { mutableStateOf(false) }
     var showCatalogSheet by remember { mutableStateOf(false) }
+    val localNetGate = rememberLocalNetworkPermissionGate()
 
     val support = ThinkingBudgetSupport.resolve(provider, baseUrl, model)
     val effectiveThinking = when (thinkingMode) {
@@ -162,7 +163,8 @@ fun ApiConfigEditScreen(
                 }
             }
 
-            val urlInsecure = baseUrl.isNotBlank() && !isHttpsBaseUrl(baseUrl)
+            val urlInsecure = baseUrl.isNotBlank() && !LocalNetworkPolicy.isAllowedApiBaseUrl(baseUrl)
+            val localPlainHttp = LocalNetworkPolicy.isLocalPlainHttpUrl(baseUrl)
             AppTextField(
                 value = baseUrl,
                 onValueChange = {
@@ -171,7 +173,11 @@ fun ApiConfigEditScreen(
                 },
                 label = stringResource(R.string.api_base_url_label),
                 isError = urlInsecure,
-                supportingText = if (urlInsecure) stringResource(R.string.api_url_https_required) else null,
+                supportingText = when {
+                    urlInsecure -> stringResource(R.string.api_url_https_required)
+                    localPlainHttp -> stringResource(R.string.api_url_local_http_hint)
+                    else -> null
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -181,9 +187,13 @@ fun ApiConfigEditScreen(
                 catalogState = modelCatalogState,
                 onOpenCatalog = {
                     if (modelCatalogState is ModelCatalogUiState.Idle) {
-                        viewModel.fetchModels(provider, baseUrl, apiKey)
+                        localNetGate.requestIfNeeded(baseUrl) {
+                            viewModel.fetchModels(provider, baseUrl, apiKey)
+                            showCatalogSheet = true
+                        }
+                    } else {
+                        showCatalogSheet = true
                     }
-                    showCatalogSheet = true
                 },
             )
 
@@ -252,7 +262,11 @@ fun ApiConfigEditScreen(
                     config = config,
                     toolMode = toolMode,
                     detecting = uuid in detecting,
-                    onRedetect = { viewModel.redetect(uuid) },
+                    onRedetect = {
+                        localNetGate.requestIfNeeded(baseUrl.ifBlank { config.baseURL }) {
+                            viewModel.redetect(uuid)
+                        }
+                    },
                 )
             }
 
@@ -289,22 +303,24 @@ fun ApiConfigEditScreen(
             AppButton(
                 onClick = {
                     if (config == null) return@AppButton
-                    viewModel.updateConfig(
-                        uuid = uuid,
-                        provider = provider,
-                        baseUrl = baseUrl,
-                        model = model,
-                        newApiKey = resolveNewApiKey(apiKey, storedKey),
-                        thinkingModelMode = thinkingMode,
-                        toolCallingMode = toolMode,
-                        visionMode = visionMode,
-                        audioInputMode = audioMode,
-                        thinkingBudgetLevel = thinkingLevel,
-                        onSaved = onBack,
-                    )
+                    localNetGate.requestIfNeeded(baseUrl, continueEvenIfDenied = true) {
+                        viewModel.updateConfig(
+                            uuid = uuid,
+                            provider = provider,
+                            baseUrl = baseUrl,
+                            model = model,
+                            newApiKey = resolveNewApiKey(apiKey, storedKey),
+                            thinkingModelMode = thinkingMode,
+                            toolCallingMode = toolMode,
+                            visionMode = visionMode,
+                            audioInputMode = audioMode,
+                            thinkingBudgetLevel = thinkingLevel,
+                            onSaved = onBack,
+                        )
+                    }
                 },
                 style = AppButtonStyle.Primary,
-                enabled = config != null && baseUrl.isNotBlank() && model.isNotBlank() && isHttpsBaseUrl(baseUrl),
+                enabled = config != null && baseUrl.isNotBlank() && model.isNotBlank() && LocalNetworkPolicy.isAllowedApiBaseUrl(baseUrl),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 8.dp),
@@ -318,11 +334,12 @@ fun ApiConfigEditScreen(
         ApiModelCatalogSheet(
             catalogState = modelCatalogState,
             selectedModelId = model,
-            onRefresh = { viewModel.fetchModels(provider, baseUrl, apiKey) },
+            onRefresh = { localNetGate.requestIfNeeded(baseUrl) { viewModel.fetchModels(provider, baseUrl, apiKey) } },
             onPickModel = { model = it },
             onDismiss = { showCatalogSheet = false },
         )
     }
+    WarmLocalNetworkPermissionDialog(localNetGate)
 }
 
 /**

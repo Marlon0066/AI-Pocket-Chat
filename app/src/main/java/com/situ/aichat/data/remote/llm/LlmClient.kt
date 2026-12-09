@@ -4,6 +4,7 @@ import android.util.Log
 import com.situ.aichat.data.model.ApiProviderType
 import com.situ.aichat.data.model.redirectDeprecatedModel
 import com.situ.aichat.data.remote.LazyOkHttpClient
+import com.situ.aichat.data.remote.LocalNetworkGuardException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -66,8 +67,9 @@ class LlmClient(
         sessionKey: String? = null,
         /** OpenRouter Claude 缓存断点档位（故事重构卷一 §3.3·默认 EPHEMERAL_5M 与既往逐字节一致）。 */
         cacheControlMode: OpenRouterCacheControlMode = OpenRouterCacheControlMode.EPHEMERAL_5M,
+        toolChoice: String? = null,
     ): Flow<StreamToken> = flow {
-        val bodyJson = buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, capture = currentCoroutineContext()[LlmRequestCapture], sessionKey = sessionKey, cacheControlMode = cacheControlMode)
+        val bodyJson = buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, capture = currentCoroutineContext()[LlmRequestCapture], sessionKey = sessionKey, cacheControlMode = cacheControlMode, toolChoice = toolChoice)
         val client = http.get().newBuilder()
             .callTimeout(0, TimeUnit.SECONDS) // no overall cap; streams can be long
             .readTimeout(idleTimeoutSec, TimeUnit.SECONDS) // per-read idle guard
@@ -84,15 +86,15 @@ class LlmClient(
             when (firstCall400RetryPlan(e, maxTokens, sentTemperature)) {
                 FirstCall400RetryPlan.SWAP_PARAM_NAME -> {
                     Log.w(TAG, "流式首调 max_tokens 参数名被拒（推理系方言），换 max_completion_tokens 同值重试一次")
-                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, useMaxCompletionTokens = true, sessionKey = sessionKey, cacheControlMode = cacheControlMode), sessionKey)
+                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, useMaxCompletionTokens = true, sessionKey = sessionKey, cacheControlMode = cacheControlMode, toolChoice = toolChoice), sessionKey)
                 }
                 FirstCall400RetryPlan.CLAMP -> {
                     Log.w(TAG, "流式首调 maxTokens=$maxTokens 被 400 拒（超服务商硬顶），clamp $SAFE_RETRY_MAX_TOKENS 重试一次")
-                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, SAFE_RETRY_MAX_TOKENS, responseFormat, tools, sessionKey = sessionKey, cacheControlMode = cacheControlMode), sessionKey)
+                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, SAFE_RETRY_MAX_TOKENS, responseFormat, tools, sessionKey = sessionKey, cacheControlMode = cacheControlMode, toolChoice = toolChoice), sessionKey)
                 }
                 FirstCall400RetryPlan.DROP_TEMPERATURE -> {
                     Log.w(TAG, "流式首调 temperature 被 400 拒（方言不认），去温度重试一次")
-                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, dropTemperature = true, sessionKey = sessionKey, cacheControlMode = cacheControlMode), sessionKey)
+                    connectWithRetry(client, config, buildRequestJson(messages, config, stream = true, temperature, maxTokens, responseFormat, tools, dropTemperature = true, sessionKey = sessionKey, cacheControlMode = cacheControlMode, toolChoice = toolChoice), sessionKey)
                 }
                 FirstCall400RetryPlan.NONE -> throw e
             }
@@ -133,6 +135,7 @@ class LlmClient(
                                 // 旗标记来源：只有 reasoning_content 那路要在工具回喂里原样回传（见 StreamToken.Reasoning）。
                                 (delta.reasoningContent ?: delta.reasoning)?.takeIf { it.isNotEmpty() }
                                     ?.let { emit(StreamToken.Reasoning(it, fromReasoningContent = delta.reasoningContent != null)) }
+                                delta.reasoningDetails?.let { emit(StreamToken.ReasoningDetails(it)) }
                                 // content 可能内联 <think> 标签（开源模型）→ 经解析器切分。
                                 delta.content?.takeIf { it.isNotEmpty() }?.let { content ->
                                     thinkParser.parse(content).forEach { emit(it) }
@@ -146,6 +149,7 @@ class LlmClient(
                                                 id = tc.id,
                                                 functionName = tc.function?.name,
                                                 argumentChunk = tc.function?.arguments,
+                                                extraContent = tc.extraContent,
                                             ),
                                         ),
                                     )
@@ -191,6 +195,8 @@ class LlmClient(
         sessionKey: String? = null,
         /** OpenRouter Claude 缓存断点档位（故事重构卷一 §3.3·默认 EPHEMERAL_5M 与既往逐字节一致）。 */
         cacheControlMode: OpenRouterCacheControlMode = OpenRouterCacheControlMode.EPHEMERAL_5M,
+        tools: List<ToolDefinitionDto>? = null,
+        toolChoice: String? = null,
     ): String = withContext(Dispatchers.IO) {
         // 首调 400 自愈（与 streamChat 同款分类 [maxTokensRetryPlan]）：clamp 后升额基数随之收窄为生效值——
         // 否则下方升额重试乘回超顶原值，必然再 400 白烧一轮；换名命中则 useNewName 贯穿本次调用的后续 attempt
@@ -199,24 +205,24 @@ class LlmClient(
         var useNewName = false
         var dropTemp = false
         val first = try {
-            completionAttempt(messages, config, temperature, maxTokens, responseFormat, onUsage, sessionKey = sessionKey, cacheControlMode = cacheControlMode)
+            completionAttempt(messages, config, temperature, maxTokens, responseFormat, onUsage, sessionKey = sessionKey, cacheControlMode = cacheControlMode, tools = tools, toolChoice = toolChoice)
         } catch (e: LlmError.Http) {
             val sentTemperature = resolveEffectiveTemperature(temperature, config.providerType == ApiProviderType.MINIMAX, config.isThinkingModel)
             when (firstCall400RetryPlan(e, maxTokens, sentTemperature)) {
                 FirstCall400RetryPlan.SWAP_PARAM_NAME -> {
                     Log.w(TAG, "非流式首调 max_tokens 参数名被拒（推理系方言），换 max_completion_tokens 同值重试一次")
                     useNewName = true
-                    completionAttempt(messages, config, temperature, maxTokens, responseFormat, onUsage, useMaxCompletionTokens = true, sessionKey = sessionKey, cacheControlMode = cacheControlMode)
+                    completionAttempt(messages, config, temperature, maxTokens, responseFormat, onUsage, useMaxCompletionTokens = true, sessionKey = sessionKey, cacheControlMode = cacheControlMode, tools = tools, toolChoice = toolChoice)
                 }
                 FirstCall400RetryPlan.CLAMP -> {
                     Log.w(TAG, "非流式首调 maxTokens=$maxTokens 被 400 拒（超服务商硬顶），clamp $SAFE_RETRY_MAX_TOKENS 重试一次")
                     effectiveMaxTokens = SAFE_RETRY_MAX_TOKENS
-                    completionAttempt(messages, config, temperature, SAFE_RETRY_MAX_TOKENS, responseFormat, onUsage, sessionKey = sessionKey, cacheControlMode = cacheControlMode)
+                    completionAttempt(messages, config, temperature, SAFE_RETRY_MAX_TOKENS, responseFormat, onUsage, sessionKey = sessionKey, cacheControlMode = cacheControlMode, tools = tools, toolChoice = toolChoice)
                 }
                 FirstCall400RetryPlan.DROP_TEMPERATURE -> {
                     Log.w(TAG, "非流式首调 temperature 被 400 拒（方言不认），去温度重试一次")
                     dropTemp = true
-                    completionAttempt(messages, config, temperature, maxTokens, responseFormat, onUsage, dropTemperature = true, sessionKey = sessionKey, cacheControlMode = cacheControlMode)
+                    completionAttempt(messages, config, temperature, maxTokens, responseFormat, onUsage, dropTemperature = true, sessionKey = sessionKey, cacheControlMode = cacheControlMode, tools = tools, toolChoice = toolChoice)
                 }
                 FirstCall400RetryPlan.NONE -> throw e
             }
@@ -229,7 +235,7 @@ class LlmClient(
                 completionAttempt(
                     messages, config, temperature, escalationBase * LENGTH_ESCALATION_FACTOR, responseFormat, onUsage,
                     useMaxCompletionTokens = useNewName, dropTemperature = dropTemp, sessionKey = sessionKey,
-                    cacheControlMode = cacheControlMode,
+                    cacheControlMode = cacheControlMode, tools = tools, toolChoice = toolChoice,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -261,12 +267,14 @@ class LlmClient(
         dropTemperature: Boolean = false,
         sessionKey: String? = null,
         cacheControlMode: OpenRouterCacheControlMode = OpenRouterCacheControlMode.EPHEMERAL_5M,
+        tools: List<ToolDefinitionDto>? = null,
+        toolChoice: String? = null,
     ): CompletionOutcome {
         val bodyJson = buildRequestJson(
-            messages, config, stream = false, temperature, maxTokens, responseFormat,
+            messages, config, stream = false, temperature, maxTokens, responseFormat, tools = tools,
             useMaxCompletionTokens = useMaxCompletionTokens, dropTemperature = dropTemperature,
             capture = currentCoroutineContext()[LlmRequestCapture], sessionKey = sessionKey,
-            cacheControlMode = cacheControlMode,
+            cacheControlMode = cacheControlMode, toolChoice = toolChoice,
         )
         // 非流式请求含思考链（如 DeepSeek 推理/记忆总结 Map-Reduce）首字节需等整段生成完成，readTimeout 必须与 callTimeout 对齐，
         // 否则会继承基础 OkHttpClient 的 60s readTimeout 在 60s 处提前腰斩并白烧重试。
@@ -311,6 +319,8 @@ class LlmClient(
                         else -> throw LlmError.Http(resp.code, readErrorBody(resp))
                     }
                 }
+            } catch (e: LocalNetworkGuardException) {
+                throw e
             } catch (e: SocketTimeoutException) {
                 lastError = e
             } catch (e: IOException) {
@@ -354,6 +364,8 @@ class LlmClient(
                         throw err
                     }
                 }
+            } catch (e: LocalNetworkGuardException) {
+                throw e
             } catch (e: SocketTimeoutException) {
                 lastError = e
             } catch (e: IOException) {
@@ -393,6 +405,7 @@ class LlmClient(
         capture: LlmRequestCapture? = null,
         sessionKey: String? = null,
         cacheControlMode: OpenRouterCacheControlMode = OpenRouterCacheControlMode.EPHEMERAL_5M,
+        toolChoice: String? = null,
     ): String {
         val payload = ReasoningPayloadMapper.payload(config)
         val effectiveResponseFormat = if (config.providerType.supportsResponseFormat) responseFormat else null
@@ -419,6 +432,8 @@ class LlmClient(
             null
         }
 
+        val effectiveTools = tools?.takeIf { it.isNotEmpty() }
+        val effectiveToolChoice = if (effectiveTools != null) toolChoice else null
         val request = ChatRequestDto(
             // Third-layer defense: auto-redirect deprecated DeepSeek models (e.g. deepseek-chat/
             // reasoner → deepseek-v4-flash). No-op for other providers / non-deprecated models.
@@ -428,11 +443,12 @@ class LlmClient(
             temperature = effectiveTemperature,
             maxTokens = if (useMaxCompletionTokens) null else maxTokens,
             maxCompletionTokens = if (useMaxCompletionTokens) maxTokens else null,
-            tools = tools,
+            tools = effectiveTools,
             reasoning = payload.reasoning,
             reasoningEffort = payload.reasoningEffort,
             thinking = payload.thinking,
             responseFormat = effectiveResponseFormat,
+            toolChoice = effectiveToolChoice,
             streamOptions = streamOptions,
             promptCacheKey = ProviderFamily.openAiPromptCacheKey(config, sessionKey),
         )

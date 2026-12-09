@@ -1,9 +1,10 @@
 package com.situ.aichat.prompt.memory
 
 import com.situ.aichat.data.local.dao.ConversationDao
+import com.situ.aichat.data.local.dao.EmbeddedMessageRow
 import com.situ.aichat.data.local.dao.MessageDao
+import com.situ.aichat.data.local.dao.MessageEmbeddingDao
 import com.situ.aichat.data.local.entity.ConversationEntity
-import com.situ.aichat.data.local.entity.MessageEntity
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -22,6 +23,7 @@ import org.junit.Test
 class VectorMemoryHotSessionCutoffTest {
 
     private val messageDao = mockk<MessageDao>()
+    private val messageEmbeddingDao = mockk<MessageEmbeddingDao>()
     private val conversationDao = mockk<ConversationDao>()
     private val embedder = mockk<TextEmbedder>()
     private val archiveIndex = mockk<MeetingArchiveVectorService>()
@@ -34,7 +36,15 @@ class VectorMemoryHotSessionCutoffTest {
 
     @Before
     fun setUp() {
-        service = VectorMemoryService(messageDao, conversationDao, embedder, archiveIndex, ourDayIndex, mockk(relaxed = true))
+        service = VectorMemoryService(
+            messageDao,
+            conversationDao,
+            embedder,
+            archiveIndex,
+            ourDayIndex,
+            mockk(relaxed = true),
+            MessageEmbeddingMemoryPool.cursorOnly(messageEmbeddingDao),
+        )
         every { embedder.embed(queryText) } returns vec
         coEvery { archiveIndex.retrieval(any(), any(), any()) } returns
             MeetingArchiveVectorService.Retrieval(emptyList(), emptySet())
@@ -48,24 +58,34 @@ class VectorMemoryHotSessionCutoffTest {
     @Test
     fun `传windowCutoffOverrideMillis时跳过recentOnlineUserTimestamps并排除锚点后消息`() = runBlocking {
         val anchorTs = 5_000L
-        val oldMsg = MessageEntity(
+        val oldMsg = EmbeddedMessageRow(
             messageUUID = "m-old",
             conversationUuid = "conv1",
             roleRaw = "user",
             content = "早些时候我们在海边看了特别美的日落",
             timestamp = 3_000L,
+            imageRelativePath = null,
+            mediaMemorySummary = "",
             embedding = vecBytes,
+            isOfflineMode = false,
+            offlineSessionId = null,
+            messageKindRaw = "plain_text",
         )
-        val inHotWindowMsg = MessageEntity(
+        val inHotWindowMsg = EmbeddedMessageRow(
             messageUUID = "m-hot",
             conversationUuid = "conv1",
             roleRaw = "user",
             content = "刚刚热聊窗口里又提到海边日落了",
             timestamp = 6_000L,
+            imageRelativePath = null,
+            mediaMemorySummary = "",
             embedding = vecBytes,
+            isOfflineMode = false,
+            offlineSessionId = null,
+            messageKindRaw = "plain_text",
         )
-        coEvery { messageDao.getEmbeddedPage("conv1", any(), 0) } returns listOf(inHotWindowMsg, oldMsg)
-        coEvery { messageDao.getEmbeddedPage("conv1", any(), match { it > 0 }) } returns emptyList()
+        coEvery { messageEmbeddingDao.getEmbeddedPageFirst("conv1", any()) } returns listOf(inHotWindowMsg, oldMsg)
+        coEvery { messageEmbeddingDao.getEmbeddedPageAfter("conv1", any(), any(), any()) } returns emptyList()
 
         val result = service.searchRelevantMemories(
             query = queryText,
@@ -86,17 +106,22 @@ class VectorMemoryHotSessionCutoffTest {
 
     @Test
     fun `传null时沿用recentOnlineUserTimestamps原逻辑`() = runBlocking {
-        val msg = MessageEntity(
+        val msg = EmbeddedMessageRow(
             messageUUID = "m-1",
             conversationUuid = "conv1",
             roleRaw = "user",
             content = "旧窗口之外的海边日落回忆记录",
             timestamp = 1_000L,
+            imageRelativePath = null,
+            mediaMemorySummary = "",
             embedding = vecBytes,
+            isOfflineMode = false,
+            offlineSessionId = null,
+            messageKindRaw = "plain_text",
         )
         coEvery { messageDao.recentOnlineUserTimestamps("conv1", 2) } returns listOf(4_000L, 2_000L)
-        coEvery { messageDao.getEmbeddedPage("conv1", any(), 0) } returns listOf(msg)
-        coEvery { messageDao.getEmbeddedPage("conv1", any(), match { it > 0 }) } returns emptyList()
+        coEvery { messageEmbeddingDao.getEmbeddedPageFirst("conv1", any()) } returns listOf(msg)
+        coEvery { messageEmbeddingDao.getEmbeddedPageAfter("conv1", any(), any(), any()) } returns emptyList()
 
         val result = service.searchRelevantMemories(
             query = queryText,

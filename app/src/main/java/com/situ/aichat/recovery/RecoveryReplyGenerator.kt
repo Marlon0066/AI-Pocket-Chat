@@ -26,6 +26,7 @@ import com.situ.aichat.economy.CharacterEconomicStateService
 import com.situ.aichat.gift.GiftHistoryPromptService
 import com.situ.aichat.meeting.FutureMeetingTool
 import com.situ.aichat.moments.MomentChatContextService
+import com.situ.aichat.offline.OfflineMeetingAction
 import com.situ.aichat.offline.outgoingOfflineSessionId
 import com.situ.aichat.promise.PromiseChatTool
 import com.situ.aichat.prompt.AssistantOutputGate
@@ -37,12 +38,16 @@ import com.situ.aichat.prompt.PromptStrings
 import com.situ.aichat.prompt.ReplyParser
 import com.situ.aichat.prompt.memory.MemoryService
 import com.situ.aichat.prompt.memory.VectorMemoryService
+import com.situ.aichat.prompt.saver.HotSessionPolicy
+import com.situ.aichat.prompt.saver.ModelContextWindowResolver
 import com.situ.aichat.sticker.DisabledBuiltInStickerStore
 import com.situ.aichat.sticker.StickerService
 import com.situ.aichat.sticker.StickerTagParser
+import com.situ.aichat.world.link.WorldChatContextProvider
 import com.situ.aichat.worldbook.WorldBookPromptService
 import com.situ.aichat.worldbook.toWorldInfoSettings
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
@@ -87,6 +92,7 @@ class RecoveryReplyGenerator @Inject constructor(
     private val db: AppDatabase,
     private val worldBookPromptService: WorldBookPromptService,
     private val hotSessionCoordinator: com.situ.aichat.prompt.memory.HotSessionCompactionCoordinator,
+    private val worldChatContextProvider: WorldChatContextProvider,
 ) {
 
     /**
@@ -140,7 +146,9 @@ class RecoveryReplyGenerator @Inject constructor(
         } else {
             messageRepo.recentChronological(conversationUuid, HISTORY_FETCH_LIMIT)
         }
-        val pinnedWindowStartTs = if (rawPinnedTs != null && com.situ.aichat.prompt.saver.HotSessionPolicy.isOverBudget(history, config)) null else rawPinnedTs
+        val knownContextLength = ModelContextWindowResolver.resolve(config)
+        val overheadTokens = ModelContextWindowResolver.estimatePreLoadOverheadTokens(character, settings, config, history)
+        val pinnedWindowStartTs = if (rawPinnedTs != null && HotSessionPolicy.isOverBudget(history, config, knownContextLength, overheadTokens)) null else rawPinnedTs
         val totalChatRounds = if (pinnedWindowStartTs == null && settings.cacheSaverEnabled && !convo.isInOfflineMode && history.size >= HISTORY_FETCH_LIMIT) {
             messageRepo.totalOnlineChatRounds(conversationUuid)
         } else {
@@ -198,8 +206,9 @@ class RecoveryReplyGenerator @Inject constructor(
         )
         val customStickers = stickerRepo.getAllForPrompt()
         val disabledStickers = DisabledBuiltInStickerStore.disabledIds(context)
-        val economicState = economicStateService.resolveChatState(character.uuid, nowInstant.toEpochMilli())
+        val economicState = economicStateService.resolveChatState(character.uuid, nowInstant.toEpochMilli(), zone, alignToCalendarDay = settings.cacheSaverEnabled)
         val giftHistory = GiftHistoryPromptService.buildContent(character.uuid, giftDao, nowInstant.toEpochMilli(), (userProfile?.nickname ?: "").ifEmpty { context.getString(R.string.pb_user_fallback) })
+        val worldContext = worldChatContextProvider.forTurn(character, query, settings)
 
         // 批W W-3：断线恢复管道接世界书（与主引擎同激活口径·每次生成激活一次）。重设定角色的补答不再「失忆」。
         val worldInfo = worldBookPromptService.activateForTurn(
@@ -215,36 +224,43 @@ class RecoveryReplyGenerator @Inject constructor(
             isOfflineMode = convo.isInOfflineMode,
             currentOfflineSessionId = convo.currentOfflineSessionId,
         )
-        val messages = PromptBuilder.buildMessages(
-            character = character,
-            // 延迟生成路：间隔是系统欠的,时间锚间隔行用中性措辞(T5 复核🟡④·2026-07-11 修)。
-            delayedGeneration = true,
-            conversation = convo,
-            sortedMessages = history,
-            userProfile = userProfile,
-            appSettings = settings,
-            strings = PromptStrings(context),
-            structuredMemory = structuredMemory,
-            milestones = milestones,
-            todaySchedule = todaySchedule,
-            todayScheduleEvents = todayScheduleEvents,
-            recentDaysScheduleEvents = recentDaysScheduleEvents,
-            calendarUpcomingEvents = calendarUpcoming,
-            momentChatContext = momentChatContext,
-            economicState = economicState,
-            giftHistory = giftHistory,
-            customStickers = customStickers,
-            disabledStickers = disabledStickers,
-            retrievedMemorySnippets = retrievedSnippets,
-            offlineMeetingMemoryText = offlineMeetingMemoryText,
-            unsummarizedRoundsOutsideBaseWindow = unsummarizedRounds,
-            totalChatRounds = totalChatRounds,
-            pinnedWindowStartTs = pinnedWindowStartTs,
-            scene = PromptScene.ONLINE_CHAT,
-            worldInfo = worldInfo,
-            now = nowInstant,
-            quotedRefs = quotedRefs,
-        )
+        val messages = withContext(Dispatchers.Default) {
+            PromptBuilder.buildMessages(
+                character = character,
+                // 延迟生成路：间隔是系统欠的,时间锚间隔行用中性措辞(T5 复核🟡④·2026-07-11 修)。
+                delayedGeneration = true,
+                conversation = convo,
+                sortedMessages = history,
+                userProfile = userProfile,
+                appSettings = settings,
+                strings = PromptStrings(context),
+                structuredMemory = structuredMemory,
+                milestones = milestones,
+                todaySchedule = todaySchedule,
+                todayScheduleEvents = todayScheduleEvents,
+                recentDaysScheduleEvents = recentDaysScheduleEvents,
+                calendarUpcomingEvents = calendarUpcoming,
+                momentChatContext = momentChatContext,
+                economicState = economicState,
+                giftHistory = giftHistory,
+                customStickers = customStickers,
+                disabledStickers = disabledStickers,
+                retrievedMemorySnippets = retrievedSnippets,
+                offlineMeetingMemoryText = offlineMeetingMemoryText,
+                worldContext = worldContext,
+                unsummarizedRoundsOutsideBaseWindow = unsummarizedRounds,
+                totalChatRounds = totalChatRounds,
+                pinnedWindowStartTs = pinnedWindowStartTs,
+                scene = PromptScene.ONLINE_CHAT,
+                worldInfo = worldInfo,
+                now = nowInstant,
+                quotedRefs = quotedRefs,
+                inSceneRecap = convo.inSceneRecapText.takeIf {
+                    convo.isInOfflineMode && convo.inSceneRecapSessionKey.isNotEmpty() &&
+                        convo.inSceneRecapSessionKey == convo.currentOfflineSessionId && it.isNotBlank()
+                },
+            )
+        }
 
         val rawReply = withContext(LogTrace.newTurn(conversationUuid, character.uuid, anchorMessageUuid = null)) { contextLog.completion( // 四期·图纸三：补回复自成一轮
             source = LogSource.RECOVERY_REPLY,
@@ -261,25 +277,26 @@ class RecoveryReplyGenerator @Inject constructor(
         // [future_meeting]{…} / [promise]{…} 两条规则，但本路没有主路径的 AssistantResponsePreprocessor，模型照规则
         // 附了标记就会原样落库。与主路径同序剥（约见面 → 约定 → 宠物发言），动作一律丢弃——与本路不执行日历 / 线下
         // 动作同理（见类注释）；约定由记忆摘要时的攒批对账、约见面由下次前台回合的识别扫描从对话里再认一遍。
-        val (afterMeeting, droppedMeetings) = FutureMeetingTool.parseProposalMarkers(rawReply)
-        val (afterPromise, droppedPromises) = PromiseChatTool.parseMarkers(afterMeeting)
-        val (markerFree, _) = ReplyParser.extractPetSpeech(afterPromise)
-        if (droppedMeetings.isNotEmpty() || droppedPromises.isNotEmpty()) {
-            Log.i(TAG, "未答恢复剥掉暗号动作 约见面=${droppedMeetings.size} 约定=${droppedPromises.size} conv=$conversationUuid")
+        val (stickerNormalized, droppedMeetingsCount, droppedPromisesCount) = withContext(Dispatchers.Default) {
+            val (afterMeeting, droppedMeetings) = FutureMeetingTool.parseProposalMarkers(rawReply)
+            val (afterPromise, droppedPromises) = PromiseChatTool.parseMarkers(afterMeeting)
+            val (markerFree, _) = ReplyParser.extractPetSpeech(afterPromise)
+            val sysRecordFree = OfflineMeetingAction.stripSystemRecordEchoes(markerFree)
+            val mood = ReplyParser.parseMood(sysRecordFree, preserveOfflineTags = inMeeting, preserveMiniMaxVoiceTags = false)
+            val sanitized = ReplyParser.sanitizeAssistantResponse(
+                mood.cleanText, characterName = character.name, preserveOfflineTags = inMeeting, preserveMiniMaxVoiceTags = false,
+            )
+            val filtered = ContentFilterService.applyFilters(
+                sanitized, ContentFilterService.loadRules(settings.contentFilterRulesJSON),
+            )
+            val normalized = StickerService.normalizeAssistantStickerTags(
+                filtered, customStickers, settings.characterCanSendStickersEnabled,
+            )
+            Triple(normalized, droppedMeetings.size, droppedPromises.size)
         }
-        val mood = ReplyParser.parseMood(markerFree, preserveOfflineTags = inMeeting, preserveMiniMaxVoiceTags = false)
-        val sanitized = ReplyParser.sanitizeAssistantResponse(
-            mood.cleanText, characterName = character.name, preserveOfflineTags = inMeeting, preserveMiniMaxVoiceTags = false,
-        )
-        // 14.3c 用户自定义内容过滤：sanitize 后、表情包归一前净化（与主聊天/忙碌回复同接）。iOS 的未答恢复经
-        // 共享聊天流水线 processAndDeliverFullResponse 会过滤，本无头重实现须显式补上，否则开启过滤规则后
-        // 恢复/通知快捷回复/通知直接回复（共用本 generator）的 AI 正文会绕过过滤直接落库。
-        val filtered = ContentFilterService.applyFilters(
-            sanitized, ContentFilterService.loadRules(settings.contentFilterRulesJSON),
-        )
-        val stickerNormalized = StickerService.normalizeAssistantStickerTags(
-            filtered, customStickers, settings.characterCanSendStickersEnabled,
-        )
+        if (droppedMeetingsCount > 0 || droppedPromisesCount > 0) {
+            Log.i(TAG, "未答恢复剥掉暗号动作 约见面=$droppedMeetingsCount 约定=$droppedPromisesCount conv=$conversationUuid")
+        }
         if (stickerNormalized.isEmpty()) {
             Log.d(TAG, "未答恢复 LLM 返回空，跳过 conv=$conversationUuid")
             return false

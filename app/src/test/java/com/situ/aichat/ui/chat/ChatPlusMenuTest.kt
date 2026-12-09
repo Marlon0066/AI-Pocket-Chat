@@ -42,9 +42,9 @@ class ChatPlusMenuTest {
     }
 
     @Test
-    fun buildActions_offlineWithVision_keepsStickerThenPhoto() {
+    fun buildActions_offlineWithVision_hidesPhotoAndKeepsStickerOnly() {
         assertEquals(
-            listOf(ChatPlusMenuAction.STICKER, ChatPlusMenuAction.PHOTO),
+            listOf(ChatPlusMenuAction.STICKER),
             buildChatPlusMenuActions(isOfflineMode = true, chatModelHasVision = true),
         )
     }

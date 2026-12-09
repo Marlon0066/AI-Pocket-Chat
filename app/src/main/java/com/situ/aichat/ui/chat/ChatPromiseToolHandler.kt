@@ -48,13 +48,109 @@ internal class ChatPromiseToolHandler(
     private var hintJob: Job? = null
     private var counter = 0L
 
-    /**
-     * 过闸 → 落库 → 出提示（图纸 §3.5 锁定顺序）。全程 `runCatching` 包裹：账本出任何岔子都不许炸掉回合。
-     *
-     * @param numberedOpen 本轮注入块里的带编号 open 清单（`resolve_promise.no` 的语义单源·
-     *   [com.situ.aichat.promise.PromiseInjectionRenderer.numberedOpen]）。
-     * @param haystack 证据海（本轮上下文 + 本轮回复·去空白后），由 [haystack] 组装。
-     */
+    /** Agent 循环内单条约定同步过闸与落库（先确定性闸、最后证据闸；仅缺证据且 ≥6 字时返 `DEFERRED_EVIDENCE` 终步二次过闸）。 */
+    internal suspend fun executeSingleInLoop(
+        action: PromiseToolAction,
+        numberedOpen: List<PromiseEntity>,
+        normHaystack: String,
+        characterUuid: String,
+        now: Long,
+        usedRecords: Int,
+        usedResolves: Int,
+        seenResolveNos: MutableSet<Int>,
+    ): PromiseExecResult {
+        fun reject(reason: String) = PromiseExecResult(PromiseExecStatus.REJECTED, reason = reason)
+        fun evidenceTooShort(ev: String) = PromiseLedgerService.normalize(ev).let { it.codePointCount(0, it.length) < PromiseReconciliation.EVIDENCE_MIN_LEN }
+        return try {
+            if (conversationRepo.get(conversationUuid)?.isInOfflineMode == true) {
+                return reject("当前在线下见面中，见面期间说定的事会在散场回忆中统一整理，无需调用约定工具。")
+            }
+            when (action) {
+                is PromiseToolAction.Record -> {
+                    val content = action.content.trim()
+                    when {
+                        usedRecords >= PromiseChatTool.RECORD_CAP -> reject("本轮新约定已达上限（最多 2 条），本条未再写入。")
+                        content.isEmpty() || content.codePointCount(0, content.length) > PromiseReconciliation.NEW_CONTENT_MAX_LEN ->
+                            reject("约定内容为空或超过 60 字，本次未记入。")
+                        PromiseLedgerService.AMOUNT_GUARD.containsMatchIn(content) -> reject("涉及红包、转账或金额的事项不记作约定，本次未记入。")
+                        evidenceTooShort(action.evidence) -> reject("evidence 原话过短（不足 6 字），需摘抄对话中明确说定该事的原话。")
+                        !PromiseReconciliation.evidenceOk(action.evidence, normHaystack) ->
+                            PromiseExecResult(PromiseExecStatus.DEFERRED_EVIDENCE, deferredAction = action.copy(content = content))
+                        else -> ledger.register(characterUuid, conversationUuid, content, action.dueAtMillis, PromiseSource.CHAT, "", now)
+                            ?.let { PromiseExecResult(PromiseExecStatus.RECORDED, entity = it) }
+                            ?: reject("账本里已有相同约定，无需重复记录。")
+                    }
+                }
+                is PromiseToolAction.Resolve -> when {
+                    usedResolves >= PromiseChatTool.RESOLVE_CAP -> reject("本轮了结约定已达上限（最多 3 条），本条未再处理。")
+                    action.no !in 1..numberedOpen.size -> reject("编号 #${action.no} 超出当前【我们的约定】清单范围（共 ${numberedOpen.size} 条），本次未修改。")
+                    action.status != PromiseStatus.FULFILLED && action.status != PromiseStatus.CANCELLED ->
+                        reject("status 参数须为 fulfilled 或 cancelled，本次未修改。")
+                    action.no in seenResolveNos -> reject("编号 #${action.no} 本轮已处理过，无需重复标记。")
+                    evidenceTooShort(action.evidence) -> reject("evidence 原话过短（不足 6 字），需摘抄对话中能证明结果的原话。")
+                    !PromiseReconciliation.evidenceOk(action.evidence, normHaystack) ->
+                        PromiseExecResult(PromiseExecStatus.DEFERRED_EVIDENCE, deferredAction = action)
+                    else -> {
+                        val target = numberedOpen[action.no - 1]
+                        if (ledger.applyChange(PromiseReconciliation.VerifiedChange(target.uuid, action.status, action.evidence), now)) {
+                            seenResolveNos.add(action.no)
+                            PromiseExecResult(PromiseExecStatus.RESOLVED, entity = target, resolvedStatus = action.status)
+                        } else {
+                            reject("编号 #${action.no} 对应的约定已了结或不存在，无需重复标记。")
+                        }
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "约定工具循环内落库失败 type=${e::class.java.simpleName}")
+            reject("约定账本暂时写入失败，请先自然继续聊天。")
+        }
+    }
+
+    /** 展示给定落库结果对应的单条柔和横幅（全空不弹）。 */
+    internal fun showOutcomeHint(outcome: PromiseApplyOutcome) {
+        hintFor(outcome, ++counter)?.let(::show)
+    }
+
+    /** 回合尾收口：合并循环内已落库项与终步暂挂/文本暗号项，共享单轮 `RECORD_CAP` / `RESOLVE_CAP` 配额并合发唯一一条提示。 */
+    internal suspend fun applyDeferredAndShowMerged(
+        inLoopOutcome: PromiseApplyOutcome,
+        deferredActions: List<PromiseToolAction>,
+        numberedOpen: List<PromiseEntity>,
+        characterUuid: String,
+        haystack: String,
+        now: Long,
+    ) {
+        val hasInLoop = inLoopOutcome.recorded.isNotEmpty() || inLoopOutcome.fulfilled.isNotEmpty() || inLoopOutcome.cancelled.isNotEmpty()
+        if (!hasInLoop && deferredActions.isEmpty()) return
+        if (!hasInLoop) {
+            applyAndShow(deferredActions, numberedOpen, characterUuid, haystack, now)
+            return
+        }
+        val recorded = ArrayList(inLoopOutcome.recorded)
+        val fulfilled = ArrayList(inLoopOutcome.fulfilled)
+        val cancelled = ArrayList(inLoopOutcome.cancelled)
+        try {
+            if (deferredActions.isNotEmpty() && conversationRepo.get(conversationUuid)?.isInOfflineMode != true) {
+                val alreadyResolved = (fulfilled + cancelled).mapTo(HashSet()) { it.uuid }
+                persistScreened(
+                    screen(deferredActions, numberedOpen, haystack),
+                    (PromiseChatTool.RECORD_CAP - recorded.size).coerceAtLeast(0),
+                    (PromiseChatTool.RESOLVE_CAP - alreadyResolved.size).coerceAtLeast(0),
+                    alreadyResolved, characterUuid, now, recorded, fulfilled, cancelled,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "约定终步补录失败 count=${deferredActions.size} type=${e::class.java.simpleName}")
+        }
+        showOutcomeHint(PromiseApplyOutcome(recorded, fulfilled, cancelled))
+    }
+
+    /** 过闸 → 落库 → 出提示（图纸 §3.5 锁定顺序）。全程异常兜底不炸回合。 */
     suspend fun applyAndShow(
         actions: List<PromiseToolAction>,
         numberedOpen: List<PromiseEntity>,
@@ -63,40 +159,36 @@ internal class ChatPromiseToolHandler(
         now: Long,
     ) {
         try {
-            // ① 见面（线下）回合：工具本就不下发，暗号即便解析出也不落库（职责边界·E5）。
             if (conversationRepo.get(conversationUuid)?.isInOfflineMode == true) return
-
             val screened = screen(actions, numberedOpen, haystack)
             if (screened.isEmpty()) return
-
-            // ② 落库（唯一写口 = PromiseLedgerService）。被守卫拦下（去重 / 金额 / 编号过期）→ 不计入、无提示。
             val recorded = ArrayList<PromiseEntity>()
             val fulfilled = ArrayList<PromiseEntity>()
             val cancelled = ArrayList<PromiseEntity>()
-            for (r in screened.records) {
-                val saved = ledger.register(
-                    characterUuid = characterUuid,
-                    conversationUuid = conversationUuid,
-                    content = r.content,
-                    dueAtMillis = r.dueAtMillis,
-                    sourceRaw = PromiseSource.CHAT,
-                    sourceSessionId = "",
-                    now = now,
-                )
-                if (saved != null) recorded.add(saved)
-            }
-            for ((target, change) in screened.resolves) {
-                if (ledger.applyChange(change, now)) {
-                    if (change.status == PromiseStatus.FULFILLED) fulfilled.add(target) else cancelled.add(target)
-                }
-            }
-
-            // ③ 组提示（全空 → 无提示）。
-            hintFor(PromiseApplyOutcome(recorded, fulfilled, cancelled), ++counter)?.let(::show)
+            persistScreened(
+                screened, PromiseChatTool.RECORD_CAP, PromiseChatTool.RESOLVE_CAP, emptySet(),
+                characterUuid, now, recorded, fulfilled, cancelled,
+            )
+            showOutcomeHint(PromiseApplyOutcome(recorded, fulfilled, cancelled))
         } catch (e: CancellationException) {
-            throw e // 回合被打断 / 取消：不吞不记（吞掉会让引擎在已取消的协程里继续走后段·复核 R1 🟡-3）
+            throw e
         } catch (e: Exception) {
-            Log.w(TAG, "约定工具落库失败 count=${actions.size}", e) // 只打计数，绝不打内容 / 证据
+            Log.w(TAG, "约定工具落库失败 count=${actions.size}", e)
+        }
+    }
+
+    private suspend fun persistScreened(
+        screened: Screened, remRecord: Int, remResolve: Int, alreadyResolvedUuids: Set<String>,
+        characterUuid: String, now: Long,
+        recorded: MutableList<PromiseEntity>, fulfilled: MutableList<PromiseEntity>, cancelled: MutableList<PromiseEntity>,
+    ) {
+        for (r in screened.records.take(remRecord)) {
+            ledger.register(characterUuid, conversationUuid, r.content, r.dueAtMillis, PromiseSource.CHAT, "", now)?.let(recorded::add)
+        }
+        for ((target, change) in screened.resolves.filter { (t, _) -> t.uuid !in alreadyResolvedUuids }.take(remResolve)) {
+            if (ledger.applyChange(change, now)) {
+                if (change.status == PromiseStatus.FULFILLED) fulfilled.add(target) else cancelled.add(target)
+            }
         }
     }
 
@@ -227,6 +319,17 @@ internal class ChatPromiseToolHandler(
         fun isEmpty(): Boolean = records.isEmpty() && resolves.isEmpty()
     }
 }
+
+/** 循环内单条约定执行状态（严禁用 sealed interface，首项 RECORDED 兼容 relaxed mock）。 */
+internal enum class PromiseExecStatus { RECORDED, RESOLVED, DEFERRED_EVIDENCE, REJECTED }
+
+internal data class PromiseExecResult(
+    val status: PromiseExecStatus = PromiseExecStatus.REJECTED,
+    val entity: PromiseEntity? = null,
+    val resolvedStatus: String = "",
+    val deferredAction: PromiseToolAction? = null,
+    val reason: String = "",
+)
 
 /** 本轮实际落库成功的三组（被守卫 / 陈旧防护拦下的不在内）。 */
 internal data class PromiseApplyOutcome(

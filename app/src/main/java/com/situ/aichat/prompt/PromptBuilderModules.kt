@@ -32,10 +32,9 @@ import java.time.ZoneId
  * BuildContext / AssistantDeliveryMode / ConversationTimeSnapshot 经 `PromptBuilder.` 限定。
  */
 
-/** 前缀内的动态模块集合（热聊缓存冻结图纸 §3.3）：开启智能缓存优化且非线下时，前移的静态规则卡与反元守卫插到其之前。 */
+/** 前缀内的动态模块集合（热聊缓存冻结图纸 §3.3）：开启智能缓存优化且非线下时，前移的静态规则卡与反元守卫插到其之前（SCHEDULE_AWARENESS 已迁入 P4）。 */
 private val DYNAMIC_PREFIX_MODULE_TYPES = setOf(
     SystemModuleType.CALENDAR_AWARENESS,
-    SystemModuleType.SCHEDULE_AWARENESS,
     SystemModuleType.MOMENTS_CONTEXT,
     SystemModuleType.PET_STATUS,
     SystemModuleType.GIFT_HISTORY,
@@ -49,6 +48,7 @@ private val DYNAMIC_PREFIX_MODULE_TYPES = setOf(
 data class SuffixModuleEntry(
     val content: String,
     val module: PromptModule?,
+    val segmentName: String? = null,
 ) {
     val systemModuleType: SystemModuleType? get() = module?.systemModuleType
 }
@@ -119,6 +119,7 @@ fun buildSystemPromptWithSuffixes(
     recentCharacterLines: List<String> = emptyList(),
     /** 四期·图纸一 §3.5：透传进 [PromptBuilder.BuildContext.timeSense]（null = 现在卡不接新行·旧行为）。 */
     timeSense: com.situ.aichat.prompt.timesense.ChatTimeSense? = null,
+    thinBaseMode: Boolean = false,
 ): SystemPromptAssembly {
     val modules = PromptModuleService.effectiveModules(
         characterUuid = character.uuid,
@@ -135,15 +136,17 @@ fun buildSystemPromptWithSuffixes(
     val prefixModules = enabledModules.filter { it.position == PromptModulePosition.PREFIX }
     val suffixModules = enabledModules.filter { it.position == PromptModulePosition.SUFFIX }
 
-    // 智能缓存优化（卷二 §3.3）：P4 统一收口 5 类每轮易变前置内容（触发型世界书 / 召回旧聊 / 世界近况 / 惦记 / 我们的日子），
-    // 常驻世界书留前缀；非线下时自动前移 4 个静态规则模块 + MiniMax 教学 + 完整反元守卫进前缀吃缓存。关开关 = 逐字节旧布局。
+    // 智能缓存优化（卷二 §3.3 + 卷一 §3.2）：P4 统一收口每轮易变前置内容（触发型/易变常驻世界书 / 约定 / 召回旧聊 / 世界近况 / 惦记 / 我们的日子 / 日程），
+    // 稳定常驻世界书留前缀；非线下时自动前移 4 个静态规则模块 + 完整反元守卫进前缀吃缓存（MiniMax 语气教学恒留后置）。关开关 = 逐字节旧布局。
     val saver = appSettings.cacheSaverEnabled
     val hoistRules = saver && scene != PromptScene.OFFLINE_MEETING
     val memoryInPrefix = prefixModules.any { it.systemModuleType == SystemModuleType.CHARACTER_MEMORY }
+    val movesPromises = saver && memoryInPrefix && promises.isNotEmpty()
     val movesMemory = saver && memoryInPrefix && retrievedMemorySnippets.isNotEmpty()
     val movesWorldContext = saver && memoryInPrefix && !worldContext.isNullOrBlank()
     val movesOpenLoops = saver && memoryInPrefix && openLoops.isNotEmpty()
     val movesOurDays = saver && ourDays.isNotEmpty() && prefixModules.any { it.systemModuleType == SystemModuleType.OUR_DAYS }
+    val movesSchedule = saver && !thinBaseMode && prefixModules.any { it.systemModuleType == SystemModuleType.SCHEDULE_AWARENESS }
 
     val prefixWiBefore = if (saver) worldInfoConstantBefore else worldInfoBefore
     val prefixWiAfter = if (saver) worldInfoConstantAfter else worldInfoAfter
@@ -166,6 +169,7 @@ fun buildSystemPromptWithSuffixes(
         worldContext = if (movesWorldContext) null else worldContext,
         openLoops = if (movesOpenLoops) emptyList() else openLoops,
         promises = promises,
+        suppressPromisesInMemory = movesPromises,
         ourDays = if (movesOurDays) emptyList() else ourDays,
         ourDaysTurnText = ourDaysTurnText,
         windowEarliestMillis = windowEarliestMillis,
@@ -192,6 +196,7 @@ fun buildSystemPromptWithSuffixes(
         strings = strings,
         recentCharacterLines = recentCharacterLines,
         timeSense = timeSense,
+        thinBaseMode = thinBaseMode,
     )
 
     val prefixParts = mutableListOf<String>()
@@ -201,7 +206,9 @@ fun buildSystemPromptWithSuffixes(
     var firstDynamicSegmentIndex = -1
     for (module in prefixModules) {
         val content = PromptBuilder.buildModuleContent(module, ctx)
-        if (content.isNotEmpty()) {
+        if (movesSchedule && module.systemModuleType == SystemModuleType.SCHEDULE_AWARENESS) {
+            if (content.isNotEmpty()) moved += content
+        } else if (content.isNotEmpty()) {
             val isIdentityAnchor = !worldInfoAnchored &&
                 module.systemModuleType == SystemModuleType.CHARACTER_IDENTITY
             if (isIdentityAnchor) {
@@ -228,6 +235,10 @@ fun buildSystemPromptWithSuffixes(
         }
         // 模块内容可能因只剩动态层而为空（上面跳过），挪位段仍按原出现序照样加入。
         if (module.systemModuleType == SystemModuleType.CHARACTER_MEMORY) {
+            if (movesPromises) {
+                val promiseBlock = buildPromiseInjectionBlock(ctx)
+                if (promiseBlock.isNotEmpty()) moved += promiseBlock
+            }
             if (movesMemory) {
                 val today = ctx.now.atZone(ZoneId.systemDefault()).toLocalDate()
                 moved += memorySnippetSection(
@@ -282,16 +293,11 @@ fun buildSystemPromptWithSuffixes(
     }
     if (ctx.miniMaxVoiceTagsCapability?.shouldInjectTagsHint == true) {
         val hint = PromptBuilder.buildMiniMaxVoiceTagsHint(ctx.strings)
-        if (hoistRules) {
-            hoistedParts.add(hint)
-            if (segmentSink != null) hoistedSegments.add(PromptBuilder.worldInfoSegment("语气标签教学", hint, ContextSegment.POSITION_PREFIX))
-        } else {
-            val insertAt = suffixEntries.indexOfLast {
-                it.systemModuleType != SystemModuleType.TIME_AWARENESS &&
-                    it.systemModuleType != SystemModuleType.CURRENT_MOMENT
-            } + 1
-            suffixEntries.add(insertAt, SuffixModuleEntry(hint, module = null))
-        }
+        val insertAt = suffixEntries.indexOfLast {
+            it.systemModuleType != SystemModuleType.TIME_AWARENESS &&
+                it.systemModuleType != SystemModuleType.CURRENT_MOMENT
+        } + 1
+        suffixEntries.add(insertAt, SuffixModuleEntry(hint, module = null, segmentName = "语气标签教学"))
     }
     if (hoistRules) {
         val antiMeta = buildAntiMetaCognitiveGuard(character.name, userProfile?.nickname)

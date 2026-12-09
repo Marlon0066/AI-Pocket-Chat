@@ -1,6 +1,7 @@
 package com.situ.aichat.seam
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.OfflineMeetingMemoryEntity
 import com.situ.aichat.data.repository.CharacterRepository
@@ -13,6 +14,9 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -35,8 +39,19 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileMeetingRowOverrideTest {
 
+    private val createdViewModels = mutableListOf<CharacterProfileViewModel>()
+
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
-    @After fun tearDown() = Dispatchers.resetMain()
+    @After fun tearDown() {
+        runBlocking {
+            createdViewModels.forEach { vm ->
+                vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin()
+                vm.viewModelScope.cancel()
+            }
+            createdViewModels.clear()
+        }
+        Dispatchers.resetMain()
+    }
 
     private val character = CharacterEntity(uuid = "c1", name = "小雨", creationDate = 0L)
 
@@ -73,7 +88,7 @@ class ProfileMeetingRowOverrideTest {
             offlineRetryCoordinator = mockk(relaxed = true), salaryPayoutService = mockk(relaxed = true),
             economyLastViewed = mockk(relaxed = true), conversationRepo = mockk(relaxed = true),
             manualMemoryOrganize = mockk(relaxed = true), offlineMeetingMemoryRepository = memoryRepo,
-        )
+        ).also { createdViewModels += it }
     }
 
     private fun sessionsOf(vm: CharacterProfileViewModel): List<OfflineMeetingSession> = runBlocking {

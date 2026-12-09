@@ -123,7 +123,7 @@ class AfterglowDeferTest {
         coEvery { characterRepo.get("char") } returns character
         coEvery { messageRepo.latestVisibleMessage("conv") } returns null
         coEvery { apiConfigRepo.resolveConfigValues(ApiFunction.CHAT) } returns mockk(relaxed = true)
-        coEvery { assembler.assemble(any(), any(), any(), any()) } returns
+        coEvery { assembler.assemble(any(), any(), any(), any(), any()) } returns
             listOf(ChatMessageDto(role = "system", content = "人设"))
 
         val deliverer = ProactiveReplyDeliverer(

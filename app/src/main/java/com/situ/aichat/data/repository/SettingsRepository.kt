@@ -45,6 +45,7 @@ class SettingsRepository @Inject constructor(
             progressiveCompressionEnabled = p[KEY_PROGRESSIVE_COMPRESSION] ?: AppSettings.DEFAULT_PROGRESSIVE_COMPRESSION,
             structuredMemoryInterval = p[KEY_STRUCTURED_MEMORY_INTERVAL] ?: 30,
             vectorSearchThreshold = p[KEY_VECTOR_SEARCH_THRESHOLD] ?: 65,
+            agentHistoryRecallEnabled = p[KEY_AGENT_HISTORY_RECALL] ?: AppSettings.DEFAULT_AGENT_HISTORY_RECALL,
             // 世界书触发设置（WB7c·2026-11-25 1A 拍板默认扫4条+开联动3轮；已持久化值不受影响）。
             worldInfoScanDepth = p[KEY_WI_SCAN_DEPTH] ?: 4,
             worldInfoBudgetChars = p[KEY_WI_BUDGET_CHARS] ?: 6000,
@@ -97,6 +98,7 @@ class SettingsRepository @Inject constructor(
             interestCooldownDays = p[KEY_INTEREST_COOLDOWN_DAYS] ?: AppSettings.DEFAULT_INTEREST_COOLDOWN_DAYS,
             currencySystemEnabled = p[KEY_CURRENCY_SYSTEM] ?: true,
             petSystemEnabled = p[KEY_PET_SYSTEM] ?: true,
+            worldSystemEnabled = p[KEY_WORLD_SYSTEM] ?: AppSettings.DEFAULT_WORLD_SYSTEM_ENABLED,
             characterProactiveGiftEnabled = p[KEY_PROACTIVE_GIFT] ?: true,
             relationshipAutoAdvanceEnabled = p[KEY_RELATIONSHIP_AUTO_ADVANCE] ?: true,
             // 消息情绪动画（P1-5）——ChatScreen/OfflineModeView 消费；缺值 → 默认开（=iOS 默认 true）。
@@ -255,6 +257,7 @@ class SettingsRepository @Inject constructor(
             p[KEY_PROGRESSIVE_COMPRESSION] = s.progressiveCompressionEnabled
             p[KEY_STRUCTURED_MEMORY_INTERVAL] = s.structuredMemoryInterval
             p[KEY_VECTOR_SEARCH_THRESHOLD] = s.vectorSearchThreshold
+            p[KEY_AGENT_HISTORY_RECALL] = s.agentHistoryRecallEnabled
             p[KEY_WI_SCAN_DEPTH] = s.worldInfoScanDepth
             p[KEY_WI_BUDGET_CHARS] = s.worldInfoBudgetChars
             p[KEY_WI_RECURSIVE] = s.worldInfoRecursiveScan
@@ -263,6 +266,7 @@ class SettingsRepository @Inject constructor(
             p[KEY_WI_CASE_SENSITIVE] = s.worldInfoCaseSensitive
             p[KEY_WI_WHOLE_WORDS] = s.worldInfoMatchWholeWords
             // 世界系统设置随备份往返（保持 applyBackupSettings 为读映射的精确逆·防恢复后世界设置丢失）。
+            p[KEY_WORLD_SYSTEM] = s.worldSystemEnabled
             p[KEY_WORLD_VIVIDNESS_TIER] = s.worldVividnessTier
             p[KEY_WORLD_RELATIONSHIPS_ENABLED] = s.worldRelationshipsEnabled
             p[KEY_WORLD_ROMANCE_ENABLED] = s.worldRomanceEnabled
@@ -496,6 +500,8 @@ class SettingsRepository @Inject constructor(
     /** 向量记忆检索相似度门槛百分比（安卓特有 ONNX 向量层；0=关，越高越严格），写入钳 0~100。 */
     suspend fun setVectorSearchThreshold(percent: Int) =
         dataStore.edit { it[KEY_VECTOR_SEARCH_THRESHOLD] = percent.coerceIn(0, 100) }
+    suspend fun setAgentHistoryRecallEnabled(enabled: Boolean) =
+        dataStore.edit { it[KEY_AGENT_HISTORY_RECALL] = enabled }
 
     // MARK: - 聊天合并等待窗（输入排契约 FABLE5_CHAT_INPUT_BAR_PROPOSAL §3.2-1；范围/默认值单源在 ChatMessageDispatcher）
 
@@ -689,6 +695,10 @@ class SettingsRepository @Inject constructor(
     /** 宠物系统（M11）总开关。关 → 所有宠物行为/prompt 注入跳过。 */
     suspend fun setPetSystemEnabled(enabled: Boolean) =
         dataStore.edit { it[KEY_PET_SYSTEM] = enabled }
+
+    /** 世界系统一键总开关（卷四）。关 → 隐藏入口、短路后台与上下文链并 100% 保留已有世界数据。 */
+    suspend fun setWorldSystemEnabled(enabled: Boolean) =
+        dataStore.edit { it[KEY_WORLD_SYSTEM] = enabled }
 
     /** 货币系统（M10）总开关。关 → 月薪/经济事件/主动送礼全停（主动送礼受其二级门控）。 */
     suspend fun setCurrencySystemEnabled(enabled: Boolean) =
@@ -969,6 +979,7 @@ class SettingsRepository @Inject constructor(
         val KEY_PROGRESSIVE_COMPRESSION = booleanPreferencesKey("progressive_compression_enabled")
         val KEY_STRUCTURED_MEMORY_INTERVAL = intPreferencesKey("structured_memory_interval")
         val KEY_VECTOR_SEARCH_THRESHOLD = intPreferencesKey("vector_search_threshold")
+        val KEY_AGENT_HISTORY_RECALL = booleanPreferencesKey("agent_history_recall_enabled")
         // 世界书触发设置（WB7c）
         val KEY_WI_SCAN_DEPTH = intPreferencesKey("world_info_scan_depth")
         val KEY_WI_BUDGET_CHARS = intPreferencesKey("world_info_budget_chars")
@@ -1009,6 +1020,7 @@ class SettingsRepository @Inject constructor(
         val KEY_INTEREST_COOLDOWN_DAYS = intPreferencesKey("interest_cooldown_days")
         val KEY_RELATIONSHIP_AUTO_ADVANCE = booleanPreferencesKey("relationship_auto_advance_enabled")
         val KEY_PET_SYSTEM = booleanPreferencesKey("pet_system_enabled")
+        val KEY_WORLD_SYSTEM = booleanPreferencesKey("world_system_enabled")
         val KEY_CURRENCY_SYSTEM = booleanPreferencesKey("currency_system_enabled")
         val KEY_PROACTIVE_GIFT = booleanPreferencesKey("character_proactive_gift_enabled")
         val KEY_NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")

@@ -55,6 +55,7 @@ import com.situ.aichat.widget.MomentWidgetSync
 import com.situ.aichat.widget.PetWidgetSync
 import com.situ.aichat.work.WidgetRefreshWorker
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
@@ -254,7 +255,7 @@ class AppViewModel @Inject constructor(
         // ③ Android16 后台诊断：另起协程打一张「后台健康快照」到 logcat（排队为何不跑 + 最近被停原因），
         // 与下方功能性维护解耦——诊断慢/异常都不拖延、不波及正常回前台流程。
         viewModelScope.launch { perfTrace.timedPass(PerfPassNames.BG_DIAGNOSTICS) { backgroundWorkDiagnostics.logForegroundSnapshot() } }
-        viewModelScope.launch { perfTrace.timedPass(PerfPassNames.NOTIFY_MATERIALIZE) {
+        viewModelScope.launch(Dispatchers.IO) { perfTrace.timedPass(PerfPassNames.NOTIFY_MATERIALIZE) {
             notificationBridge.materializeDeliveredNotifications()
             // 忙碌延迟回复功能已删除（2026-07-11 用户拍板）：回前台一次性释放**全部**存量暂扣消息
             // （老版本可能留有 isHeldForDelivery=true 的隐藏消息，不清会永久不可见；无存量时 = 零行 no-op）。
@@ -392,7 +393,7 @@ class AppViewModel @Inject constructor(
         // W5 世界联动通行证（契约 §9·结算首次真实消费者）：懒结算→抄双视角记忆→落情绪→拼开机小报→排嵌入回填。
         // 守卫避免多次 ON_RESUME 叠跑（同 momentForegroundPass 模式）；Runner 自带 Mutex + 每步 try/catch，世界永不死机。
         if (worldLinkPassJob?.isActive != true) {
-            worldLinkPassJob = viewModelScope.launch { perfTrace.timedPass(PerfPassNames.WORLD_LINK) {
+            worldLinkPassJob = viewModelScope.launch(Dispatchers.IO) { perfTrace.timedPass(PerfPassNames.WORLD_LINK) {
                 worldLinkRunner.runForegroundPass(System.currentTimeMillis())
             } }
         }

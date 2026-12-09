@@ -11,6 +11,7 @@ import com.situ.aichat.data.local.entity.ConversationEntity
 import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.model.MessageKind
 import com.situ.aichat.data.model.StructuredMemory
+import com.situ.aichat.data.remote.llm.ApiConfigValues
 import com.situ.aichat.data.remote.llm.ChatMessageDto
 import com.situ.aichat.data.repository.CharacterRepository
 import com.situ.aichat.data.repository.MessageRepository
@@ -24,7 +25,10 @@ import com.situ.aichat.prompt.PromptScene
 import com.situ.aichat.prompt.PromptStrings
 import com.situ.aichat.prompt.memory.MemoryService
 import com.situ.aichat.prompt.memory.VectorMemoryService
+import com.situ.aichat.prompt.saver.HotSessionPolicy
+import com.situ.aichat.prompt.saver.ModelContextWindowResolver
 import com.situ.aichat.sticker.DisabledBuiltInStickerStore
+import com.situ.aichat.world.link.WorldChatContextProvider
 import com.situ.aichat.worldbook.WorldBookPromptService
 import com.situ.aichat.worldbook.toWorldInfoSettings
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -55,6 +59,7 @@ class OfflineAfterglowPromptAssembler @Inject constructor(
     private val economicStateService: CharacterEconomicStateService,
     private val giftDao: GiftDao,
     private val worldBookPromptService: WorldBookPromptService,
+    private val worldChatContextProvider: WorldChatContextProvider,
 ) {
 
     /** 装配基础消息列表（全量上下文·同 RecoveryReplyGenerator 的加载点接线·含 offlineMeetingMemoryText）。 */
@@ -63,17 +68,25 @@ class OfflineAfterglowPromptAssembler @Inject constructor(
         character: CharacterEntity,
         settings: AppSettings,
         nowInstant: Instant,
+        config: ApiConfigValues? = null,
     ): List<ChatMessageDto> {
         val zone = ZoneId.systemDefault()
         val nowMillis = nowInstant.toEpochMilli()
         val todayStart = nowInstant.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
         val userProfile = userProfileDao.get()
         val userName = (userProfile?.nickname ?: "").ifEmpty { context.getString(R.string.pb_user_fallback) }
-        val pinnedWindowStartTs = convo.pinnedWindowStartTs.takeIf { com.situ.aichat.prompt.saver.HotSessionPolicy.isEnabled(settings, convo.isInOfflineMode) }
-        val history = if (pinnedWindowStartTs != null) {
-            messageRepo.recentSinceChronological(convo.uuid, pinnedWindowStartTs, com.situ.aichat.prompt.saver.HotSessionPolicy.MAX_HOT_SESSION_MESSAGES)
+        val rawPinnedTs = convo.pinnedWindowStartTs.takeIf { HotSessionPolicy.isEnabled(settings, convo.isInOfflineMode) }
+        val history = if (rawPinnedTs != null) {
+            messageRepo.recentSinceChronological(convo.uuid, rawPinnedTs, HotSessionPolicy.MAX_HOT_SESSION_MESSAGES)
         } else {
             messageRepo.recentChronological(convo.uuid, HISTORY_FETCH_LIMIT)
+        }
+        val pinnedWindowStartTs = if (rawPinnedTs != null && config != null) {
+            val knownCtx = ModelContextWindowResolver.resolve(config)
+            val overhead = ModelContextWindowResolver.estimatePreLoadOverheadTokens(character, settings, config, history)
+            if (HotSessionPolicy.isOverBudget(history, config, knownCtx, overhead)) null else rawPinnedTs
+        } else {
+            rawPinnedTs
         }
         val totalChatRounds = if (pinnedWindowStartTs == null && settings.cacheSaverEnabled && !convo.isInOfflineMode && history.size >= HISTORY_FETCH_LIMIT) {
             messageRepo.totalOnlineChatRounds(convo.uuid)
@@ -102,6 +115,9 @@ class OfflineAfterglowPromptAssembler @Inject constructor(
         )
         val todaySchedule = scheduleDao.scheduleFor(character.uuid, todayStart)
         val todayScheduleEvents = todaySchedule?.let { scheduleDao.eventsForSchedule(it.uuid) } ?: emptyList()
+        val recentDaysStartMillis = Instant.ofEpochMilli(todayStart).atZone(zone)
+            .toLocalDate().minusDays(3).atStartOfDay(zone).toInstant().toEpochMilli()
+        val recentDaysScheduleEvents = scheduleDao.eventsForCharacterSince(character.uuid, recentDaysStartMillis)
         val calendarUpcoming = if (settings.calendarIntegrationEnabled) {
             calendarReader.upcomingEvents(nowMillis, stableDailyWindow = settings.cacheSaverEnabled)?.text
         } else null
@@ -110,6 +126,7 @@ class OfflineAfterglowPromptAssembler @Inject constructor(
             scheduleSystemEnabled = settings.scheduleSystemEnabled, nowMillis = nowMillis,
             stableTimeLabels = settings.cacheSaverEnabled,
         )
+        val worldContext = worldChatContextProvider.forTurn(character, query, settings)
         val worldInfo = worldBookPromptService.activateForTurn(
             characterUuid = character.uuid, conversationUuid = convo.uuid, sortedMessages = history,
             characterName = character.name, userName = userName,
@@ -127,14 +144,16 @@ class OfflineAfterglowPromptAssembler @Inject constructor(
             milestones = characterRepo.getMilestones(character.uuid),
             todaySchedule = todaySchedule,
             todayScheduleEvents = todayScheduleEvents,
+            recentDaysScheduleEvents = recentDaysScheduleEvents,
             calendarUpcomingEvents = calendarUpcoming,
             momentChatContext = momentChatContext,
-            economicState = economicStateService.resolveChatState(character.uuid, nowMillis),
+            economicState = economicStateService.resolveChatState(character.uuid, nowMillis, zone, alignToCalendarDay = settings.cacheSaverEnabled),
             giftHistory = GiftHistoryPromptService.buildContent(character.uuid, giftDao, nowMillis, userName),
             customStickers = stickerRepo.getAllForPrompt(),
             disabledStickers = DisabledBuiltInStickerStore.disabledIds(context),
             retrievedMemorySnippets = retrievedSnippets,
             offlineMeetingMemoryText = offlineMeetingMemoryRepository.renderedForInjection(character.uuid),
+            worldContext = worldContext,
             unsummarizedRoundsOutsideBaseWindow = unsummarizedRounds,
             totalChatRounds = totalChatRounds,
             pinnedWindowStartTs = pinnedWindowStartTs,

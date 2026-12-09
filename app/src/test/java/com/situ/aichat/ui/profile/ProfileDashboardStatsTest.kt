@@ -12,10 +12,12 @@ import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.economy.CurrencyService
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -89,10 +91,13 @@ class ProfileDashboardStatsTest {
         earliestCreation: Long?,
         meetingMemories: Int,
         worldMemories: Int,
+        worldSystemEnabled: Boolean = true,
+        settingsFlow: MutableStateFlow<AppSettings> = MutableStateFlow(
+            AppSettings(currencySystemEnabled = true, worldSystemEnabled = worldSystemEnabled),
+        ),
+        worldDao: WorldMemoryDao = mockk { every { observeCountAll() } returns flowOf(worldMemories) },
     ): ProfileDashboardViewModel {
         val profileDao = mockk<UserProfileDao> { every { observe() } returns flowOf(null) }
-        val appSettingsMock = mockk<AppSettings> { every { currencySystemEnabled } returns true }
-        val settingsFlow = flowOf(appSettingsMock)
         val settingsRepo = mockk<SettingsRepository> { every { appSettings } returns settingsFlow }
         val momentRepo = mockk<MomentRepository> { every { observeUserFeedCount() } returns flowOf(0) }
         val currencyService = mockk<CurrencyService> { every { observeUserCoinBalance() } returns flowOf(100) }
@@ -102,7 +107,6 @@ class ProfileDashboardStatsTest {
             every { observeEarliestCreationDate() } returns flowOf(earliestCreation)
         }
         val meetingDao = mockk<OfflineMeetingMemoryDao> { every { observeCountAll() } returns flowOf(meetingMemories) }
-        val worldDao = mockk<WorldMemoryDao> { every { observeCountAll() } returns flowOf(worldMemories) }
         return ProfileDashboardViewModel(
             profileDao, settingsRepo, momentRepo, currencyService, giftDao,
             characterDao, meetingDao, worldDao,
@@ -144,6 +148,31 @@ class ProfileDashboardStatsTest {
             assertEquals(0, vm.charactersCount.value)
             assertEquals(0, vm.memoriesCount.value)
             assertNull(vm.companionDays.value)
+        }
+    }
+
+    @Test
+    fun vm_worldDisabled_countsOnlyMeetingMemories_andSkipsWorldMemoryDao() {
+        val settingsFlow = MutableStateFlow(AppSettings(worldSystemEnabled = false))
+        val worldDao = mockk<WorldMemoryDao> { every { observeCountAll() } returns flowOf(16) }
+        val vm = buildVm(
+            charactersCount = 3,
+            earliestCreation = null,
+            meetingMemories = 200,
+            worldMemories = 16,
+            worldSystemEnabled = false,
+            settingsFlow = settingsFlow,
+            worldDao = worldDao,
+        )
+        withSubscriptions(vm) {
+            assertEquals(200, vm.memoriesCount.value)
+            verify(exactly = 0) { worldDao.observeCountAll() }
+
+            // 重开世界后立刻加回世界记忆条数
+            settingsFlow.value = AppSettings(worldSystemEnabled = true)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(216, vm.memoriesCount.value)
+            verify(exactly = 1) { worldDao.observeCountAll() }
         }
     }
 }

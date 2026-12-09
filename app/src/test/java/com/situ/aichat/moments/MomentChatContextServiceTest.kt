@@ -1,11 +1,20 @@
 package com.situ.aichat.moments
 
+import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.MomentCommentEntity
 import com.situ.aichat.data.local.entity.MomentLikeEntity
 import com.situ.aichat.data.local.entity.MomentPostEntity
+import com.situ.aichat.data.repository.MomentRepository
+import com.situ.aichat.prompt.saver.CacheDayWindow
+import com.situ.aichat.prompt.schedule.CharacterSleepChecker
 import com.situ.aichat.util.DateFormatters
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDateTime
 import java.time.ZoneId
 
 /**
@@ -118,5 +127,31 @@ class MomentChatContextServiceTest {
         val u2 = MomentChatContextService.formatUserPostLine(userPost, charLike, emptyList(), "小明", now2, zone, stableTimeLabels = true)
         assertEquals("11月28日 10:00 · 今天 小明发了动态：“散步” ← 你在11月28日 10:02 · 今天点赞了", u1)
         assertEquals(u1, u2)
+    }
+
+    @Test
+    fun `T1-4 stableTimeLabels aligns 7-day query cutoff to calendar day while false keeps rolling millis`() = runBlocking {
+        val repo = mockk<MomentRepository>()
+        val sleepChecker = mockk<CharacterSleepChecker>()
+        val service = MomentChatContextService(repo, sleepChecker)
+        val character = CharacterEntity(uuid = "c1", name = "林晚", creationDate = 0L)
+        coEvery { sleepChecker.isSleeping(any(), any(), any(), any()) } returns false
+        coEvery { repo.recentCharacterOwnPosts(any(), any(), any()) } returns emptyList()
+        coEvery { repo.recentUserPostsSince(any(), any()) } returns emptyList()
+
+        val morning = LocalDateTime.of(2026, 12, 8, 9, 0).atZone(zone).toInstant().toEpochMilli()
+        val lateNight = LocalDateTime.of(2026, 12, 8, 23, 50).atZone(zone).toInstant().toEpochMilli()
+        val expectedAlignedCutoff = CacheDayWindow.startOfCalendarDaysAgo(morning, 7L, zone)
+
+        service.buildMomentContext(character, "小明", false, morning, zone, stableTimeLabels = true)
+        service.buildMomentContext(character, "小明", false, lateNight, zone, stableTimeLabels = true)
+
+        coVerify(exactly = 2) { repo.recentCharacterOwnPosts("c1", expectedAlignedCutoff, any()) }
+        coVerify(exactly = 2) { repo.recentUserPostsSince(expectedAlignedCutoff, any()) }
+
+        // stableTimeLabels = false 仍保持原 7 天精确毫秒滑窗
+        val rollingExpected = lateNight - 7L * 24 * 3600 * 1000
+        service.buildMomentContext(character, "小明", false, lateNight, zone, stableTimeLabels = false)
+        coVerify(exactly = 1) { repo.recentCharacterOwnPosts("c1", rollingExpected, any()) }
     }
 }

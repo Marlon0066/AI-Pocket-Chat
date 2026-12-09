@@ -26,6 +26,7 @@ import com.situ.aichat.ui.liuli.page.LiuliRowBase
 import com.situ.aichat.ui.settings.ApiConfigFormDraft
 import com.situ.aichat.ui.settings.ModelCatalogUiState
 import com.situ.aichat.ui.settings.canSave
+import com.situ.aichat.ui.settings.isLocalPlainHttp
 import com.situ.aichat.ui.settings.isUrlInsecure
 import com.situ.aichat.ui.settings.missingFieldLabels
 
@@ -55,6 +56,7 @@ internal fun LiuliApiConfigForm(
 ) {
     val draft = ApiConfigFormDraft(provider = provider, baseUrl = baseUrl, model = model, apiKey = apiKey)
     val urlInsecure = draft.isUrlInsecure()
+    val localPlainHttp = draft.isLocalPlainHttp()
     val missing = draft.missingFieldLabels(stringResource(R.string.api_model_name_label))
     val canSave = draft.canSave() && !saving
 
@@ -73,7 +75,12 @@ internal fun LiuliApiConfigForm(
             label = stringResource(R.string.api_base_url_label),
             value = baseUrl,
             onValueChange = onBaseUrlChange,
-            supportingText = if (urlInsecure) stringResource(R.string.api_url_https_required) else null,
+            supportingText = when {
+                urlInsecure -> stringResource(R.string.api_url_https_required)
+                localPlainHttp -> stringResource(R.string.api_url_local_http_hint)
+                else -> null
+            },
+            supportingIsError = urlInsecure,
         )
         LiuliModelInputRow(
             model = model,

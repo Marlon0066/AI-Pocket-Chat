@@ -13,9 +13,13 @@ import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.economy.CurrencyService
 import com.situ.aichat.gift.GiftCatalog
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.time.Instant
@@ -88,11 +92,15 @@ class ProfileDashboardViewModel @Inject constructor(
             .map { companionDaysSince(it, LocalDate.now(), ZoneId.systemDefault()) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** 陪伴统计·共同回忆 = 线下见面回忆行 + 世界记忆行（口径注记见契约 §9.6·两 COUNT 直查相加）。 */
+    /** 陪伴统计·共同回忆 = 线下见面回忆行 + 世界记忆行（卷四 A4：世界关时不订阅 worldMemoryDao，仅统计见面回忆）。 */
+    @OptIn(ExperimentalCoroutinesApi::class)
     val memoriesCount: StateFlow<Int> =
         combine(
             offlineMeetingMemoryDao.observeCountAll(),
-            worldMemoryDao.observeCountAll(),
+            settings.appSettings
+                .map { it.worldSystemEnabled }
+                .distinctUntilChanged()
+                .flatMapLatest { on -> if (on) worldMemoryDao.observeCountAll() else flowOf(0) },
         ) { meetings, world -> meetings + world }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 }

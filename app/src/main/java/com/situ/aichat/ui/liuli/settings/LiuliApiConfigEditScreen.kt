@@ -32,7 +32,7 @@ import com.situ.aichat.data.model.ThinkingBudgetSupport
 import com.situ.aichat.data.model.ThinkingModelMode
 import com.situ.aichat.data.model.ToolCallingMode
 import com.situ.aichat.data.model.VisionMode
-import com.situ.aichat.data.repository.isHttpsBaseUrl
+import com.situ.aichat.data.remote.LocalNetworkPolicy
 import com.situ.aichat.ui.components.contentMaxWidth
 import com.situ.aichat.ui.liuli.designsystem.LiuliMenuEntry
 import com.situ.aichat.ui.liuli.designsystem.LiuliSnackbarHost
@@ -49,7 +49,9 @@ import com.situ.aichat.ui.liuli.page.rememberLargeTitleCollapsed
 import com.situ.aichat.ui.settings.ApiConfigViewModel
 import com.situ.aichat.data.local.entity.ApiConfigEntity
 import com.situ.aichat.ui.settings.ApiSaveFeedback
+import com.situ.aichat.ui.settings.LiuliLocalNetworkPermissionDialog
 import com.situ.aichat.ui.settings.ModelCatalogUiState
+import com.situ.aichat.ui.settings.rememberLocalNetworkPermissionGate
 import kotlinx.coroutines.flow.Flow
 import com.situ.aichat.ui.settings.ToolDetectionStatusBlock
 import com.situ.aichat.ui.settings.resolveNewApiKey
@@ -165,6 +167,7 @@ internal fun LiuliApiConfigEditContent(
     }
     var openMenu by remember { mutableStateOf<EditMenu?>(null) }
     var showCatalogSheet by remember { mutableStateOf(false) }
+    val localNetGate = rememberLocalNetworkPermissionGate()
 
     val support = ThinkingBudgetSupport.resolve(provider, baseUrl, model)
     val effectiveThinking = when (thinkingMode) {
@@ -189,8 +192,9 @@ internal fun LiuliApiConfigEditContent(
     }
 
     val title = stringResource(R.string.api_edit_title)
-    val urlInsecure = baseUrl.isNotBlank() && !isHttpsBaseUrl(baseUrl)
-    val canSave = config != null && baseUrl.isNotBlank() && model.isNotBlank() && isHttpsBaseUrl(baseUrl)
+    val urlInsecure = baseUrl.isNotBlank() && !LocalNetworkPolicy.isAllowedApiBaseUrl(baseUrl)
+    val localPlainHttp = LocalNetworkPolicy.isLocalPlainHttpUrl(baseUrl)
+    val canSave = config != null && baseUrl.isNotBlank() && model.isNotBlank() && LocalNetworkPolicy.isAllowedApiBaseUrl(baseUrl)
     val bottomInset = LiuliPageGeometry.pageBottom +
         liuliSaveBarInset +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -206,10 +210,12 @@ internal fun LiuliApiConfigEditContent(
                 enabled = canSave,
                 onClick = {
                     if (config == null) return@LiuliSaveBar
-                    onSave(
-                        provider, baseUrl, model, resolveNewApiKey(apiKey, storedKey),
-                        thinkingMode, toolMode, visionMode, audioMode, thinkingLevel,
-                    )
+                    localNetGate.requestIfNeeded(baseUrl, continueEvenIfDenied = true) {
+                        onSave(
+                            provider, baseUrl, model, resolveNewApiKey(apiKey, storedKey),
+                            thinkingMode, toolMode, visionMode, audioMode, thinkingLevel,
+                        )
+                    }
                 },
             )
         },
@@ -249,7 +255,12 @@ internal fun LiuliApiConfigEditContent(
                                 baseUrl = it
                                 onClearModels() // 换了端点，旧列表即刻作废
                             },
-                            supportingText = if (urlInsecure) stringResource(R.string.api_url_https_required) else null,
+                            supportingText = when {
+                                urlInsecure -> stringResource(R.string.api_url_https_required)
+                                localPlainHttp -> stringResource(R.string.api_url_local_http_hint)
+                                else -> null
+                            },
+                            supportingIsError = urlInsecure,
                         )
                         LiuliModelInputRow(
                             model = model,
@@ -257,9 +268,13 @@ internal fun LiuliApiConfigEditContent(
                             catalogState = modelCatalogState,
                             onOpenCatalog = {
                                 if (modelCatalogState is ModelCatalogUiState.Idle) {
-                                    onFetchModels(provider, baseUrl, apiKey)
+                                    localNetGate.requestIfNeeded(baseUrl) {
+                                        onFetchModels(provider, baseUrl, apiKey)
+                                        showCatalogSheet = true
+                                    }
+                                } else {
+                                    showCatalogSheet = true
                                 }
-                                showCatalogSheet = true
                             },
                         )
                         LiuliApiKeyRow(
@@ -330,7 +345,11 @@ internal fun LiuliApiConfigEditContent(
                                     config = config,
                                     toolMode = toolMode,
                                     detecting = isDetecting,
-                                    onRedetect = onRedetect,
+                                    onRedetect = {
+                                        localNetGate.requestIfNeeded(baseUrl.ifBlank { config.baseURL }) {
+                                            onRedetect()
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -379,10 +398,11 @@ internal fun LiuliApiConfigEditContent(
             LiuliModelCatalogSheet(
                 catalogState = modelCatalogState,
                 selectedModelId = model,
-                onRefresh = { onFetchModels(provider, baseUrl, apiKey) },
+                onRefresh = { localNetGate.requestIfNeeded(baseUrl) { onFetchModels(provider, baseUrl, apiKey) } },
                 onPickModel = { model = it },
                 onDismiss = { showCatalogSheet = false },
             )
         }
+        LiuliLocalNetworkPermissionDialog(localNetGate)
     }
 }

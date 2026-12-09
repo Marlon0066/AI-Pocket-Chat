@@ -71,7 +71,7 @@ class ProviderMessageAdapterTest {
         val input = listOf(sys("P"), user("u1"), asst("a1"), user("u2"), sys("C1"), sys("C2"), toolCallMsg, toolResult)
         val r = ProviderMessageAdapter.adapt(input)
         assertEquals(
-            listOf(sys("P\n\n$note"), user("u1"), asst("a1"), user("u2\n【系统说明】C1\nC2【/系统说明】"), toolCallMsg, toolResult),
+            listOf(sys("P\n\n$note"), user("u1"), asst("a1"), user("u2\n\n【系统说明】\nC1\n\nC2\n【/系统说明】"), toolCallMsg, toolResult),
             r.messages,
         )
         assertEquals(Triple(0, 2, 0), Triple(r.leadingMerged, r.midMerged, r.tailMerged))
@@ -191,7 +191,7 @@ class ProviderMessageAdapterTest {
         val result = ChatMessageDto(role = "tool", content = "ok", toolCallId = "c1")
         val r = ProviderMessageAdapter.adapt(listOf(sys("P"), user("帮我记一下"), call, sys("T"), result))
         assertEquals(
-            listOf(sys("P\n\n$note"), user("帮我记一下\n【系统说明】T【/系统说明】"), call, result),
+            listOf(sys("P\n\n$note"), user("帮我记一下\n\n【系统说明】\nT\n【/系统说明】"), call, result),
             r.messages,
         )
     }
@@ -207,5 +207,22 @@ class ProviderMessageAdapterTest {
         val lead = ChatMessageDto(role = "system", contentParts = listOf(ChatContentPart.Text("P1"), ChatContentPart.Text("P2")))
         val r = ProviderMessageAdapter.adapt(listOf(lead, user("u"), sys("C")))
         assertEquals(sys("P1\nP2\n\n$note"), r.messages.first())
+    }
+
+    @Test
+    fun `E9_工具续轮前缀与第1轮改写结果逐字节一致_保护KV前缀缓存`() {
+        val step1 = listOf(
+            sys("P"), user("u1"), asst("a1"),
+            sys("【时间 · 今天 21:52】"), user("u2"),
+            sys("C1"), sys("C2"),
+        )
+        val step1Adapted = ProviderMessageAdapter.adapt(step1).messages
+        val call = RequestToolCallDto(id = "c1", type = "function", function = RequestToolCallFunctionDto("calendar_action", "{}"))
+        val step2 = step1 + listOf(
+            ChatMessageDto(role = "assistant", content = "", toolCalls = listOf(call)),
+            ChatMessageDto(role = "tool", content = "ok", toolCallId = "c1"),
+        )
+        val step2Adapted = ProviderMessageAdapter.adapt(step2).messages
+        assertEquals(step1Adapted, step2Adapted.take(step1Adapted.size))
     }
 }

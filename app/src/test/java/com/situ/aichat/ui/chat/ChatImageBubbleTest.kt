@@ -82,4 +82,33 @@ class ChatImageBubbleTest {
         assertEquals(1, longClicks)
         assertEquals("长按不串到单击", 0, clicks)
     }
+
+    @Test fun T2_7_thumbnailMissingFallsBackToOriginalImagePath() {
+        val fakeBitmap = android.graphics.Bitmap.createBitmap(100, 100, android.graphics.Bitmap.Config.ARGB_8888)
+        io.mockk.mockkObject(com.situ.aichat.util.ContentImageStore)
+        try {
+            io.mockk.coEvery { com.situ.aichat.util.ContentImageStore.load("/missing/thumb.jpg", any()) } returns null
+            io.mockk.coEvery { com.situ.aichat.util.ContentImageStore.load("/valid/orig.jpg", any()) } returns fakeBitmap
+
+            compose.setContent {
+                CompositionLocalProvider(LocalAppHaptics provides haptics) {
+                    ChatImageBubble(
+                        imagePath = "/valid/orig.jpg",
+                        thumbnailPath = "/missing/thumb.jpg",
+                        shape = AppShapes.bubble,
+                        maxWidth = 300.dp,
+                        onClick = { clicks++ },
+                        onLongClick = { longClicks++ },
+                        a11yDescription = null,
+                    )
+                }
+            }
+            compose.waitForIdle()
+            io.mockk.coVerify(exactly = 1) { com.situ.aichat.util.ContentImageStore.load("/missing/thumb.jpg", any()) }
+            io.mockk.coVerify(exactly = 1) { com.situ.aichat.util.ContentImageStore.load("/valid/orig.jpg", any()) }
+            compose.onNodeWithText("图片已失效").assertDoesNotExist()
+        } finally {
+            io.mockk.unmockkObject(com.situ.aichat.util.ContentImageStore)
+        }
+    }
 }

@@ -50,6 +50,7 @@ internal fun LiuliApiConfigAddSheet(
     onFetchModels: () -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
+    onOpenCatalog: (() -> Unit)? = null,
 ) {
     val reduceMotion = rememberReduceMotion()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -99,7 +100,7 @@ internal fun LiuliApiConfigAddSheet(
                         onFetchModels = onFetchModels,
                         onSave = onSave,
                         saving = saving,
-                        onOpenCatalog = {
+                        onOpenCatalog = onOpenCatalog ?: {
                             if (catalogState is ModelCatalogUiState.Idle) onFetchModels()
                             onPageChange(ApiAddSheetPage.Catalog)
                         },

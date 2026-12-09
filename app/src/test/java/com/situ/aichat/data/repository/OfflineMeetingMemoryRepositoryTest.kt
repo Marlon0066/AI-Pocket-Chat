@@ -83,6 +83,37 @@ class OfflineMeetingMemoryRepositoryTest {
     }
 
     @Test
+    fun renderedForInjection_skipsOnlyMatchingInstantRow_neverSkipsLlmOrFallback() = runBlocking {
+        coEvery { dao.countByCharacter("c") } returns 2
+        val olderLlm = meetingRow("s-old", "上次在美术馆看展。").copy(sourceRaw = "llm", startedAtMillis = 1_700_000_000_000L)
+        val pendingInstant = meetingRow("s-now", "刚结束的骨架。").copy(sourceRaw = "instant", startedAtMillis = 1_700_010_000_000L)
+        coEvery { dao.byCharacter("c") } returns listOf(olderLlm, pendingInstant)
+
+        // 传入匹配的 pendingSessionId → 跳过 instant 行，保留旧 llm 行
+        val skipped = repo.renderedForInjection("c", skipPendingInstantSessionId = "s-now")
+        assertTrue(skipped.contains("上次在美术馆看展。"))
+        assertTrue("匹配的 instant 行应跳过", !skipped.contains("刚结束的骨架。"))
+
+        // 若未传 skipPendingInstantSessionId → 仍正常包含
+        val unskipped = repo.renderedForInjection("c", skipPendingInstantSessionId = null)
+        assertTrue(unskipped.contains("刚结束的骨架。"))
+
+        // 若该 session 已经升级为 llm 或 fallback → 绝不跳过
+        val maturedLlm = pendingInstant.copy(sourceRaw = "llm", summary = "完整 LLM 日记。")
+        coEvery { dao.byCharacter("c") } returns listOf(olderLlm, maturedLlm)
+        assertTrue(repo.renderedForInjection("c", skipPendingInstantSessionId = "s-now").contains("完整 LLM 日记。"))
+
+        val maturedFallback = pendingInstant.copy(sourceRaw = "fallback", summary = "降级兜底摘要。")
+        coEvery { dao.byCharacter("c") } returns listOf(maturedFallback)
+        assertTrue(repo.renderedForInjection("c", skipPendingInstantSessionId = "s-now").contains("降级兜底摘要。"))
+
+        // 仅有唯一 instant 行被跳过时返空串（不错误回退老 blob）
+        coEvery { characterDao.getByUuid("c") } returns charWithBlob("老blob绝不能被误读")
+        coEvery { dao.byCharacter("c") } returns listOf(pendingInstant)
+        assertEquals("", repo.renderedForInjection("c", skipPendingInstantSessionId = "s-now"))
+    }
+
+    @Test
     fun e15_deleteByCharacter_delegatesToDao() = runBlocking {
         repo.deleteByCharacter("c")
         coVerify(exactly = 1) { dao.deleteByCharacter("c") }

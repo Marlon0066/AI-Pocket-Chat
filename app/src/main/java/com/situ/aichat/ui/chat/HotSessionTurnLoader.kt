@@ -11,6 +11,7 @@ import com.situ.aichat.prompt.memory.CompactionOutcome
 import com.situ.aichat.prompt.memory.CompactionPhase
 import com.situ.aichat.prompt.memory.HotSessionCompactionCoordinator
 import com.situ.aichat.prompt.saver.HotSessionPolicy
+import com.situ.aichat.prompt.saver.ModelContextWindowResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -42,6 +43,7 @@ class HotSessionTurnLoader @Inject constructor(
         chatConfig: ApiConfigValues,
         historyFetchLimit: Int = DEFAULT_HISTORY_FETCH_LIMIT,
         knownContextLength: Int? = null,
+        overheadTokens: Int = 0,
     ): LoadedTurnHistory {
         if (!HotSessionPolicy.isEnabled(settings, conversation.isInOfflineMode)) {
             // 关闭缓存优化或自动总结（非线下）时清理历史残留僵尸锚点与草稿，避免日后重新开启时拉出陈年旧锚。
@@ -114,7 +116,8 @@ class HotSessionTurnLoader @Inject constructor(
         }
 
         val overBudget = withContext(Dispatchers.Default) {
-            HotSessionPolicy.isOverBudget(history, chatConfig, knownContextLength)
+            val audioOverhead = ModelContextWindowResolver.estimateAudioAttachmentOverheadTokens(history, chatConfig)
+            HotSessionPolicy.isOverBudget(history, chatConfig, knownContextLength, overheadTokens + audioOverhead)
         }
         if (!overBudget) {
             return LoadedTurnHistory(

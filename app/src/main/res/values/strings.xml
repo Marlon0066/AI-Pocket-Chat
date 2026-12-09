@@ -96,19 +96,24 @@
     <string name="chat_error_generic">Request failed. Please try again later</string>
     <string name="chat_error_timeout">Network timeout. Please try again later</string>
     <string name="chat_error_connection">Connection interrupted. Please check your network and try again</string>
+    <string name="local_net_perm_chat_error">Local network permission is required. Enable Local Network access in system settings and try again</string>
     <string name="chat_error_empty_reply">Reply generation failed. Please try again later</string>
     <string name="chat_network_disconnected">Network disconnected</string>
     <string name="chat_network_recovered">Network restored</string>
     <string name="chat_quote_text_only_hint">Quoted replies can only be text — cancel the quote first</string>
     <string name="api_fn_chat_vision_on">This model can read images — the “Photo” button is available in chat.</string>
-    <string name="api_fn_chat_vision_off">This model cannot read images, so chat has no “Photo” button. If you know it does support images, open that config and set “Image understanding” to “Always on”.</string>
+    <string name="api_fn_chat_vision_bridged">Chat model is text-only, paired with Image Understanding as its eyes — you can send photos in online chat (takes a few extra seconds).</string>
+    <string name="api_fn_chat_vision_off">This model cannot read images, so chat has no “Photo” button. Switch to a vision model or assign one to Image Understanding below.</string>
     <string name="api_fn_image_vision_on">This model can read images — photos you send get a short text description saved to memory, so they stay searchable later.</string>
     <string name="api_fn_image_vision_off">This model cannot read images, so photos you send are remembered only as “sent a photo” — recalling “that photo from the other day” will not find them. Point this at a vision-capable model to have their contents remembered. If you know the current model does support images, open that config and set “Image understanding” to “Always on”.</string>
     <string name="chat_image_saved">Saved to your gallery</string>
     <string name="chat_image_save_to_gallery_failed">Could not save to gallery</string>
     <string name="chat_image_missing">Image unavailable</string>
+    <string name="chat_image_missing_sub">The original image file was removed or could not be read.</string>
+    <string name="chat_image_viewer_save">Save</string>
     <string name="liuli_expand_full_text">Show more</string>
     <string name="chat_image_save_failed">Could not add that photo. Try picking it again.</string>
+    <string name="chat_image_long_screenshot_tip">This screenshot is quite long — fine details may look blurry. Splitting it into shorter shots works best.</string>
     <string name="chat_image_input_fallback">The model could not read the photo; sent as a text description instead</string>
     <string name="voice_audio_input_fallback">This model doesn\'t support native audio input, so your voice was sent as text</string>
     <string name="voice_recording_hint">Slide up to cancel</string>
@@ -946,7 +951,14 @@
     <string name="api_save_failed_keychain">Could not save the API key to secure storage. Please retry. If it persists, try restarting the app.</string>
     <string name="api_save_failed_db">Could not save the config to the database. Please retry. If it persists, try restarting the app.</string>
     <string name="api_save">Save</string>
-    <string name="api_url_https_required">URL must start with https:// (HTTP is not allowed for security reasons)</string>
+    <string name="api_url_https_required">Public URLs must use https:// (http:// is allowed only for local network or localhost)</string>
+    <string name="api_url_local_http_hint">Local network / localhost HTTP detected — use only on trusted local networks</string>
+    <string name="local_net_perm_dialog_title">Local network permission needed</string>
+    <string name="local_net_perm_dialog_body">This server address is on your local network. On Android 17 and above, Local Network access is required to connect to local models on your computer or LAN. Your messages and keys are only sent to the address you entered.</string>
+    <string name="local_net_perm_dialog_confirm">Allow access</string>
+    <string name="local_net_perm_dialog_dismiss">Not now</string>
+    <string name="local_net_perm_denied_body">Local network permission was not granted, so the local server cannot be reached. Enable Local Network / Nearby Devices permission in system settings and try again.</string>
+    <string name="local_net_perm_open_settings">Open system settings</string>
     <string name="api_key_keep">Leave blank to keep the current API key</string>
     <string name="api_key_show">Show API key</string>
     <string name="api_key_hide">Hide API key</string>
@@ -2190,6 +2202,10 @@
 	<string name="mem_advanced_drawer_title">Fine-tune underlying parameters</string>
 	<string name="mem_advanced_drawer_title_custom">Fine-tune underlying parameters (Custom)</string>
 	<string name="mem_golden_guard_note">4-stage smart progressive compression and 30-min adaptive cooldown run automatically in the background (custom extraction prompts take precedence).</string>
+	<string name="mem_agent_recall_title">Proactive History &amp; Photo Recall</string>
+	<string name="mem_agent_recall_subtitle">Let your companion look up past chats, meeting notes, and earlier photos when details come up (zero overhead during casual chat).</string>
+	<string name="mem_agent_recall_model_ok">Current chat model supports full tool calling: searches chats &amp; photos online, and memories offline.</string>
+	<string name="mem_agent_recall_model_warn">Current chat model does not support full tool calling yet; falls back to standard memory recall.</string>
 	<string name="mem_section_meeting_title">Meeting Memory</string>
 	<string name="mem_section_meeting_footer">Injects full summaries of the most recent N meetings and archives older ones into single lines. The cap sets the character budget, compacting the oldest full summary first when exceeded.</string>
 	<string name="mem_meeting_inject_count">Recent meetings to inject</string>
@@ -2350,6 +2366,10 @@
 	<string name="companion_pet_section">Pet Companion</string>
 	<string name="companion_wallet_section">Allowance &amp; Gifts</string>
 	<string name="companion_calendar_section">Phone Calendar</string>
+	<string name="companion_world_section">World System</string>
+	<string name="settings_world_master_title">World System</string>
+	<string name="settings_world_master_sub">Living town, cross-city life, Moments World card, and chat location pill</string>
+	<string name="settings_world_master_footer">Turning this off keeps all existing World data and character placements while stopping background activity. Turn it back on anytime to restore everything.</string>
 	<string name="cross_level_off">No visits</string>
 	<string name="cross_level_occasional_seg">Rarely</string>
 	<string name="cross_level_often_seg">Often</string>
@@ -3772,7 +3792,7 @@
 		<item>Worldbook</item><item>Lore</item><item>Trigger</item><item>Scan depth</item><item>Budget</item>
 	</string-array>
 	<string-array name="settings_kw_companion">
-		<item>Growth</item><item>Relationship</item><item>Affection</item><item>Auto advance</item><item>Schedule</item><item>Routine</item><item>Cross character</item><item>Pet</item><item>Pet diary</item><item>Adopt</item><item>Egg</item><item>Wallet</item><item>Currency</item><item>Pocket money</item><item>Coins</item><item>Red packet</item><item>Gift</item><item>Proactive gift</item><item>Calendar</item><item>System calendar</item><item>Events</item>
+		<item>Growth</item><item>Relationship</item><item>Affection</item><item>Auto advance</item><item>Schedule</item><item>Routine</item><item>Cross character</item><item>Pet</item><item>Pet diary</item><item>Adopt</item><item>Egg</item><item>Wallet</item><item>Currency</item><item>Pocket money</item><item>Coins</item><item>Red packet</item><item>Gift</item><item>Proactive gift</item><item>Calendar</item><item>System calendar</item><item>Events</item><item>World</item><item>World System</item><item>Town</item>
 	</string-array>
 	<string-array name="settings_kw_world">
 		<item>Vividness</item><item>Timezone</item><item>Romance</item><item>Resident</item>
@@ -4074,6 +4094,9 @@
     <string name="slog_tool_calendar_action">Calendar action</string>
     <string name="slog_tool_suggest_offline">Suggest offline meetup</string>
     <string name="slog_tool_end_offline">End offline meetup</string>
+    <string name="slog_tool_search_past_chat">Search Past Chats</string>
+    <string name="slog_tool_view_image">Inspect Past Photo</string>
+    <string name="slog_tool_get_life_context">Check Life Context</string>
     <!-- 8. 8 类失败温润标题与恢复建议 (16) -->
     <string name="slog_fail_head_timeout">Request timed out</string>
     <string name="slog_fail_act_timeout">The provider took too long; wait a moment and send again</string>
@@ -4213,6 +4236,7 @@
     <string name="logv2_tool_args_label">Arguments</string>
     <string name="logv2_tool_fallback_note">Tool call failed; retried in plain text</string>
     <string name="logv2_tool_followup_note">Tool results fed back for text reply</string>
+    <string name="logv2_tool_agent_steps" tools:ignore="PluralsCandidate">Proactive lookup: %1$d step(s)</string>
     <string name="logv2_reader_media_image">Image attachment</string>
     <string name="logv2_reader_media_voice">Voice attachment</string>
     <string name="logv2_manage_purge_body">Deletes all saved prompts and replies while keeping stats, trends, and metadata.</string>

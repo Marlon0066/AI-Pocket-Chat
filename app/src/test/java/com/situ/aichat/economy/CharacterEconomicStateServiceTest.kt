@@ -1,7 +1,15 @@
 package com.situ.aichat.economy
 
+import com.situ.aichat.data.local.dao.CurrencyDao
 import com.situ.aichat.data.model.ChatEconomicPressureLevel
+import com.situ.aichat.prompt.saver.CacheDayWindow
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -89,5 +97,33 @@ class CharacterEconomicStateServiceTest {
         assertEquals("收支平衡", ChatEconomicPressureLevel.COMFORTABLE.promptLabel)
         assertEquals("宽裕从容", ChatEconomicPressureLevel.ABUNDANT.promptLabel)
         assertEquals(4, ChatEconomicPressureLevel.entries.size)
+    }
+
+    // ── T1-4：alignToCalendarDay 自然日对齐与默认毫秒语义 ──
+
+    @Test
+    fun calendarDayAlignment_stabilizesArrearsAndEventCutoffsWithinDay_whileDefaultKeepsRollingMillis() = runBlocking {
+        val dao = mockk<CurrencyDao>()
+        val service = CharacterEconomicStateService(dao)
+        val zone = ZoneId.of("Asia/Shanghai")
+        coEvery { dao.characterTransactionsSince(any(), any()) } returns emptyList()
+
+        val morning = LocalDateTime.of(2026, 12, 8, 9, 0).atZone(zone).toInstant().toEpochMilli()
+        val lateNight = LocalDateTime.of(2026, 12, 8, 23, 50).atZone(zone).toInstant().toEpochMilli()
+        val expected30d = CacheDayWindow.startOfCalendarDaysAgo(morning, 30L, zone)
+        val expected7d = CacheDayWindow.startOfCalendarDaysAgo(morning, 7L, zone)
+
+        service.hasRecentArrears("c1", morning, zone, alignToCalendarDay = true)
+        service.hasRecentArrears("c1", lateNight, zone, alignToCalendarDay = true)
+        coVerify(exactly = 2) { dao.characterTransactionsSince("c1", expected30d) }
+
+        service.recentEventSummaries("c1", morning, zone = zone, alignToCalendarDay = true)
+        service.recentEventSummaries("c1", lateNight, zone = zone, alignToCalendarDay = true)
+        coVerify(exactly = 2) { dao.characterTransactionsSince("c1", expected7d) }
+
+        // 默认 alignToCalendarDay = false 保持精确毫秒窗
+        val rolling7d = lateNight - 7L * CharacterEconomicStateService.DAY_MILLIS
+        service.recentEventSummaries("c1", lateNight)
+        coVerify(exactly = 1) { dao.characterTransactionsSince("c1", rolling7d) }
     }
 }

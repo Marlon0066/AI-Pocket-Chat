@@ -108,4 +108,23 @@ class OpenRouterCacheControlTest {
         assertEquals(toolCallOnly, out[4])
         assertEquals(toolResult, out[5])
     }
+
+    @Test
+    fun `同轮多图合并消息_断点挂在末尾Text把前面所有ImageUrl全部罩入缓存前缀`() {
+        val multiImages = ChatMessageDto(
+            role = "user",
+            contentParts = listOf(
+                ChatContentPart.ImageUrl("data:image/jpeg;base64,IMG1"),
+                ChatContentPart.ImageUrl("data:image/jpeg;base64,IMG2"),
+                ChatContentPart.ImageUrl("data:image/jpeg;base64,IMG3"),
+                ChatContentPart.Text("三张照片\n<time>2026-12-07 10:00</time>"),
+            ),
+        )
+        val out = OpenRouterCacheControl.injectBreakpoints(listOf(sys("PREFIX"), multiImages, user("下一轮")))
+        assertEquals(2, countBreakpoints(out))
+        val parts = out[1].contentParts!!
+        assertEquals(4, parts.size)
+        val lastPart = parts.last() as ChatContentPart.Text
+        assertEquals(CacheControlDto.EPHEMERAL, lastPart.cacheControl)
+    }
 }

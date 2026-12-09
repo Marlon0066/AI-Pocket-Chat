@@ -1,6 +1,8 @@
 package com.situ.aichat.data.remote.llm
 
 import com.situ.aichat.data.model.ApiProviderType
+import com.situ.aichat.data.remote.HostNetworkScope
+import com.situ.aichat.data.remote.LocalNetworkPolicy
 import java.net.URI
 
 /**
@@ -73,20 +75,6 @@ object LlmHttp {
     }
 
     /** Keep http (no https upgrade) only for localhost / private LAN / unique-local IPv6. */
-    fun shouldUpgradeInsecureHost(host: String?): Boolean {
-        val h = host?.lowercase()
-        if (h.isNullOrEmpty()) return true
-        if (h == "localhost" || h == "::1" || h.endsWith(".local")) return false
-        val octets = h.split(".")
-        if (octets.size == 4) {
-            val first = octets[0].toIntOrNull()
-            val second = octets[1].toIntOrNull()
-            if (first != null && second != null) {
-                if (first == 127 || first == 10 || (first == 192 && second == 168)) return false
-                if (first == 172 && second in 16..31) return false
-            }
-        }
-        if (h.startsWith("fc") || h.startsWith("fd")) return false
-        return true
-    }
+    fun shouldUpgradeInsecureHost(host: String?): Boolean =
+        LocalNetworkPolicy.classifyHost(host) == HostNetworkScope.PUBLIC
 }

@@ -168,4 +168,47 @@ class CacheBreakAnalyzerTest {
         val cur = shape("ua", listOf("U0", "A1"), listOf(3, 4))
         assertEquals(CacheBreak(CacheBreakKind.HISTORY_WINDOW_SLID, messageIndex = 0, cachedTokensEstimate = 0, totalTokensEstimate = 7), analyze(cur, prev))
     }
+
+    @Test
+    fun t1_11_toolsFingerprintChange_reportsSystemPromptToolsWithZeroCached() {
+        val prev = LogRequestShape("su", listOf("S", "U1"), listOf(100, 10), toolsFingerprint = "fp_tools_a")
+        val cur = LogRequestShape("suau", listOf("S", "U1", "A1", "U2"), listOf(100, 10, 20, 10), toolsFingerprint = "fp_tools_b")
+        assertEquals(
+            CacheBreak(
+                kind = CacheBreakKind.SYSTEM_PROMPT,
+                messageIndex = 0,
+                moduleName = "工具定义",
+                cachedTokensEstimate = 0,
+                totalTokensEstimate = 140,
+            ),
+            analyze(cur, prev),
+        )
+        // 老日志一侧为 null 时不误报
+        val legacyPrev = prev.copy(toolsFingerprint = null)
+        assertEquals(CacheBreakKind.TAIL, analyze(cur, legacyPrev).kind)
+    }
+
+    @Test
+    fun t1_11_adaptedPrefixFingerprintChange_upgradesTailAndSavedBlockToAdaptedPrefix() {
+        val prev = LogRequestShape("su", listOf("S", "U1"), listOf(100, 10), toolsFingerprint = "same", adaptedPrefixFingerprint = "ad_1")
+        val cur = LogRequestShape("suau", listOf("S", "U1", "A1", "U2"), listOf(100, 10, 20, 10), toolsFingerprint = "same", adaptedPrefixFingerprint = "ad_2")
+        assertEquals(
+            CacheBreak(
+                kind = CacheBreakKind.SYSTEM_PROMPT,
+                messageIndex = 0,
+                moduleName = "发送改写",
+                cachedTokensEstimate = 0,
+                totalTokensEstimate = 140,
+            ),
+            analyze(cur, prev),
+        )
+        // SAVED_BLOCK 时同样升级为「发送改写」
+        val prevP4 = LogRequestShape("suas", listOf("S", "U1", "A1", "BLK"), listOf(100, 10, 10, 30), adaptedPrefixFingerprint = "ad_1")
+        val curP4 = LogRequestShape("suas", listOf("S", "U1", "A1", "BLK2"), listOf(100, 10, 10, 30), adaptedPrefixFingerprint = "ad_2")
+        val prevSegs = listOf(seg(CacheSaverLayout.SEGMENT_NAME, 30, "BLK", ContextSegment.POSITION_HISTORY))
+        val res = analyze(curP4, prevP4, emptyList(), prevSegs)
+        assertEquals(CacheBreakKind.SYSTEM_PROMPT, res.kind)
+        assertEquals("发送改写", res.moduleName)
+        assertEquals(0, res.cachedTokensEstimate)
+    }
 }

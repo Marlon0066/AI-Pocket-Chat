@@ -2,6 +2,8 @@ package com.situ.aichat.world.link
 
 import com.situ.aichat.data.local.dao.WorldDao
 import com.situ.aichat.data.local.entity.WorldStateEntity
+import com.situ.aichat.data.model.AppSettings
+import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.work.BackgroundScheduler
 import com.situ.aichat.work.EmbeddingBackfillWorker
 import com.situ.aichat.world.SettlementDay
@@ -42,6 +44,7 @@ class WorldLinkRunnerTest {
     private lateinit var affinityService: WorldAffinityService
     private lateinit var travelService: WorldTravelService
     private lateinit var notifyService: WorldNotifyService
+    private lateinit var settingsRepository: SettingsRepository
     private lateinit var runner: WorldLinkRunner
 
     @Before
@@ -55,7 +58,13 @@ class WorldLinkRunnerTest {
         affinityService = mockk(relaxed = true)
         travelService = mockk(relaxed = true)
         notifyService = mockk(relaxed = true)
-        runner = WorldLinkRunner(worldDao, coordinator, scribe, moodSettler, bulletinService, scheduler, affinityService, travelService, notifyService)
+        settingsRepository = mockk {
+            coEvery { getAppSettings() } returns AppSettings(worldSystemEnabled = true)
+        }
+        runner = WorldLinkRunner(
+            worldDao, coordinator, scribe, moodSettler, bulletinService,
+            scheduler, affinityService, travelService, notifyService, settingsRepository,
+        )
     }
 
     private fun state() = WorldStateEntity(seed = 1L, userTimezoneId = "UTC", createdAt = 0L)
@@ -228,5 +237,14 @@ class WorldLinkRunnerTest {
         runner.runForegroundPass(1_000L) // 不崩
         coVerify(exactly = 1) { coordinator.ensureSettled(1_000L) } // 独立 try/catch·后续照跑
         coVerify(exactly = 1) { bulletinService.refresh(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `卷四 世界总开关关闭_零查worldDao且零副作用`() = runBlocking {
+        coEvery { settingsRepository.getAppSettings() } returns AppSettings(worldSystemEnabled = false)
+        runner.runForegroundPass(1_000L)
+        coVerify(exactly = 0) { worldDao.getState() }
+        coVerify(exactly = 0) { coordinator.ensureSettled(any()) }
+        coVerify(exactly = 0) { notifyService.onAppForeground() }
     }
 }

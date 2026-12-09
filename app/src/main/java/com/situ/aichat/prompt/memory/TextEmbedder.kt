@@ -3,10 +3,16 @@ package com.situ.aichat.prompt.memory
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.nio.LongBuffer
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.ReentrantReadWriteLock
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.sqrt
@@ -16,166 +22,264 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * On-device sentence embedder backed by bge-small-zh-v1.5 (int8 ONNX) via ONNX Runtime.
- *
- * Replaces iOS `NLContextualEmbedding`. GMS-free, fully local. Produces a 512-dim, L2-normalized vector
- * using **CLS pooling** (verified against the real model in Python: related Chinese pairs ≥0.65, unrelated
- * <0.55 — the 0.65 retrieval threshold separates cleanly).
- *
- * Graceful degradation: if the model/vocab asset is missing or the session fails to load, [embed] returns
- * null and the vector-memory layer simply no-ops (mirrors iOS falling back to nil when assets unavailable).
+ * Produces a 512-dim L2-normalized vector (CLS pooling). GMS-free, fully local.
+ * 含文件缓存加载（[OnnxModelFileCache]）、8 槽 LRU 单飞去重、读写锁并发卸载保护。
  */
 @Singleton
-class TextEmbedder @Inject constructor(
-    @ApplicationContext private val context: Context,
+class TextEmbedder internal constructor(
+    private val context: Context,
+    private val customEngineLoader: (() -> EmbedEngine)?,
 ) {
+    @Inject
+    constructor(@ApplicationContext context: Context) : this(context, customEngineLoader = null)
 
-    private class Loaded(
-        val env: OrtEnvironment,
-        val session: OrtSession,
-        val tokenizer: BertTokenizer,
-    )
+    /** 推理引擎内部测试接缝，便于 JVM/Robolectric 确定性压测单飞缓存与读写锁并发释放。 */
+    internal interface EmbedEngine : AutoCloseable {
+        fun embed(text: String): EmbedOutcome
+    }
 
-    @Volatile private var loaded: Loaded? = null
+    private class OrtEmbedEngine(
+        private val env: OrtEnvironment,
+        private val session: OrtSession,
+        private val tokenizer: BertTokenizer,
+    ) : EmbedEngine {
+        override fun embed(text: String): EmbedOutcome {
+            val ids = tokenizer.encode(text, MAX_SEQUENCE_LENGTH)
+            if (ids.size <= 2) return EmbedOutcome.NoContent // 只有 [CLS][SEP]，无实义内容
 
-    /**
-     * 批3 3-8：加载失败计数（旧实现单布尔闩=第一次失败即整进程放弃向量记忆——低内存等瞬态失败被永久化）。
-     * 连续失败满 [MAX_LOAD_FAILURES] 次才闩死；期间每次调用重试加载，成功即清零。
-     *
-     * #2 瞬态/永久分流：只有**永久失败**（asset 缺失/损坏、模型不兼容、原生库缺失）计入本计数；
-     * **瞬态失败**（内存不足 [OutOfMemoryError]）不计入 → 不因一次内存打盹把本进程的向量记忆永久关掉，
-     * 下次调用自然重试（判定见 [isTransientFailure] / [nextLoadFailureCount]）。
-     */
+            val n = ids.size
+            val shape = longArrayOf(1, n.toLong())
+            var idTensor: OnnxTensor? = null
+            var maskTensor: OnnxTensor? = null
+            var typeTensor: OnnxTensor? = null
+            return try {
+                idTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(LongArray(n) { ids[it].toLong() }), shape)
+                maskTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(LongArray(n) { 1L }), shape)
+                typeTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(LongArray(n) { 0L }), shape)
+                val inputs = mapOf("input_ids" to idTensor, "attention_mask" to maskTensor, "token_type_ids" to typeTensor)
+                session.run(inputs).use { result ->
+                    @Suppress("UNCHECKED_CAST")
+                    val lastHidden = result[0].value as Array<Array<FloatArray>> // [1, seq, 512]
+                    EmbedOutcome.Ok(l2Normalize(lastHidden[0][0])) // CLS pooling
+                }
+            } catch (t: Throwable) {
+                Log.e(TAG, "embed failed", t)
+                EmbedOutcome.Failed // 推理异常 = 瞬态，绝不据此写永久哨兵
+            } finally {
+                idTensor?.close()
+                maskTensor?.close()
+                typeTensor?.close()
+            }
+        }
+
+        override fun close() {
+            // 仅关闭 OrtSession，绝不关闭进程全局单例 OrtEnvironment.getEnvironment()。
+            runCatching { session.close() }.onFailure { Log.w(TAG, "ort session close failed: ${it.message}") }
+        }
+    }
+
+    private val sessionLock = ReentrantReadWriteLock()
+    @Volatile private var loadedEngine: EmbedEngine? = null
+    private val sessionGeneration = AtomicLong(0L)
+
+    private val cacheLock = Any()
+    private val outcomeCache = object : LinkedHashMap<String, EmbedOutcome>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, EmbedOutcome>?) = size > OUTCOME_CACHE_CAPACITY
+    }
+    private val inFlight = ConcurrentHashMap<String, CompletableFuture<EmbedOutcome>>()
+    private val trimReleaseExecutor by lazy {
+        Executors.newSingleThreadExecutor { r -> Thread(r, "text-embedder-trim").apply { isDaemon = true } }
+    }
+
+    /** 仅永久失败累加，满 [MAX_LOAD_FAILURES] 次本进程放弃；瞬态失败（OOM）不计入。 */
     @Volatile internal var loadFailures = 0
         private set
-    private val lock = Any()
 
-    /** 加载器最近一次结果（被动记录·**读取绝不触发加载**）——给诊断/状态展示用，绕开 [isAvailable] 会触发懒加载的副作用。 */
+    /** 加载器最近一次结果（被动记录·**读取绝不触发加载**）。 */
     enum class LoadState { NOT_ATTEMPTED, LOADED, FAILED }
 
     private val _loadState = MutableStateFlow(LoadState.NOT_ATTEMPTED)
-    /** #3：可观测的加载状态。`NOT_ATTEMPTED`=尚未成功加载（还没被用到，或失败后仍会重试）·`LOADED`=已就绪·`FAILED`=连续永久失败已放弃。 */
     val loadState: StateFlow<LoadState> = _loadState.asStateFlow()
 
     val isAvailable: Boolean
         get() = ensureLoaded() != null
 
-    /** 嵌入结果三态（图纸件④）：永久不可嵌（[NoContent]）与瞬态失败（[Failed]）必须分开，前者才允许写哨兵。 */
+    /** 嵌入结果三态：永久不可嵌（[NoContent]）与瞬态失败（[Failed]）严格分开。 */
     sealed interface EmbedOutcome {
         class Ok(val vector: FloatArray) : EmbedOutcome
-        /** ≤2 token 无实义内容——永久不可嵌，允许写哨兵。 */
         data object NoContent : EmbedOutcome
-        /** 嵌入器未加载 / 推理异常——瞬态，绝不写哨兵。 */
         data object Failed : EmbedOutcome
     }
 
-    /**
-     * Embed [text] → 512-dim L2-normalized vector, or null if the model is unavailable.
-     * Blocking ONNX inference — call from a background dispatcher.
-     *
-     * 只关心「有没有向量」的调用方用它；要区分**瞬态失败**与**永久不可嵌**（决定能不能写哨兵）的
-     * 走 [embedDetailed]（图纸 2026-09-01 件④）。
-     */
     fun embed(text: String): FloatArray? = (embedDetailed(text) as? EmbedOutcome.Ok)?.vector
 
-    /**
-     * 带失败归因的嵌入（图纸 2026-09-01 件④）：回填路必须据此决定「写永久哨兵」还是「留 NULL 待下轮」——
-     * 二者混为一谈时，一次瞬态推理失败会把那条消息永久钉成「不可嵌入」，向量检索对它永远哑巴。
-     */
+    /** 带失败归因的嵌入（8 槽 LRU + 同句在途单飞 + 读写锁降级；全局锁序严格 `sessionLock → cacheLock`）。 */
     fun embedDetailed(text: String): EmbedOutcome {
-        val l = ensureLoaded() ?: return EmbedOutcome.Failed
-        val ids = l.tokenizer.encode(text, MAX_SEQUENCE_LENGTH)
-        if (ids.size <= 2) return EmbedOutcome.NoContent // 只有 [CLS][SEP]，无实义内容
+        val cacheKey = text.trim()
+        synchronized(cacheLock) { outcomeCache[cacheKey] }?.let { return defensiveCopy(it) }
 
-        val n = ids.size
-        val shape = longArrayOf(1, n.toLong())
-        val idBuf = LongBuffer.wrap(LongArray(n) { ids[it].toLong() })
-        val maskBuf = LongBuffer.wrap(LongArray(n) { 1L })
-        val typeBuf = LongBuffer.wrap(LongArray(n) { 0L })
-
-        var idTensor: OnnxTensor? = null
-        var maskTensor: OnnxTensor? = null
-        var typeTensor: OnnxTensor? = null
-        return try {
-            idTensor = OnnxTensor.createTensor(l.env, idBuf, shape)
-            maskTensor = OnnxTensor.createTensor(l.env, maskBuf, shape)
-            typeTensor = OnnxTensor.createTensor(l.env, typeBuf, shape)
-            val inputs = mapOf(
-                "input_ids" to idTensor,
-                "attention_mask" to maskTensor,
-                "token_type_ids" to typeTensor,
-            )
-            l.session.run(inputs).use { result ->
-                @Suppress("UNCHECKED_CAST")
-                val lastHidden = result[0].value as Array<Array<FloatArray>> // [1, seq, 512]
-                val cls = lastHidden[0][0]                                   // CLS pooling
-                EmbedOutcome.Ok(l2Normalize(cls))
+        val myFuture = CompletableFuture<EmbedOutcome>()
+        val existing = inFlight.putIfAbsent(cacheKey, myFuture)
+        if (existing != null) {
+            val result = try {
+                existing.get()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                EmbedOutcome.Failed
+            } catch (_: Throwable) {
+                EmbedOutcome.Failed
             }
-        } catch (t: Throwable) {
-            Log.e(TAG, "embed failed", t)
-            EmbedOutcome.Failed // 推理异常 = 瞬态，绝不据此写永久哨兵
-        } finally {
-            idTensor?.close()
-            maskTensor?.close()
-            typeTensor?.close()
+            return defensiveCopy(result)
         }
-    }
 
-    private fun ensureLoaded(): Loaded? {
-        loaded?.let { return it }
-        if (loadFailures >= MAX_LOAD_FAILURES) return null
-        synchronized(lock) {
-            loaded?.let { return it }
-            if (loadFailures >= MAX_LOAD_FAILURES) return null
-            try {
-                val modelBytes = context.assets.open(MODEL_PATH).use { it.readBytes() }
-                val vocab = context.assets.open(VOCAB_PATH).bufferedReader().use { reader ->
-                    BertTokenizer.parseVocab(reader.lineSequence())
+        try {
+            sessionLock.readLock().lock()
+            var engine = loadedEngine
+            if (engine == null) {
+                sessionLock.readLock().unlock()
+                sessionLock.writeLock().lock()
+                try {
+                    engine = loadedEngine ?: loadLocked()
+                    if (engine == null) {
+                        myFuture.complete(EmbedOutcome.Failed)
+                        return EmbedOutcome.Failed
+                    }
+                    // 持有写锁时直接获取读锁完成原子锁降级，堵死加载后、推理前被并发卸载的缝隙。
+                    sessionLock.readLock().lock()
+                } finally {
+                    sessionLock.writeLock().unlock()
                 }
-                val env = OrtEnvironment.getEnvironment()
-                val opts = OrtSession.SessionOptions()
-                val session = env.createSession(modelBytes, opts)
-                loaded = Loaded(env, session, BertTokenizer(vocab))
-                loadFailures = 0
-                _loadState.value = LoadState.LOADED
-                Log.i(TAG, "bge-small-zh-v1.5 embedder loaded (vocab=${vocab.size})")
-            } catch (t: Throwable) {
-                // #2 瞬态失败（内存不足）不计入永久放弃闩；永久失败才累加，满 MAX 即置 FAILED（本进程放弃、冷启动重试）。
-                loadFailures = nextLoadFailureCount(loadFailures, t)
-                if (loadFailures >= MAX_LOAD_FAILURES) _loadState.value = LoadState.FAILED
-                val kind = if (isTransientFailure(t)) "transient·不计永久闩" else "permanent"
-                Log.w(TAG, "embedder load failed [$kind] ($loadFailures/$MAX_LOAD_FAILURES) — ${t.message}")
             }
+
+            val gen: Long
+            val outcome = try {
+                gen = sessionGeneration.get()
+                engine.embed(text)
+            } finally {
+                sessionLock.readLock().unlock()
+            }
+
+            if (outcome !is EmbedOutcome.Failed) {
+                synchronized(cacheLock) {
+                    if (sessionGeneration.get() == gen) outcomeCache[cacheKey] = outcome
+                }
+            }
+            inFlight.remove(cacheKey, myFuture)
+            myFuture.complete(outcome)
+            return defensiveCopy(outcome)
+        } finally {
+            inFlight.remove(cacheKey, myFuture)
+            if (!myFuture.isDone) myFuture.complete(EmbedOutcome.Failed)
         }
-        return loaded
     }
 
-    private fun l2Normalize(v: FloatArray): FloatArray {
-        var sum = 0.0
-        for (x in v) sum += x.toDouble() * x.toDouble()
-        val norm = sqrt(sum).toFloat()
-        if (norm <= 0f) return v
-        return FloatArray(v.size) { v[it] / norm }
+    /** 响应系统内存压力回调：仅在真正严重压力下异步切后台写锁释放，主线程 0 ms 阻塞。 */
+    fun onTrimMemory(level: Int) {
+        if (!shouldReleaseForTrimLevel(level)) return
+        if (loadedEngine == null && synchronized(cacheLock) { outcomeCache.isEmpty() }) return
+        trimReleaseExecutor.execute { releaseSessionBlocking() }
     }
+
+    internal fun releaseSessionBlocking() {
+        sessionLock.writeLock().lock()
+        try {
+            sessionGeneration.incrementAndGet()
+            synchronized(cacheLock) { outcomeCache.clear() }
+            val old = loadedEngine
+            loadedEngine = null
+            if (old != null) runCatching { old.close() }.onFailure { Log.w(TAG, "embedder close failed: ${it.message}") }
+            if (_loadState.value == LoadState.LOADED) _loadState.value = LoadState.NOT_ATTEMPTED
+        } finally {
+            sessionLock.writeLock().unlock()
+        }
+    }
+
+    private fun ensureLoaded(): EmbedEngine? {
+        loadedEngine?.let { return it }
+        if (loadFailures >= MAX_LOAD_FAILURES) return null
+        sessionLock.writeLock().lock()
+        return try { loadedEngine ?: loadLocked() } finally { sessionLock.writeLock().unlock() }
+    }
+
+    private fun loadLocked(): EmbedEngine? {
+        loadedEngine?.let { return it }
+        if (loadFailures >= MAX_LOAD_FAILURES) return null
+        return try {
+            val engine = customEngineLoader?.invoke() ?: loadOrtEngine()
+            loadedEngine = engine
+            loadFailures = 0
+            _loadState.value = LoadState.LOADED
+            engine
+        } catch (t: Throwable) {
+            loadFailures = nextLoadFailureCount(loadFailures, t)
+            if (loadFailures >= MAX_LOAD_FAILURES) _loadState.value = LoadState.FAILED
+            val kind = if (isTransientFailure(t)) "transient·不计永久闩" else "permanent"
+            Log.w(TAG, "embedder load failed [$kind] ($loadFailures/$MAX_LOAD_FAILURES) — ${t.message}")
+            null
+        }
+    }
+
+    private fun loadOrtEngine(): EmbedEngine {
+        val modelFile = OnnxModelFileCache.resolveOrExtract(context, MODEL_PATH, VectorMemoryService.MODEL_SIGNATURE)
+        val vocab = context.assets.open(VOCAB_PATH).bufferedReader().use { BertTokenizer.parseVocab(it.lineSequence()) }
+        val intraOpThreads = resolveIntraOpThreads(Runtime.getRuntime().availableProcessors())
+        val env = OrtEnvironment.getEnvironment()
+        val session = OrtSession.SessionOptions().use { opts ->
+            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            opts.setIntraOpNumThreads(intraOpThreads)
+            opts.setInterOpNumThreads(INTER_OP_THREADS)
+            if (modelFile != null) {
+                try {
+                    env.createSession(modelFile.absolutePath, opts)
+                } catch (t: Throwable) {
+                    if (!isTransientFailure(t)) OnnxModelFileCache.invalidate(context, VectorMemoryService.MODEL_SIGNATURE)
+                    throw t
+                }
+            } else {
+                val modelBytes = context.assets.open(MODEL_PATH).use { it.readBytes() }
+                env.createSession(modelBytes, opts)
+            }
+        }
+        val source = if (modelFile != null) "file" else "memory"
+        Log.i(TAG, "bge-small-zh-v1.5 embedder loaded (vocab=${vocab.size}, threads=$intraOpThreads, source=$source)")
+        return OrtEmbedEngine(env, session, BertTokenizer(vocab))
+    }
+
+    private fun defensiveCopy(outcome: EmbedOutcome): EmbedOutcome =
+        if (outcome is EmbedOutcome.Ok) EmbedOutcome.Ok(outcome.vector.copyOf()) else outcome
 
     companion object {
         private const val TAG = "TextEmbedder"
-        private const val MODEL_PATH = "models/bge-small-zh-v1.5/model_quantized.onnx"
-        private const val VOCAB_PATH = "models/bge-small-zh-v1.5/vocab.txt"
+        internal const val MODEL_PATH = "models/bge-small-zh-v1.5/model_quantized.onnx"
+        internal const val VOCAB_PATH = "models/bge-small-zh-v1.5/vocab.txt"
         const val MAX_SEQUENCE_LENGTH = 512
 
-        /** 批3 3-8：连续**永久**加载失败满此数才本进程放弃（防瞬态失败永久化；下次冷启动自然重试）。 */
+        internal const val OUTCOME_CACHE_CAPACITY = 8
+        internal const val MAX_INTRA_OP_THREADS = 4
+        internal const val MIN_INTRA_OP_THREADS = 1
+        internal const val INTER_OP_THREADS = 1
         private const val MAX_LOAD_FAILURES = 3
 
-        /**
-         * #2：本次加载异常是否**瞬态**（内存不足）——瞬态不计入永久放弃闩，下次调用自然重试；
-         * 其余（asset 缺失/损坏 `IOException`、模型不兼容 `OrtException`、原生库缺失 `UnsatisfiedLinkError`）视为永久。
-         * 纯函数（无副作用/无 Android 依赖）便于 T1 断言。
-         */
+        internal fun resolveIntraOpThreads(availableProcessors: Int): Int =
+            (availableProcessors / 2).coerceIn(MIN_INTRA_OP_THREADS, MAX_INTRA_OP_THREADS)
+
+        @Suppress("DEPRECATION")
+        internal fun shouldReleaseForTrimLevel(level: Int): Boolean =
+            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+
         internal fun isTransientFailure(t: Throwable): Boolean =
             t is OutOfMemoryError || t.cause is OutOfMemoryError
 
-        /** #2：给定当前永久失败计数与本次异常，算出新计数（瞬态失败不变·永久失败 +1）。纯函数便于 T1 断言。 */
         internal fun nextLoadFailureCount(current: Int, t: Throwable): Int =
             if (isTransientFailure(t)) current else current + 1
+
+        internal fun l2Normalize(v: FloatArray): FloatArray {
+            var sum = 0.0
+            for (x in v) sum += x.toDouble() * x.toDouble()
+            val norm = sqrt(sum).toFloat()
+            if (norm <= 0f) return v
+            return FloatArray(v.size) { v[it] / norm }
+        }
     }
 }

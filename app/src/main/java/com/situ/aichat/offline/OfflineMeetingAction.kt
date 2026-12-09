@@ -5,6 +5,7 @@ import com.situ.aichat.data.remote.llm.FunctionDefinitionDto
 import com.situ.aichat.data.remote.llm.FunctionParametersDto
 import com.situ.aichat.data.remote.llm.ParameterPropertyDto
 import com.situ.aichat.data.remote.llm.ToolDefinitionDto
+import com.situ.aichat.tooling.MarkerJson
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -69,7 +70,7 @@ data class OfflineMeetingAction(
                             "invitation" to ParameterPropertyDto("string", "Your invitation message in character voice (e.g., 走吧，我知道一家新开的咖啡厅很不错~)"),
                             "hidden_tension" to ParameterPropertyDto(
                                 "string",
-                                "A short unspoken inner state the character secretly carries into this meeting, in character voice, one sentence. Examples: '她今天其实有点心事没说'; '你昨天没回消息她一直在意'; '他今天收到一个让他犹豫的消息，想找你聊但又不好直说'; '她偷偷带了一件小礼物，但还没想好什么时候拿出来'. This will NOT be shown to the user. It must not be mentioned directly in the invitation text. It is a hidden seed that should naturally surface during the meeting (not before round 4) but never be fully resolved in the first reply.",
+                                "A short unspoken inner state the character secretly carries into this meeting, in character voice, one sentence. Examples: '她今天其实有点心事没说'; '你昨天没回消息她一直在意'; '他今天收到一个让他犹豫的消息，想找你聊但又不好直说'; '她偷偷带了一件小礼物，但还没想好什么时候拿出来'. This will NOT be shown to the user. It must not be mentioned directly in the invitation text. It is a hidden seed that should naturally surface during the meeting but never be fully resolved in the first reply.",
                             ),
                             "tension_hint" to ParameterPropertyDto(
                                 "string",
@@ -144,12 +145,11 @@ data class OfflineMeetingAction(
             - 对方连续两次婉拒之后，不要再发起邀约——改用文字自然地表达想念或一点点遗憾，等对方主动提起再约。
         """.trimIndent()
 
-        /** 工具模式：要求模型调 suggest_offline_meeting 工具、严禁正文「表演」工具调用（1:1 iOS）。 */
+        /** 工具模式：要求模型调 suggest_offline_meeting 工具、严禁正文「表演」工具调用（单轨无暗号兜底）。 */
         val TOOL_CALLING_PROMPT: String = """
             【线下见面规则】
             当你要邀请用户线下见面时，必须调用 suggest_offline_meeting 工具。
             绝不要在回复中用文字描述邀请（如"发出了一张线下见面邀请"），系统不会识别纯文字邀请。
-            上下文中出现的 <recent_offline_events> / <current_state> 等 XML 标签是系统元数据，不要模仿或复读。
 
             **严禁用以下任何方式在回复正文中"表演"工具调用**（这是模型最常见的错误，
             会直接作为聊天气泡显示给用户，体验非常差）：
@@ -158,8 +158,6 @@ data class OfflineMeetingAction(
             - 自然语言描述工具参数（如"我要调用 suggest_offline_meeting，参数是..."）
 
             要么**真正调用工具**，要么**完全不邀约**（继续正常聊天）。
-
-            如果工具调用确实不可用，在回复末尾使用此文本标记：[offline_invite|地点|活动|邀约台词]
         """.trimIndent() + "\n\n" + INFORMED_INVITE_RULES
 
         /** 暗号降级模式：在回复末尾附 [offline_invite|…] 文本标记（与 [inviteRegex] 强耦合·1:1 iOS）。 */
@@ -254,6 +252,10 @@ data class OfflineMeetingAction(
         /** 匹配任意 [系统记录：…] 标签（兜底清除，1:1 iOS sysRecordAnyRegex）。 */
         private val sysRecordAnyRegex = Regex("""\[系统记录：[^\]]*\]""")
 
+        /** 剥除正文里被 LLM 回声复述的 `[系统记录：…]` 标签（工具调用路与无头恢复路共用单源）。 */
+        fun stripSystemRecordEchoes(text: String): String =
+            if (!text.contains("[系统记录：")) text else sysRecordAnyRegex.replace(text, "").trim()
+
         /** JSON 兜底解码器：lenient + 忽略未知键；snake_case 字段由 [OfflineActionFallbackJson] 的 @SerialName 映射。 */
         private val fallbackJson = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -305,9 +307,9 @@ data class OfflineMeetingAction(
             // 清除所有残留 [系统记录：…] 标签（含 markerStart/End 回声）
             cleanText = sysRecordAnyRegex.replace(cleanText, "")
 
-            // ④ JSON 兜底（仍未命中时）：从正文提取 JSON 对象的邀约/结束数据，并倒序移除其文本
+            // ④ JSON 兜底（仍未命中时）：在 cleanText 上提取 JSON 对象并倒序移除，避免与原文下标错位。
             if (ranged.isEmpty()) {
-                val jsonFallback = parseJSONFallback(response)
+                val jsonFallback = parseJSONFallback(cleanText)
                 for ((range, action) in jsonFallback) ranged.add(range.first to action)
                 for ((range, _) in jsonFallback.asReversed()) {
                     if (range.last < cleanText.length) cleanText = cleanText.removeRange(range)
@@ -320,7 +322,7 @@ data class OfflineMeetingAction(
 
         /**
          * 从文本提取 JSON 格式的线下邀约/结束数据（兜底路径，1:1 iOS `parseJSONFallback`）。
-         * 简单非嵌套花括号匹配；解码成功且 type ∈ {offline_invite, offline_end} 才生成动作。
+         * 使用 [MarkerJson.matchingBraceEnd] 配平嵌套花括号与字符串转义；解码成功且 type ∈ {offline_invite, offline_end} 才生成动作。
          * 返回 (在原文中的闭区间, 操作)，供上层倒序清理正文。
          */
         private fun parseJSONFallback(text: String): List<Pair<IntRange, OfflineMeetingAction>> {
@@ -329,8 +331,11 @@ data class OfflineMeetingAction(
             while (searchStart < text.length) {
                 val open = text.indexOf('{', searchStart)
                 if (open < 0) break
-                val close = text.indexOf('}', open + 1)
-                if (close < 0) break
+                val close = MarkerJson.matchingBraceEnd(text, open)
+                if (close < 0) {
+                    searchStart = open + 1
+                    continue
+                }
 
                 val jsonStr = text.substring(open, close + 1)
                 val invite = runCatching {

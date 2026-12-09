@@ -1,12 +1,26 @@
 package com.situ.aichat.data.remote.llm.tooldetection
 
 import com.situ.aichat.data.model.ApiProviderType
+import com.situ.aichat.data.model.CapabilitySupportState
+import com.situ.aichat.data.model.ToolSupportLevel
+import com.situ.aichat.data.remote.llm.ApiConfigValues
 import com.situ.aichat.data.remote.llm.ProbeMaxTokensDialect
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -116,5 +130,106 @@ class ToolCallingDetectorTest {
             assertEquals(2, calls)
         }
         Unit
+    }
+
+    // ── T1-9（E13）：HTTP 分类、续传必带 tools、DeepSeek 思考探针 max_tokens=1024 + 方言 ──
+
+    private val wireJson = Json { ignoreUnknownKeys = true; explicitNulls = false }
+
+    private fun stubClient(
+        recordedBodies: MutableList<String>,
+        responses: ArrayDeque<Pair<Int, String>>,
+    ): OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val req = chain.request()
+            val buf = Buffer()
+            req.body?.writeTo(buf)
+            recordedBodies += buf.readUtf8()
+            val (code, body) = responses.removeFirst()
+            Response.Builder()
+                .request(req)
+                .protocol(Protocol.HTTP_1_1)
+                .code(code)
+                .message("HTTP $code")
+                .body(body.toResponseBody("application/json".toMediaType()))
+                .build()
+        }
+        .build()
+
+    @Test fun classifier_distinguishes_ok_unsupported_and_unknown() {
+        assertEquals(ToolProbeHttpKind.OK, ToolProbeHttpClassifier.classify(200))
+        assertEquals(ToolProbeHttpKind.UNSUPPORTED, ToolProbeHttpClassifier.classify(400))
+        assertEquals(ToolProbeHttpKind.UNSUPPORTED, ToolProbeHttpClassifier.classify(422))
+        for (code in listOf(401, 402, 403, 408, 425, 429, 500, 502, 503)) {
+            assertEquals("HTTP $code 必须判 UNKNOWN", ToolProbeHttpKind.UNKNOWN, ToolProbeHttpClassifier.classify(code))
+        }
+    }
+
+    @Test fun openai_detector_returns_unknown_on_401_and_sends_tools_in_followup() = runBlocking {
+        val cfg = ApiConfigValues(ApiProviderType.OPENAI_COMPATIBLE, "k", "https://api.example.com/v1", "gpt-4o")
+
+        // 401 鉴权错 → UNKNOWN，绝不写死 UNSUPPORTED
+        val bodies401 = mutableListOf<String>()
+        val res401 = OpenAiCompatibleToolDetector().detect(
+            cfg, false,
+            stubClient(bodies401, ArrayDeque(listOf(401 to """{"error":"bad key"}"""))),
+            wireJson,
+        )
+        assertEquals(ToolSupportLevel.UNKNOWN, res401.level)
+
+        // 正常两步：followUpBody 必带 tools
+        val bodiesOk = mutableListOf<String>()
+        val resOk = OpenAiCompatibleToolDetector().detect(
+            cfg, false,
+            stubClient(bodiesOk, ArrayDeque(listOf(200 to """{"choices":[]}""", 200 to """{"choices":[]}"""))),
+            wireJson,
+        )
+        assertEquals(ToolSupportLevel.FULL, resOk.level)
+        assertEquals(2, bodiesOk.size)
+        assertNotNull("followUpBody 必须携带 tools", wireJson.parseToJsonElement(bodiesOk[1]).jsonObject["tools"])
+
+        // 续传 400 → BASIC；续传 401 → UNKNOWN
+        val resBasic = OpenAiCompatibleToolDetector().detect(
+            cfg, false,
+            stubClient(mutableListOf(), ArrayDeque(listOf(200 to """{}""", 400 to """{"error":"bad tool role"}"""))),
+            wireJson,
+        )
+        assertEquals(ToolSupportLevel.BASIC, resBasic.level)
+
+        val resFollowUnknown = OpenAiCompatibleToolDetector().detect(
+            cfg, false,
+            stubClient(mutableListOf(), ArrayDeque(listOf(200 to """{}""", 401 to """{"error":"auth"}"""))),
+            wireJson,
+        )
+        assertEquals(ToolSupportLevel.UNKNOWN, resFollowUnknown.level)
+    }
+
+    @Test fun deepseek_detector_uses_1024_max_tokens_dialect_and_sends_tools_in_second() = runBlocking {
+        val cfg = ApiConfigValues(ApiProviderType.DEEPSEEK, "k", "https://api.deepseek.com/v1", "deepseek-reasoner")
+        val firstResp = """{"choices":[{"message":{"content":"","reasoning_content":"step","tool_calls":[{"id":"c1","type":"function","function":{"name":"test_ping","arguments":"{}"}}]}}]}"""
+        val bodies = mutableListOf<String>()
+        val res = DeepSeekToolDetector().detect(
+            cfg, true,
+            stubClient(
+                bodies,
+                ArrayDeque(
+                    listOf(
+                        200 to """{}""", // baseline step 1
+                        200 to """{}""", // baseline step 2
+                        200 to firstResp, // deepseek thinking step 1
+                        200 to """{}""", // deepseek thinking step 2
+                    ),
+                ),
+            ),
+            wireJson,
+        )
+        assertEquals(ToolSupportLevel.FULL, res.level)
+        assertEquals(CapabilitySupportState.SUPPORTED, res.thinkingState)
+        assertEquals(4, bodies.size)
+        val deepFirst = wireJson.parseToJsonElement(bodies[2]).jsonObject
+        assertEquals(DeepSeekToolDetector.THINKING_PROBE_MAX_TOKENS, deepFirst["max_tokens"]?.jsonPrimitive?.int)
+        assertEquals(1024, deepFirst["max_tokens"]?.jsonPrimitive?.int)
+        val deepSecond = wireJson.parseToJsonElement(bodies[3]).jsonObject
+        assertNotNull("DeepSeek 续传必须携带 tools", deepSecond["tools"])
     }
 }

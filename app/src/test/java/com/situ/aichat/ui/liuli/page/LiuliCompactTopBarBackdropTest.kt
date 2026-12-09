@@ -23,6 +23,7 @@ import com.situ.aichat.ui.designsystem.assertContrast
 import com.situ.aichat.ui.designsystem.over
 import com.situ.aichat.ui.liuli.designsystem.LiuliOnGlassLight
 import com.situ.aichat.ui.liuli.glass.LiuliGlassRole
+import com.situ.aichat.ui.liuli.home.liuliMomentsOverDarkBackdrop
 import com.situ.aichat.ui.liuli.glass.liuliFrostedTint
 import com.situ.aichat.ui.liuli.glass.liuliHazeOpticalResponse
 import com.situ.aichat.ui.liuli.glass.liuliHazeRecipe
@@ -80,6 +81,34 @@ class LiuliCompactTopBarBackdropTest {
         // ⑤ 卡滚出顶栏 65% 以上（底缘 ≤ barBottom * 0.35 = 70）
         assertFalse(liuliOverlapsDarkCard(collapsed = true, cardTopInRootPx = -500f, cardBottomInRootPx = 70f, barBottomInRootPx = barBottom))
         assertFalse(liuliOverlapsDarkCard(collapsed = true, cardTopInRootPx = -650f, cardBottomInRootPx = -50f, barBottomInRootPx = barBottom))
+    }
+
+    @Test fun overlapsDarkCard_worldSystemDisabledShortCircuitsEvenWithStaleCoords() {
+        val barBottom = 200f
+        // 模拟动态页在后台栈被关闭世界总开关时可能残留的历史重叠坐标 (120..720)
+        val staleTop = 120f
+        val staleBottom = 720f
+        assertTrue(liuliOverlapsDarkCard(collapsed = true, cardTopInRootPx = staleTop, cardBottomInRootPx = staleBottom, barBottomInRootPx = barBottom))
+        assertFalse(
+            "世界总开关关闭时即便残留旧坐标，生产门控函数也必须短路返回 false",
+            liuliMomentsOverDarkBackdrop(
+                worldSystemEnabled = false,
+                collapsed = true,
+                heroTopPx = staleTop,
+                heroBottomPx = staleBottom,
+                barBottomPx = barBottom,
+            ),
+        )
+        assertTrue(
+            "世界总开关开启时生产门控函数保留原重叠加固判定",
+            liuliMomentsOverDarkBackdrop(
+                worldSystemEnabled = true,
+                collapsed = true,
+                heroTopPx = staleTop,
+                heroBottomPx = staleBottom,
+                barBottomPx = barBottom,
+            ),
+        )
     }
 
     @Test fun lightCompactTopBarBoost_meetsContrastOverDeepSpaceCardColors() {

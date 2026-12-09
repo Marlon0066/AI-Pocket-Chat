@@ -16,4 +16,6 @@ internal fun buildCalendarAwarenessContent(ctx: PromptBuilder.BuildContext): Str
         upcomingEvents = ctx.calendarUpcomingEvents,
         userName = ctx.resolvedUserName,
         toolCallingEnabled = ctx.toolCallingEnabled,
+        isOfflineMode = ctx.scene == PromptScene.OFFLINE_MEETING,
+        isVoiceCall = ctx.voiceCall,
     )

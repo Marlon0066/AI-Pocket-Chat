@@ -110,4 +110,36 @@ class HotSessionPolicyTest {
         assertFalse(HotSessionPolicy.isOverBudget(belowTokens, cfg))
         assertTrue(HotSessionPolicy.isOverBudget(atTokens, cfg))
     }
+
+    @Test
+    fun `estimateHistoryTokens_最近3张图按1500视觉Token估算_第4张更早图按摘要文本估算`() {
+        val images = (1..4).map { i ->
+            MessageEntity(
+                messageUUID = "img-$i",
+                conversationUuid = "conv1",
+                roleRaw = "user",
+                content = "[图片]",
+                timestamp = i.toLong(),
+                imageRelativePath = "/img/$i.jpg",
+                mediaMemorySummary = "一只趴在窗台的橘猫",
+            )
+        }
+        val tokens = HotSessionPolicy.estimateHistoryTokens(images)
+        // 最近 3 张 = 3 * 1500 = 4500；最早 1 张退化文本「发送了一张图片：一只趴在窗台的橘猫」(17 字 ≈ 17 tokens)
+        assertTrue("应大于 4500 且远小于 6000，实测 $tokens", tokens in 4510..4600)
+    }
+
+    @Test
+    fun `T1_10_isOverBudget_计入overheadTokens在正负1Token边界精确触发`() {
+        val cfg = config(model = "qwen2.5-32k")
+        // 32_768 * 0.65 = 21_299
+        assertEquals(21_299, HotSessionPolicy.effectiveTokenBudget(cfg, knownContextLength = 32_768))
+        val history15k = listOf(msg("m1", "汉".repeat(15_000)))
+        assertEquals(15_000, HotSessionPolicy.estimateHistoryTokens(history15k))
+
+        // 15_000 + 6_298 = 21_298 < 21_299 → 不超限
+        assertFalse(HotSessionPolicy.isOverBudget(history15k, cfg, knownContextLength = 32_768, overheadTokens = 6_298))
+        // 15_000 + 6_299 = 21_299 ≥ 21_299 → 精确触发
+        assertTrue(HotSessionPolicy.isOverBudget(history15k, cfg, knownContextLength = 32_768, overheadTokens = 6_299))
+    }
 }

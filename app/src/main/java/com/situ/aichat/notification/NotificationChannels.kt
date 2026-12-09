@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
 import com.situ.aichat.R
+import java.lang.ref.WeakReference
+import java.util.Locale
 
 /**
  * 通知渠道(P6.1a)。Android 8+ 必须先建渠道再发通知——在 [com.situ.aichat.AIChatApplication.onCreate]
@@ -87,7 +89,36 @@ object NotificationChannels {
      */
     val SILENT_CHANNELS = setOf(VOICE_CALL, STORY_GENERATING, BACKUP, ECONOMY)
 
+    private class ChannelCacheEntry(
+        val appContextRef: WeakReference<Context>,
+        val localeKey: String,
+    )
+
+    @Volatile
+    private var lastCreated: ChannelCacheEntry? = null
+    private val createLock = Any()
+
+    private fun localeKey(context: Context): String =
+        "${context.resources?.configuration?.locales?.toLanguageTags().orEmpty()}|${Locale.getDefault().toLanguageTag()}"
+
+    internal fun resetCacheForTest() {
+        lastCreated = null
+    }
+
     fun ensureCreated(context: Context) {
+        val appKey = context.applicationContext ?: context
+        val key = localeKey(context)
+        val cached = lastCreated
+        if (cached != null && cached.appContextRef.get() === appKey && cached.localeKey == key) return
+        synchronized(createLock) {
+            val again = lastCreated
+            if (again != null && again.appContextRef.get() === appKey && again.localeKey == key) return
+            createAllChannels(context)
+            lastCreated = ChannelCacheEntry(WeakReference(appKey), key)
+        }
+    }
+
+    private fun createAllChannels(context: Context) {
         val manager = NotificationManagerCompat.from(context)
         val companion = NotificationChannelCompat.Builder(
             COMPANION,

@@ -12,7 +12,7 @@
 [#E1] 开会（5月31日 14:00~15:00 · A会议室）
 
 【日历操作】
-当阿哲需要你帮忙管理日历事件时，在回复末尾、[mood:…] 标签之前，追加一条操作指令。用上面列表里的编号（如 #E1）引用已有事件。
+当阿哲需要你帮忙管理日历事件时，在回复末尾追加一条操作指令。用上面列表里的编号（如 #E1）引用已有事件。
 支持的操作：
 [CALENDAR_ACTION]{"action":"create_event","title":"标题","startDate":"ISO日期","endDate":"ISO日期","notes":"备注","location":"地点"}[/CALENDAR_ACTION]
 [CALENDAR_ACTION]{"action":"update_event","ref":"#E1","title":"新标题","startDate":"新时间"}[/CALENDAR_ACTION]

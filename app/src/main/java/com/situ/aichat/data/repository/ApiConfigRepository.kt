@@ -4,6 +4,9 @@ import android.util.Log
 import com.situ.aichat.data.local.dao.ApiConfigDao
 import com.situ.aichat.data.local.entity.ApiConfigEntity
 import com.situ.aichat.data.local.entity.audioInputMode
+import com.situ.aichat.data.local.entity.detectedStreamingToolSupport
+import com.situ.aichat.data.local.entity.detectedThinkingToolSupport
+import com.situ.aichat.data.local.entity.detectedToolSupportLevel
 import com.situ.aichat.data.local.entity.effectiveIsThinkingModel
 import com.situ.aichat.data.local.entity.effectiveAudioInputEnabled
 import com.situ.aichat.data.local.entity.effectiveToolCallingEnabled
@@ -18,16 +21,19 @@ import com.situ.aichat.data.model.ThinkingBudgetSupport
 import com.situ.aichat.data.model.ApiProviderType
 import com.situ.aichat.data.model.AudioInputMode
 import com.situ.aichat.data.model.KnownModelCapabilityTable
+import com.situ.aichat.data.model.CapabilitySupportState
 import com.situ.aichat.data.model.MaxOutputLength
 import com.situ.aichat.data.model.ThinkingBudgetLevel
 import com.situ.aichat.data.model.ThinkingModelMode
 import com.situ.aichat.data.model.ToolCallingMode
+import com.situ.aichat.data.model.ToolSupportLevel
 import com.situ.aichat.data.model.guardedProbeWriteback
 import com.situ.aichat.data.model.VisionMode
 import com.situ.aichat.data.remote.llm.ApiBalanceResult
 import com.situ.aichat.data.remote.llm.ApiBalanceService
 import com.situ.aichat.data.remote.llm.ApiConfigValues
 import com.situ.aichat.data.remote.llm.CapabilityDetector
+import com.situ.aichat.data.remote.llm.ToolRejectionMemory
 import com.situ.aichat.security.ApiKeyStore
 import com.situ.aichat.share.ApiConfigShareCodec
 import kotlinx.coroutines.flow.Flow
@@ -58,7 +64,10 @@ class ApiConfigRepository @Inject constructor(
     private val capabilityDetector: CapabilityDetector,
     private val balanceService: ApiBalanceService,
     private val functionRouter: ApiFunctionRouter,
+    private val toolRejectionMemory: ToolRejectionMemory,
 ) {
+    internal constructor(dao: ApiConfigDao, keyStore: ApiKeyStore, capabilityDetector: CapabilityDetector, balanceService: ApiBalanceService, functionRouter: ApiFunctionRouter) :
+        this(dao, keyStore, capabilityDetector, balanceService, functionRouter, ToolRejectionMemory())
     fun observeAll(): Flow<List<ApiConfigEntity>> = dao.observeAll()
     fun observeActive(): Flow<ApiConfigEntity?> = dao.observeActive()
 
@@ -98,6 +107,7 @@ class ApiConfigRepository @Inject constructor(
             return AddConfigOutcome(null, ConfigSaveResult.DB_FAILED)
         }
         if (makeActive) setActive(uuid)
+        toolRejectionMemory.clear(baseUrl, modelName)
         return AddConfigOutcome(uuid, ConfigSaveResult.SUCCESS)
     }
 
@@ -166,6 +176,8 @@ class ApiConfigRepository @Inject constructor(
         runCatching { dao.update(updated) }.getOrElse {
             return UpdateConfigOutcome(ConfigSaveResult.DB_FAILED, false)
         }
+        toolRejectionMemory.clear(existing.baseURL, existing.modelName)
+        toolRejectionMemory.clear(trimmedUrl, trimmedModel)
         return UpdateConfigOutcome(ConfigSaveResult.SUCCESS, inputChanged)
     }
 
@@ -282,20 +294,17 @@ class ApiConfigRepository @Inject constructor(
         }
 
         if (entity.toolCallingMode == ToolCallingMode.AUTO) {
+            toolRejectionMemory.clear(entity.baseURL, entity.modelName)
             val modelLower = entity.modelName.lowercase()
             val shouldProbeThinkingTools =
                 entity.copy(detectedThinkingModelType = thinkingType).effectiveIsThinkingModel() ||
                     modelLower.contains("reasoner") || modelLower.contains("thinking")
             val result = capabilityDetector.detectToolCallingSupport(probe, shouldProbeThinkingTools)
-            dao.updateToolDetection(
-                uuid = uuid,
-                levelRaw = result.level.raw,
-                familyRaw = result.protocolFamily.raw,
-                streamingRaw = result.streamingState.raw,
-                thinkingRaw = result.thinkingState.raw,
-                summary = result.summary,
-                checkedAt = result.checkedAt,
-            )
+            if (result.level != ToolSupportLevel.UNKNOWN || entity.detectedToolSupportLevel == ToolSupportLevel.UNKNOWN) {
+                val streaming = if (result.streamingState == CapabilitySupportState.UNKNOWN && entity.detectedStreamingToolSupport != CapabilitySupportState.UNKNOWN) entity.detectedStreamingToolSupport else result.streamingState
+                val thinking = if (shouldProbeThinkingTools && result.thinkingState == CapabilitySupportState.UNKNOWN && entity.detectedThinkingToolSupport != CapabilitySupportState.UNKNOWN) entity.detectedThinkingToolSupport else result.thinkingState
+                dao.updateToolDetection(uuid, result.level.raw, result.protocolFamily.raw, streaming.raw, thinking.raw, result.summary, result.checkedAt)
+            }
         }
 
         // 官方元数据在场时**不跑视觉探针**：它比探针可靠（探针把任何 400 都读成「不支持」，而中转站

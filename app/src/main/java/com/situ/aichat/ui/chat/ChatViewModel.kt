@@ -7,9 +7,10 @@ import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.situ.aichat.data.calendar.CalendarAction
 import com.situ.aichat.data.calendar.CalendarReader
 import com.situ.aichat.data.calendar.CalendarWriter
+import com.situ.aichat.data.calendar.PendingCalendarActionStore
+import com.situ.aichat.data.calendar.PendingCalendarItem
 import com.situ.aichat.data.local.dao.GiftDao
 import com.situ.aichat.data.local.dao.MeetingAppointmentDao
 import com.situ.aichat.data.local.entity.MeetingAppointmentEntity
@@ -132,9 +133,13 @@ class ChatViewModel @Inject constructor(
     private val scheduleDao: ScheduleDao,
     private val calendarReader: CalendarReader,
     private val calendarWriter: CalendarWriter,
+    private val pendingCalendarActionStore: PendingCalendarActionStore,
     private val llmClient: LlmClient,
+    private val toolRejectionMemory: com.situ.aichat.data.remote.llm.ToolRejectionMemory,
+    private val agentTurnLoop: AgentTurnLoop,
     private val vectorMemory: VectorMemoryService,
     private val imageMemorySummaryService: ImageMemorySummaryService,
+    private val turnVisionBridge: TurnVisionBridge,
     private val worldBookPromptService: com.situ.aichat.worldbook.WorldBookPromptService,
     private val worldChatContextProvider: com.situ.aichat.world.link.WorldChatContextProvider,
     private val memoryService: MemoryService,
@@ -451,8 +456,10 @@ class ChatViewModel @Inject constructor(
         conversationRepo = conversationRepo,
         characterRepo = characterRepo,
         conversationUuid = conversationUuid,
+        writeScope = chatTurnScope,
+        pendingStore = pendingCalendarActionStore,
     )
-    val pendingCalendarActions: StateFlow<List<CalendarAction>> = calendarHandler.pendingCalendarActions
+    val pendingCalendarActions: StateFlow<List<PendingCalendarItem>> = calendarHandler.pendingCalendarActions
     val calendarToast: StateFlow<CalendarToast?> = calendarHandler.calendarToast
 
     // MARK: - AI 回复投递层（刀7·已抽到 ChatReplyDeliverer，VM 持有并委托；打字/递送/视图可见/错误态注入，公开 API 不变）
@@ -620,6 +627,7 @@ class ChatViewModel @Inject constructor(
         notificationNavigator = notificationNavigator,
         contextLog = contextLog,
         arriveOffline = offlineController::arriveAtAppointment,
+        writeScope = chatTurnScope,
     )
 
     // 公开面薄委托（ChatScreen 直接调；完整语义见 ChatMeetingController 各方法 KDoc）。
@@ -761,6 +769,9 @@ class ChatViewModel @Inject constructor(
             isDelivering = _isDelivering,
             hotSessionTurnLoader = hotSessionTurnLoader,
             hotSessionCoordinator = hotSessionCoordinator,
+            turnVisionBridge = turnVisionBridge,
+            toolRejectionMemory = toolRejectionMemory,
+            agentTurnLoop = agentTurnLoop,
         )
     }
 
@@ -825,6 +836,8 @@ class ChatViewModel @Inject constructor(
             errorFlow = _error,
             isDelivering = _isDelivering,
             replyTarget = _replyTarget,
+            infoToastFlow = _infoToast,
+            shouldDeferImageSummary = { image.visionMode.value == com.situ.aichat.data.local.entity.ChatVisionMode.BRIDGE_VISION },
         )
     }
     private val assistantTurnController: AssistantTurnController get() = assistantTurnControllerLazy.value
@@ -841,6 +854,7 @@ class ChatViewModel @Inject constructor(
         appContext = appContext,
         apiConfigRepo = apiConfigRepo,
         functionRouter = apiFunctionRouter,
+        infoToastFlow = _infoToast,
     )
     fun regenerate() = assistantTurnController.regenerate()
 

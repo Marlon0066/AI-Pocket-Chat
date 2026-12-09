@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  允许私有局域网与本机回环明文 HTTP（如家里 Ollama/LM Studio http://192.168.x.x:11434）。
+  Android XML domain-config 不支持 CIDR 网段，故在系统层放开 base-config，
+  公网零明文安全边界由全 App 唯一 OkHttp 出口的 LocalNetworkGuardInterceptor（应用+网络双拦截器）
+  与 LlmHttp.shouldUpgradeInsecureHost 双重硬锁死。
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration" />
+</network-security-config>

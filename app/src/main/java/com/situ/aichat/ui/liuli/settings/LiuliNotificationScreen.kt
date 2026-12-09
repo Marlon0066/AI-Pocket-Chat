@@ -80,6 +80,7 @@ fun LiuliNotificationScreen(
     val characters by viewModel.characters.collectAsStateWithLifecycle()
     val disabledIds by viewModel.disabledCharacterIds.collectAsStateWithLifecycle()
     val calendarMode by viewModel.calendarReminderMode.collectAsStateWithLifecycle()
+    val worldSystemEnabled by viewModel.worldSystemEnabled.collectAsStateWithLifecycle()
     val worldTier by viewModel.worldNotificationTier.collectAsStateWithLifecycle()
     val economyTier by viewModel.economyTier.collectAsStateWithLifecycle()
     val milestoneEnabled by viewModel.milestoneEnabled.collectAsStateWithLifecycle()
@@ -114,6 +115,7 @@ fun LiuliNotificationScreen(
         quietHoursEnabled = quietHoursEnabled,
         quietHoursStart = quietHoursStart,
         quietHoursEnd = quietHoursEnd,
+        worldSystemEnabled = worldSystemEnabled,
         worldTier = worldTier,
         calendarMode = calendarMode,
         economyTier = economyTier,
@@ -175,6 +177,7 @@ internal fun LiuliNotificationContent(
     batteryExempt: Boolean = true,
     onRequestBatteryExemption: () -> Unit = {},
     onOpenAutoStart: () -> Unit = {},
+    worldSystemEnabled: Boolean = false,
     worldTier: String = AppSettings.WORLD_NOTIFICATION_GENTLE,
     other: LiuliOtherNotificationsState = LiuliOtherNotificationsState(),
     onSetWorldTier: (String) -> Unit = {},
@@ -232,12 +235,14 @@ internal fun LiuliNotificationContent(
                         endMinute = quietHoursEnd,
                         onClick = { showQuietSheet = true },
                     )
-                    worldNotificationGroup(
-                        tier = worldTier,
-                        enabled = globalEnabled,
-                        disabledReason = disabledReason,
-                        onSelect = onSetWorldTier,
-                    )
+                    if (worldSystemEnabled) {
+                        worldNotificationGroup(
+                            tier = worldTier,
+                            enabled = globalEnabled,
+                            disabledReason = disabledReason,
+                            onSelect = onSetWorldTier,
+                        )
+                    }
                     calendarModeGroup(calendarMode, onSetCalendarMode)
                     economyGroup(economyTier, onSetEconomyTier)
                     OtherNotificationsGroup(

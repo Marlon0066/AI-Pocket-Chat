@@ -1,5 +1,7 @@
 package com.situ.aichat.widget
 
+import android.appwidget.AppWidgetManager
+import android.content.Context
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 
@@ -9,4 +11,19 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
  */
 class MomentFeedGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = MomentFeedGlanceWidget()
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        WidgetActiveRegistry.setActive(WidgetKind.MOMENT, true)
+    }
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+        if (appWidgetIds.isNotEmpty()) WidgetActiveRegistry.setActive(WidgetKind.MOMENT, true)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        WidgetActiveRegistry.setActive(WidgetKind.MOMENT, false)
+    }
 }

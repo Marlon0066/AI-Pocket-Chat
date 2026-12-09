@@ -130,7 +130,16 @@ fun rememberMicPermissionState(): MicPermissionState {
             Toast.makeText(context, R.string.voice_message_permission_needed, Toast.LENGTH_SHORT).show()
         }
     }
-    return MicPermissionState(granted = granted, request = { launcher.launch(Manifest.permission.RECORD_AUDIO) })
+    return MicPermissionState(
+        granted = granted,
+        request = {
+            try {
+                launcher.launch(Manifest.permission.RECORD_AUDIO)
+            } catch (_: IllegalStateException) {
+                // 旋屏或离场瞬间 launcher 可能已反注册，安全忽略。
+            }
+        },
+    )
 }
 
 /**

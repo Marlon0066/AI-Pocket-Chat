@@ -54,13 +54,18 @@ internal fun ChatImageBubble(
     onLongClick: () -> Unit,
     a11yDescription: String? = null,
 ) {
-    val path = thumbnailPath ?: imagePath
     // 三态而非两态：`produceState` 的 producer 在合成之后才启动，若把「还没加载完」与「文件没了」并成
-    // 同一个 else 分支，**每个图片气泡至少有一帧显示「图片已失效」**（缓存未命中时还要读盘解码，更久）。
-    val state by produceState<ImageLoadState>(initialValue = ImageLoadState.Loading, path) {
-        value = ContentImageStore.load(path, ContentImageStore.THUMBNAIL_EDGE)
-            ?.let { ImageLoadState.Ready(it) }
-            ?: ImageLoadState.Missing
+    // 同一个 else 分支，**每个图片气泡至少有一帧显示「图片已失效」**。
+    // 卷一 E14：若缩略图文件缺失但原图存在，自动回退加载原图 `imagePath`，不误报「图片已失效」。
+    val state by produceState<ImageLoadState>(initialValue = ImageLoadState.Loading, thumbnailPath, imagePath) {
+        val primary = thumbnailPath ?: imagePath
+        val loaded = ContentImageStore.load(primary, ContentImageStore.THUMBNAIL_EDGE)
+            ?: if (thumbnailPath != null && imagePath != null && imagePath != thumbnailPath) {
+                ContentImageStore.load(imagePath, ContentImageStore.THUMBNAIL_EDGE)
+            } else {
+                null
+            }
+        value = loaded?.let { ImageLoadState.Ready(it) } ?: ImageLoadState.Missing
     }
 
     Box(

@@ -47,7 +47,7 @@ internal fun WidgetSurface(onBodyClick: Action, content: @Composable () -> Unit)
     }
 }
 
-/** 纯函数（P1-32）：显示 dp × 屏幕密度 → 解码目标像素。密度感知，固定值在高密度机（小米 14 ≈2.875）会欠采样发糊。 */
+/** 纯函数（P1-32）：显示 dp × 屏幕密度 → 解码目标像素。密度感知，固定值在高密度机（高密度机 ≈2.875）会欠采样发糊。 */
 internal fun widgetTargetPx(displayDp: Float, density: Float): Int =
     ceil(displayDp * density).toInt().coerceAtLeast(1)
 

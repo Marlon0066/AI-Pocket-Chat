@@ -1,13 +1,18 @@
 package com.situ.aichat.util
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import kotlin.random.Random
 
 /**
@@ -74,5 +79,61 @@ class ContentImageSizeClampTest {
         assertTrue("必须仍返回一张能解出来的图", out.isNotEmpty())
         val decoded = android.graphics.BitmapFactory.decodeByteArray(out, 0, out.size)
         assertTrue("缩到底线就收手，不该缩成 0", decoded.width >= 1 && decoded.height >= 1)
+    }
+
+    // ---------- T1-6：损坏输入短路 / 流式两遍采样解码 / 透明 PNG 垫白底 ----------
+
+    @Test
+    fun `损坏字节流 decodeSampled 直接返回 null 不抛错`() {
+        val corrupt = byteArrayOf(0x01, 0x02, 0x03, 0x04)
+        assertNull(ImageScaler.decodeSampled(corrupt, 1024))
+        assertNull(ImageScaler.decodeSampled({ ByteArrayInputStream(corrupt) }, 1024))
+    }
+
+    @Test
+    fun `流式两遍采样解码返回原始宽高并按需降采样`() {
+        val big = Bitmap.createBitmap(800, 400, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+        val pngBytes = ByteArrayOutputStream().use { out ->
+            big.compress(Bitmap.CompressFormat.PNG, 100, out)
+            out.toByteArray()
+        }
+        big.recycle()
+
+        var opens = 0
+        val sampled = ImageScaler.decodeSampled(
+            openStream = {
+                opens++
+                ByteArrayInputStream(pngBytes)
+            },
+            maxEdge = 400,
+        )
+        assertEquals(2, opens)
+        assertEquals(800, sampled?.sourceWidth)
+        assertEquals(400, sampled?.sourceHeight)
+        assertEquals(400, sampled?.bitmap?.width)
+        assertEquals(200, sampled?.bitmap?.height)
+    }
+
+    @Test
+    fun `透明 PNG 经 flattenAlphaOnWhite 与 JPEG 压缩后透明背景变白而非发黑`() {
+        val transparent = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        transparent.eraseColor(Color.TRANSPARENT)
+        transparent.setPixel(16, 16, Color.BLACK)
+
+        val flattened = ImageScaler.flattenAlphaOnWhite(transparent)
+        val corner = flattened.getPixel(0, 0)
+        assertEquals("透明角落应铺为纯白", Color.WHITE, corner)
+        assertEquals("中心不透明黑像素保持黑", Color.BLACK, flattened.getPixel(16, 16))
+        assertEquals("铺白底后必须清除 alpha 标记避免后续重复分配拷贝", false, flattened.hasAlpha())
+        assertTrue("再次调用 flattenAlphaOnWhite 应零拷贝原样返回同一实例", ImageScaler.flattenAlphaOnWhite(flattened) === flattened)
+
+        // 走 encodeClamped 编码成 JPEG 后回读，角落像素仍应接近纯白（亮度 > 240），而非发黑（< 20）
+        val jpeg = ContentImageStore.encodeClamped(transparent)
+        val decoded = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+        val jpegCorner = decoded.getPixel(0, 0)
+        assertTrue(
+            "JPEG 透明区域垫白底后红绿蓝通道应 > 240，实测 R=${Color.red(jpegCorner)}",
+            Color.red(jpegCorner) > 240 && Color.green(jpegCorner) > 240 && Color.blue(jpegCorner) > 240,
+        )
     }
 }

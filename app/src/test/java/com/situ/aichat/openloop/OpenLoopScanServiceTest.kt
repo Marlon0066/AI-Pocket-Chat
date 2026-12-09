@@ -167,6 +167,17 @@ class OpenLoopScanServiceTest {
         assertTrue("loops 空 → 直通空", OpenLoopScanService.excludeLedgerEchoes(emptyList(), listOf("x")).isEmpty())
     }
 
+    @Test fun `T1-3 excludeLedgerEchoes 六字以上子串去重且短串不误杀`() {
+        val loops = listOf(
+            loop("lSuper", content = "周六和小雨一起去美术馆看画展顺便喝咖啡"), // 包含完整账本（len≥6）→ 剔除
+            loop("lSub", content = "去美术馆看画展"),                              // 被账本包含且长度 6 → 剔除
+            loop("lShort", content = "去看画展"),                                 // 长度 4 (<6) → 不误杀
+            loop("lOther", content = "阿远周三体检结果"),                          // 无关 → 保留
+        )
+        val out = OpenLoopScanService.excludeLedgerEchoes(loops, listOf("周六和小雨一起去美术馆看画展"))
+        assertEquals(listOf("lShort", "lOther"), out.map { it.uuid })
+    }
+
     // ── parseScanResult 容错矩阵（T1-2/3·E7） ──
 
     @Test fun `parse 剥 json 围栏`() {

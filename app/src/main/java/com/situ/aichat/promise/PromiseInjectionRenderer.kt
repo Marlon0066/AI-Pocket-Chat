@@ -3,6 +3,7 @@ package com.situ.aichat.promise
 import com.situ.aichat.data.local.entity.PromiseEntity
 import com.situ.aichat.data.local.entity.PromiseSource
 import com.situ.aichat.data.local.entity.PromiseStatus
+import com.situ.aichat.prompt.saver.CacheDayWindow
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -27,7 +28,10 @@ object PromiseInjectionRenderer {
     /** 已了结约定注入上限（图纸 §3.3-B）。 */
     const val RESOLVED_CAP = 5
 
-    /** 已了结约定注入窗口（7 天·图纸 §3.3-B）。 */
+    /** 已了结约定注入窗口（7 天，按自然日对齐）。 */
+    const val RESOLVED_WINDOW_DAYS = 7L
+
+    /** 已了结约定注入窗口（7 天·图纸 §3.3-B，保留供外部引用）。 */
     const val RESOLVED_WINDOW_MS = 7L * 24 * 60 * 60 * 1000
 
     // 只含数字/字面量、无 locale 敏感符号 → Locale.ROOT 恒输出 ASCII 数字（照 DateFormatters 范式·防非拉丁数字设备）。
@@ -42,8 +46,8 @@ object PromiseInjectionRenderer {
         // open 组：dueAtMillis 非空者在前按 dueAtMillis 升序，其后 null-due 按 createdAtMillis 升序；软上限取前 20。
         val open = numberedOpen(rows)
 
-        // 已结组：statusRaw != open 且 resolvedAtMillis ≥ now − 7 天，按 resolvedAtMillis 降序取前 5。
-        val cutoff = now - RESOLVED_WINDOW_MS
+        // 已结组：statusRaw != open 且 resolvedAtMillis ≥ 7 个自然日前零点，按 resolvedAtMillis 降序取前 5。
+        val cutoff = CacheDayWindow.startOfCalendarDaysAgo(now, RESOLVED_WINDOW_DAYS, zone)
         val resolved = rows
             .filter { it.statusRaw != PromiseStatus.OPEN && (it.resolvedAtMillis ?: Long.MIN_VALUE) >= cutoff }
             .sortedByDescending { it.resolvedAtMillis }

@@ -61,6 +61,10 @@ interface WorldSocialDao {
     @Query("SELECT * FROM world_relationship_event WHERE pairKey = :pairKey ORDER BY happenedAt ASC")
     suspend fun eventsForPair(pairKey: String): List<WorldRelationshipEventEntity>
 
+    /** 批量取多对角色的事件历史（按发生先后；上层请经 [eventsByPairs] 切片调用以守 SQLite 999 变量上限）。 */
+    @Query("SELECT * FROM world_relationship_event WHERE pairKey IN (:pairKeys) ORDER BY happenedAt ASC")
+    suspend fun eventsForPairs(pairKeys: List<String>): List<WorldRelationshipEventEntity>
+
     /** 按 uuid 取单条事件（W4 幂等门：落任何事件前先查·已存在则整事件跳过·图纸 §3.4）。 */
     @Query("SELECT * FROM world_relationship_event WHERE uuid = :uuid")
     suspend fun eventByUuid(uuid: String): WorldRelationshipEventEntity?
@@ -94,4 +98,23 @@ interface WorldSocialDao {
     /** 删角色 → 清该 id 发起或作为对象的关系事件（无 FK·走仓库层事务）。 */
     @Query("DELETE FROM world_relationship_event WHERE actorId = :id OR targetId = :id")
     suspend fun deleteEventsFor(id: String)
+}
+
+internal const val WORLD_SOCIAL_IN_CHUNK_SIZE = 500
+
+/**
+ * 批量按对键加载关系事件并分组：空集短路零查库，超过 [WORLD_SOCIAL_IN_CHUNK_SIZE] 自动切片避开 minSdk 29 SQLite 999 变量上限，
+ * 每组内部保持 `happenedAt ASC` 原序。
+ */
+internal suspend fun WorldSocialDao.eventsByPairs(
+    pairKeys: Collection<String>,
+): Map<String, List<WorldRelationshipEventEntity>> {
+    if (pairKeys.isEmpty()) return emptyMap()
+    val unique = pairKeys.distinct()
+    val all = if (unique.size <= WORLD_SOCIAL_IN_CHUNK_SIZE) {
+        eventsForPairs(unique)
+    } else {
+        unique.chunked(WORLD_SOCIAL_IN_CHUNK_SIZE).flatMap { eventsForPairs(it) }
+    }
+    return all.groupBy { it.pairKey }
 }

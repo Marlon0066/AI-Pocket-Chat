@@ -199,4 +199,28 @@ class LlmClientDialectWiringTest {
         }
         assertEquals(1, requests.size)
     }
+
+    @Test
+    fun `空tools列表与孤立toolChoice绝不写入请求体_非空tools正常携带`() = runBlocking {
+        val sampleTool = ToolDefinitionDto(
+            type = "function",
+            function = FunctionDefinitionDto("ping", "ping", FunctionParametersDto("object", emptyMap(), emptyList())),
+        )
+        val client = clientResponding(
+            200 to sseBody("ok"),
+            200 to completionJson("done", "stop"),
+            200 to completionJson("withTools", "stop"),
+        )
+        client.streamChat(messages = msgs(), config = config, tools = emptyList(), toolChoice = "none").toList()
+        client.completion(messages = msgs(), config = config, tools = emptyList(), toolChoice = "none")
+        client.completion(messages = msgs(), config = config, tools = listOf(sampleTool), toolChoice = "none")
+
+        assertEquals(3, requests.size)
+        assertFalse("空 tools 列表绝不可发送 tools 字段：${requests[0]}", requests[0].contains("\"tools\""))
+        assertFalse("无 tools 时绝不可发送孤立 tool_choice：${requests[0]}", requests[0].contains("\"tool_choice\""))
+        assertFalse("completion 空 tools 绝不可发送 tools：${requests[1]}", requests[1].contains("\"tools\""))
+        assertFalse("completion 无 tools 绝不可发送孤立 tool_choice：${requests[1]}", requests[1].contains("\"tool_choice\""))
+        assertTrue("非空 tools 正常携带 tools：${requests[2]}", requests[2].contains("\"tools\""))
+        assertTrue("非空 tools 正常携带 tool_choice：${requests[2]}", requests[2].contains("\"tool_choice\":\"none\""))
+    }
 }

@@ -2,6 +2,8 @@ package com.situ.aichat.ui.chat
 
 import com.situ.aichat.data.calendar.CalendarAction
 import com.situ.aichat.data.calendar.CalendarActionType
+import com.situ.aichat.data.model.MeetingCandidate
+import com.situ.aichat.data.model.MeetingCandidateIntent
 import com.situ.aichat.offline.OfflineMeetingAction
 import com.situ.aichat.offline.OfflineMeetingActionType
 import com.situ.aichat.promise.PromiseToolAction
@@ -159,14 +161,58 @@ class AssistantResponsePreprocessorTest {
         assertTrue(r.promiseMarkerActions.isEmpty())
     }
 
-    @Test fun follow_up_needed_for_promise_only_but_skipped_when_offline_card_present() {
-        // 只调了约定工具、正文空 → 要去取一段正文（否则回合没有气泡）。
+    @Test fun follow_up_needed_for_promise_futureMeeting_and_blank_endMeeting() {
+        // 只调了约定工具、正文空 → 要去取一段正文。
         assertTrue(AssistantResponsePreprocessor.needsTextFollowUp(emptyList(), emptyList(), listOf(record())))
-        // 线下卡在场且无日历 → 卡即回复，约定动作静默记账，不额外要文字。
-        assertFalse(AssistantResponsePreprocessor.needsTextFollowUp(emptyList(), listOf(suggest("公园", "散步")), listOf(record())))
+        // 仅 SUGGEST_MEETING 卡片即完整回复 → 不需要续轮。
+        assertFalse(AssistantResponsePreprocessor.needsTextFollowUp(emptyList(), listOf(suggest("公园", "散步"))))
+        // 空白正文的 END_MEETING → 必须续轮补写告别戏。
+        assertTrue(AssistantResponsePreprocessor.needsTextFollowUp(emptyList(), listOf(end())))
+        // SUGGEST_MEETING 混调约定 → 需续轮。
+        assertTrue(AssistantResponsePreprocessor.needsTextFollowUp(emptyList(), listOf(suggest("公园", "散步")), listOf(record())))
+        // 仅未来约定候选 → 需续轮。
+        val meeting = MeetingCandidate(intent = MeetingCandidateIntent.NEW, rawWhen = "周六", activity = "看展", location = "美术馆")
+        assertTrue(AssistantResponsePreprocessor.needsTextFollowUp(emptyList(), emptyList(), emptyList(), listOf(meeting)))
         // 日历 + 约定 → 仍要。
         assertTrue(AssistantResponsePreprocessor.needsTextFollowUp(listOf(calendar()), emptyList(), listOf(record())))
-        // 尾参缺省 = 旧公式逐字节等价（既有四例已覆盖，这里再钉一次空约定动作的等价性）。
         assertFalse(AssistantResponsePreprocessor.needsTextFollowUp(emptyList(), emptyList(), emptyList()))
+    }
+
+    @Test fun preprocess_strips_isolated_sysrecord_even_when_no_offline_actions() {
+        val raw = "嗯嗯好的[系统记录：线下见面结束（约20分钟），两人回到了线上聊天]"
+        val r = AssistantResponsePreprocessor.preprocess(raw, emptyList(), false, true)
+        assertTrue(r.offlineActions.isEmpty())
+        assertEquals("嗯嗯好的", r.responseAfterOffline)
+        assertFalse(r.responseAfterOffline.contains("[系统记录"))
+    }
+
+    @Test fun hasVisibleProse_detects_tag_only_empty_responses() {
+        assertFalse(AssistantResponsePreprocessor.hasVisibleProse("", isOfflineMode = false))
+        assertFalse(AssistantResponsePreprocessor.hasVisibleProse("   \n ", isOfflineMode = false))
+        assertFalse(AssistantResponsePreprocessor.hasVisibleProse("[mood:😊|green|开心]", isOfflineMode = false))
+        assertFalse(AssistantResponsePreprocessor.hasVisibleProse("【系统说明】时间锚【/系统说明】", isOfflineMode = false))
+        assertTrue(AssistantResponsePreprocessor.hasVisibleProse("好呀[mood:😊|green|开心]", isOfflineMode = false))
+        assertTrue(AssistantResponsePreprocessor.hasVisibleProse("[场景：公园]\n[对话]再见啦[/对话]", isOfflineMode = true))
+    }
+
+    @Test fun t1_12_structured_tool_call_branch_still_strips_system_record_echoes() {
+        val raw = "好呀，已经帮你记下来啦～[系统记录：阿哲送出礼物 | 名称=咖啡 | 分量=小礼]"
+        val rCal = AssistantResponsePreprocessor.preprocess(
+            fullResponse = raw,
+            toolCalendarActions = listOf(calendar()),
+            hasOfflineMeetingToolCall = false,
+            allowOfflineSuggestions = true,
+        )
+        assertEquals("好呀，已经帮你记下来啦～", rCal.responseAfterOffline)
+        assertFalse(rCal.responseAfterOffline.contains("[系统记录"))
+
+        val rOff = AssistantResponsePreprocessor.preprocess(
+            fullResponse = "晚安啦[系统记录：线下见面结束（约20分钟），两人回到了线上聊天]",
+            toolCalendarActions = emptyList(),
+            hasOfflineMeetingToolCall = true,
+            allowOfflineSuggestions = true,
+        )
+        assertEquals("晚安啦", rOff.responseAfterOffline)
+        assertFalse(rOff.responseAfterOffline.contains("[系统记录"))
     }
 }

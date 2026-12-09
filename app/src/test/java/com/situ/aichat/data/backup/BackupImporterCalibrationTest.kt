@@ -66,6 +66,7 @@ class BackupImporterCalibrationTest {
             settingsRepo = mockk(relaxed = true),
             mediaRestorer = BackupMediaRestorer(ctx), // 真件（只落盘不碰库）：空包无媒体条目 → 一次都不会被调用
             archetypeCalibrator = calibrator,
+            overwriteMediaCollector = mockk(relaxed = true),
         )
     }
 

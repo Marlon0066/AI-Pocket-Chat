@@ -2,16 +2,23 @@ package com.situ.aichat.world.link
 
 import androidx.room.Room
 import com.situ.aichat.data.local.AppDatabase
+import com.situ.aichat.data.local.dao.WorldDao
+import com.situ.aichat.data.local.dao.WorldSocialDao
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.WorldMemoryEntity
 import com.situ.aichat.data.local.entity.WorldRelationshipEntity
+import com.situ.aichat.data.local.entity.WorldRelationshipEventEntity
 import com.situ.aichat.data.local.entity.WorldStateEntity
 import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.prompt.memory.TextEmbedder
 import com.situ.aichat.prompt.memory.VectorMemoryService
 import com.situ.aichat.util.StringListJson
+import com.situ.aichat.world.WorldIds
+import com.situ.aichat.world.social.WorldRelationshipBeats
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.spyk
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertNull
@@ -52,7 +59,8 @@ class WorldChatContextProviderTest {
     private fun char(uuid: String, joined: Boolean = true) =
         CharacterEntity(uuid = uuid, name = uuid, creationDate = 0L, joinedWorld = joined)
 
-    private fun settings(rel: Boolean = true) = AppSettings(worldRelationshipsEnabled = rel)
+    private fun settings(rel: Boolean = true, worldOn: Boolean = true) =
+        AppSettings(worldSystemEnabled = worldOn, worldRelationshipsEnabled = rel)
 
     private fun seedState() = runBlocking { db.worldDao().upsertState(WorldStateEntity(seed = 1L, userTimezoneId = "UTC", createdAt = 0L)) }
 
@@ -132,5 +140,79 @@ class WorldChatContextProviderTest {
         val out = provider.forTurn(char("me"), "找猫", settings(rel = true))!!
         assertTrue("余弦 1.0≥0.65 → 相关入选", out.contains("相关记忆"))
         assertTrue("余弦 0.0<0.65 → 无关不入", !out.contains("无关记忆"))
+    }
+
+    // MARK: - 性能卷一 T2-4（E10）：多边单次批查 eventsForPairs + rel_compact / 7 天窗过滤 + 0 边短路
+
+    @Test
+    fun `E10 多边走单次 eventsForPairs 批查并过滤 rel_compact 与 7 天窗外事件`() = runBlocking {
+        seedState()
+        seedEdgeAndPeer("me", "peerA")
+        seedEdgeAndPeer("me", "peerB")
+        val pairA = WorldIds.pairKey("me", "peerA")
+        val pairB = WorldIds.pairKey("me", "peerB")
+        val now = nowMs
+        db.worldSocialDao().upsertEvents(
+            listOf(
+                WorldRelationshipEventEntity(
+                    uuid = "ev-a-old", pairKey = pairA, actorId = "me", targetId = "peerA",
+                    kindRaw = WorldRelationshipBeats.OUTING, summary = "十天前去郊游",
+                    happenedAt = now - 10L * 86_400_000L, settledAt = now,
+                ),
+                WorldRelationshipEventEntity(
+                    uuid = "ev-a-recent", pairKey = pairA, actorId = "me", targetId = "peerA",
+                    kindRaw = WorldRelationshipBeats.OUTING, summary = "两天前一起喝咖啡",
+                    happenedAt = now - 2L * 86_400_000L, settledAt = now,
+                ),
+                WorldRelationshipEventEntity(
+                    uuid = "ev-a-compact", pairKey = pairA, actorId = "me", targetId = "peerA",
+                    kindRaw = WorldRelationshipBeats.COMPACT, summary = "结痂摘要不应盖过实事",
+                    happenedAt = now - 1L * 86_400_000L, settledAt = now,
+                ),
+                WorldRelationshipEventEntity(
+                    uuid = "ev-b-expired", pairKey = pairB, actorId = "me", targetId = "peerB",
+                    kindRaw = WorldRelationshipBeats.HELP, summary = "九天前帮忙搬家",
+                    happenedAt = now - 9L * 86_400_000L, settledAt = now,
+                ),
+            ),
+        )
+
+        val spySocialDao: WorldSocialDao = spyk(db.worldSocialDao())
+        val spiedProvider = WorldChatContextProvider(
+            db.worldDao(), spySocialDao, db.worldMemoryDao(), db.characterDao(), embedder, vectorService,
+        )
+
+        val out = spiedProvider.forTurn(char("me"), "", settings(rel = true))!!
+        coVerify(exactly = 1) { spySocialDao.eventsForPairs(any()) }
+        coVerify(exactly = 0) { spySocialDao.eventsForPair(any()) }
+        assertTrue("peerA 应选中 7 天内最新非 compact 事件", out.contains("两天前一起喝咖啡"))
+        assertTrue("rel_compact 应被过滤", !out.contains("结痂摘要不应盖过实事"))
+        assertTrue("peerB 超过 7 天窗外事件应被过滤", !out.contains("九天前帮忙搬家"))
+    }
+
+    @Test
+    fun `E10 零边短路绝不调用 eventsForPairs`() = runBlocking {
+        seedState()
+        val spySocialDao: WorldSocialDao = spyk(db.worldSocialDao())
+        val spiedProvider = WorldChatContextProvider(
+            db.worldDao(), spySocialDao, db.worldMemoryDao(), db.characterDao(), embedder, vectorService,
+        )
+
+        assertNull(spiedProvider.forTurn(char("me"), "", settings(rel = true)))
+        coVerify(exactly = 0) { spySocialDao.eventsForPairs(any()) }
+        coVerify(exactly = 0) { spySocialDao.eventsForPair(any()) }
+    }
+
+    @Test
+    fun `卷四 门0世界总开关关_返回null且零查worldDao零嵌向量`() = runBlocking {
+        seedState(); seedEdgeAndPeer("me", "peer")
+        val spyWorldDao: WorldDao = spyk(db.worldDao())
+        val spiedProvider = WorldChatContextProvider(
+            spyWorldDao, db.worldSocialDao(), db.worldMemoryDao(), db.characterDao(), embedder, vectorService,
+        )
+
+        assertNull(spiedProvider.forTurn(char("me"), "找猫", settings(rel = true, worldOn = false)))
+        coVerify(exactly = 0) { spyWorldDao.getState() }
+        coVerify(exactly = 0) { embedder.embed(any()) }
     }
 }

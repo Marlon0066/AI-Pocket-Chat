@@ -13,7 +13,7 @@ import org.junit.runner.RunWith
 /**
  * P1-3 启动宏基准（量化 Baseline Profile 前后）：
  * `./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest`，对比两测试的
- * timeToInitialDisplayMs 中位数。AVD 数字仅方向性（suppressErrors=EMULATOR）；正式量化在小米 14 真机批。
+ * timeToInitialDisplayMs 中位数。AVD 数字仅方向性（suppressErrors=EMULATOR）；正式量化在高密度真机测试。
  */
 @RunWith(AndroidJUnit4::class)
 class StartupBenchmarks {

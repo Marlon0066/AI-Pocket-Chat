@@ -133,8 +133,14 @@ internal class RelationshipAnalysisTrigger(
 
     // MARK: - 关系评估触发（对齐 iOS ChatViewModel+Growth.swift 关系段）
 
-    /** AI 回复完成后：递增 relationshipMessageCount，再检查关系评估保底触发。 */
-    fun incrementRelationshipRoundAndCheck(characterUuid: String, settings: AppSettings, userName: String, trace: LogTrace? = null) {
+    /** AI 回复完成后：递增 relationshipMessageCount，再检查关系评估保底触发；[deferPrefixWrite] 为真时仅计数不中途触发 LLM。 */
+    fun incrementRelationshipRoundAndCheck(
+        characterUuid: String,
+        settings: AppSettings,
+        userName: String,
+        trace: LogTrace? = null,
+        deferPrefixWrite: Boolean = false,
+    ) {
         if (!settings.relationshipAutoAdvanceEnabled) return
         scope.launch(trace ?: EmptyCoroutineContext) {
             // relationshipMessageCount 每条消息写 → 每角色写锁内重读最新+1 列级写回，防与成长/结构化递增及分析回写互相覆盖。
@@ -144,6 +150,7 @@ internal class RelationshipAnalysisTrigger(
                 characterRepo.updateRelationshipMessageCount(characterUuid, newCount)
                 c.copy(relationshipMessageCount = newCount)
             } ?: return@launch
+            if (deferPrefixWrite) return@launch
             checkRelationshipFallbackTrigger(characterUuid, character, settings, userName)
         }
     }

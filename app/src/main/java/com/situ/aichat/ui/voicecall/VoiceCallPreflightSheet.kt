@@ -50,6 +50,7 @@ import com.situ.aichat.R
 import com.situ.aichat.ui.components.AppMotion
 import com.situ.aichat.ui.components.CharacterAvatar
 import com.situ.aichat.ui.designsystem.Palette
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -240,6 +241,7 @@ fun rememberPreflightVoiceCallStarter(
         { conversationUuid, characterUuid ->
             scope.launch {
                 val info = preflightVm.check(characterUuid)
+                ensureActive()
                 if (info == null) innerStarter(conversationUuid, characterUuid)
                 else pending = PendingPreflightSheet(conversationUuid, characterUuid, info)
             }

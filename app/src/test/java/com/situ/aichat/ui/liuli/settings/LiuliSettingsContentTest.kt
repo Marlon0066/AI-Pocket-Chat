@@ -50,7 +50,7 @@ class LiuliSettingsContentTest {
     private val configuredLabel = mutableStateOf("deepseek-chat")
     private val batteryExempt = mutableStateOf(true)
 
-    private fun show() {
+    private fun show(worldOn: Boolean = true) {
         compose.setContent {
             AIPocketChatTheme(darkTheme = false, skin = AppSkin.LIULI) {
                 CompositionLocalProvider(LocalAppHaptics provides mockk<AppHaptics>(relaxed = true)) {
@@ -64,6 +64,7 @@ class LiuliSettingsContentTest {
                             memoryPreset = MemoryPreset.BALANCED,
                             enabledWorldBookCount = 2,
                             companionActiveCount = 4,
+                            worldSystemEnabled = worldOn,
                             notificationsEnabled = true,
                             activeNotifCategoryCount = 8,
                         ),
@@ -185,5 +186,20 @@ class LiuliSettingsContentTest {
         compose.onNodeWithContentDescription("清除搜索").performClick()
         compose.waitForIdle()
         header("互动与陪伴").performScrollTo().assertExists()
+    }
+
+    @Test fun 卷四_世界系统关闭时隐藏世界行且搜索世界命中日常陪伴() {
+        show(worldOn = false)
+        // 主列表隐藏「世界」入口
+        compose.onNode(hasText("世界", substring = false) and hasClickAction() and !hasSetTextAction()).assertDoesNotExist()
+        // 搜索「世界」不返回 WORLD 入口，精准命中「日常陪伴」并展示命中关键词副标
+        searchField().performTextReplacement("世界")
+        compose.waitForIdle()
+        row("日常陪伴").assertExists()
+        compose.onNode(hasText("世界", substring = false) and hasClickAction() and !hasSetTextAction()).assertDoesNotExist()
+        row("日常陪伴").performClick()
+        compose.waitForIdle()
+        assertEquals(1, opened[SettingsHubEntry.COMPANION] ?: 0)
+        assertEquals(0, opened[SettingsHubEntry.WORLD] ?: 0)
     }
 }

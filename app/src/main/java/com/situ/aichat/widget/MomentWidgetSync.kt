@@ -1,41 +1,71 @@
 package com.situ.aichat.widget
 
+import android.content.Context
 import com.situ.aichat.data.repository.MomentRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 最新动态（朋友圈）小组件的响应式同步桥（13.9b，仿 [PetWidgetSync]）：App 级一处观察「最新角色帖」单行流
- * （只观察 moment_post 一张表·图纸 2026-09-03 §3.4），当**最新角色帖**变化（新帖到达 / 被删）时 nudge 小组件重渲染。
- *
- * 只观察「最新角色帖身份」变化（uuid+内容+时间戳），**不**观察相对时间的纯流逝——那交给小组件渲染时按当前时间
- * 重算 + [com.situ.aichat.work.WidgetRefreshWorker] 每 30 分定期兜底（用户拍板的刷新策略：事件驱动 + 现算 + 定期）。
- * [drop] 跳过首帧，[distinctUntilChanged] 去抖。由 [com.situ.aichat.ui.AppViewModel] 在 init 调 [start] 一次。
+ * 最新动态（朋友圈）小组件的响应式同步桥（13.9b）：按 [WidgetActiveRegistry] 动态门控——
+ * 桌面未摆放组件时零 Room 订阅，运行期中途新增立即接入观察，删完最后一个立即退订释放。
  */
 @Singleton
-class MomentWidgetSync @Inject constructor(
+class MomentWidgetSync private constructor(
     private val momentRepository: MomentRepository,
     private val updater: MomentWidgetUpdater,
+    private val appContext: Context?,
+    private val activeFlow: Flow<Boolean>,
+    private val scope: CoroutineScope,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    @Volatile private var started = false
+    @Inject constructor(
+        @ApplicationContext context: Context,
+        momentRepository: MomentRepository,
+        updater: MomentWidgetUpdater,
+    ) : this(
+        momentRepository, updater, context,
+        WidgetActiveRegistry.observe(WidgetKind.MOMENT),
+        CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    )
+
+    internal constructor(
+        momentRepository: MomentRepository,
+        updater: MomentWidgetUpdater,
+        activeFlow: Flow<Boolean>,
+        scope: CoroutineScope,
+    ) : this(momentRepository, updater, null, activeFlow, scope)
+
+    private val started = AtomicBoolean(false)
 
     /** 幂等启动；由 [com.situ.aichat.ui.AppViewModel] 在 init 调用一次。 */
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun start() {
-        if (started) return
-        started = true
+        if (!started.compareAndSet(false, true)) return
         scope.launch {
-            momentRepository.observeLatestCharacterPost()
-                .map { post -> post?.let { Identity(it.uuid, it.content, it.timestamp) } }
+            appContext?.let {
+                WidgetActiveRegistry.refreshFromSystem(it, WidgetKind.MOMENT, MomentFeedGlanceWidgetReceiver::class.java)
+            }
+            activeFlow
                 .distinctUntilChanged()
-                .drop(1)
+                .flatMapLatest { active ->
+                    if (!active) emptyFlow()
+                    else momentRepository.observeLatestCharacterPost()
+                        .map { post -> post?.let { Identity(it.uuid, it.content, it.timestamp) } }
+                        .distinctUntilChanged()
+                        .drop(1)
+                }
                 .collect { updater.refresh() }
         }
     }

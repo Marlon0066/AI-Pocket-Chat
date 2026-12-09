@@ -41,6 +41,8 @@ data class AppSettings(
 
     /** 向量检索余弦阈值（整数百分比 0-100，0=关闭）。对齐 iOS：默认 65（= 0.65）。 */
     val vectorSearchThreshold: Int = 65,
+    /** 卷三轻量 Agent 自主翻看历史与照片总开关（默认开启，随备份往返）。 */
+    val agentHistoryRecallEnabled: Boolean = DEFAULT_AGENT_HISTORY_RECALL,
 
     // 世界书触发设置（WB7c·契约 FABLE5_WORLDBOOK_PROPOSAL.md §12.7；2026-11-25 1A 拍板默认开递归3轮+扫4条）
     /** 世界书扫描深度：回看最近 N 条消息找关键词（默认 4 条）。 */
@@ -59,6 +61,8 @@ data class AppSettings(
     val worldInfoMatchWholeWords: Boolean = false,
 
     // 世界系统（W1·契约 FABLE5_WORLD_SYSTEM_PROPOSAL.md；≠ 上方「世界书」）。逻辑消费在 W2+，本块只存储。
+    /** 世界系统一键总开关（性能优化卷四·默认关闭；关闭后隐藏入口、零后台开销、100% 保留已有数据）。 */
+    val worldSystemEnabled: Boolean = DEFAULT_WORLD_SYSTEM_ENABLED,
     /** 鲜活度三档（省/标准/豪华·契约 §7.A）：合法值 [WORLD_VIVIDNESS_LITE]/[WORLD_VIVIDNESS_STANDARD]/[WORLD_VIVIDNESS_RICH]，默认标准。 */
     val worldVividnessTier: String = WORLD_VIVIDNESS_STANDARD,
     /** 角色↔角色关系系统开关（契约 §8），默认开。 */
@@ -383,6 +387,8 @@ data class AppSettings(
         const val DEFAULT_MOMENT_COMMENT_DELAY = 1
         /** 智能缓存优化默认开启（卷二 §9 锁定单源常量）。 */
         const val DEFAULT_CACHE_SAVER = true
+        /** 卷三轻量 Agent 自主翻看历史与照片默认开启（图纸 §3.6 / §9）。 */
+        const val DEFAULT_AGENT_HISTORY_RECALL = true
 
         /** 日记篇幅默认（两套共用·1000 = 与写作规则可编辑之前逐字节相同）。 */
         const val DEFAULT_DIARY_WORD_COUNT = 1000
@@ -425,6 +431,9 @@ data class AppSettings(
         const val DEFAULT_LOG_RETENTION_COUNT = 100
         const val LOG_RETENTION_SLIDER_MIN = 10
         const val LOG_RETENTION_SLIDER_MAX = 500
+
+        // 世界系统一键总开关默认值（性能优化卷四 §9 锁定常量：默认关闭）
+        const val DEFAULT_WORLD_SYSTEM_ENABLED = false
 
         // 世界系统鲜活度三档（W1·契约 §7.A；默认 standard）
         const val WORLD_VIVIDNESS_LITE = "lite"

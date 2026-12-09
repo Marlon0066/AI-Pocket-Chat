@@ -127,19 +127,24 @@
     <string name="chat_error_generic">请求失败，请稍后重试</string>
     <string name="chat_error_timeout">网络超时，请稍后重试</string>
     <string name="chat_error_connection">网络连接中断，请检查网络后重试</string>
+    <string name="local_net_perm_chat_error">缺少局域网访问权限，请在系统设置中开启“本地网络”权限后重试</string>
     <string name="chat_error_empty_reply">消息生成失败，请稍后重试</string>
     <string name="chat_network_disconnected">网络连接已断开</string>
     <string name="chat_network_recovered">网络已恢复</string>
     <string name="chat_quote_text_only_hint">引用时只能发文字，取消引用后再发</string>
-    <string name="api_fn_chat_vision_on">当前模型看得懂图，聊天「+」里可以发照片</string>
-    <string name="api_fn_chat_vision_off">当前模型看不懂图，聊天「+」里不会出现「照片」。如果你确定它支持看图，可到该配置里把「图片理解」改成「常开」</string>
+    <string name="api_fn_chat_vision_on">当前模型看得懂图，聊天「+」里可以发照片，模型亲眼看图</string>
+    <string name="api_fn_chat_vision_bridged">当前聊天模型不含视觉，已由「图片理解」模型配好眼睛：线上聊天可发照片，发图时会先看图转述再聊（略多等几秒）</string>
+    <string name="api_fn_chat_vision_off">当前模型看不懂图，聊天「+」里不会出现「照片」。想发图可换视觉模型，或在下方「图片理解」指定一个视觉模型配眼睛</string>
     <string name="api_fn_image_vision_on">当前模型看得懂图，你发的照片会自动生成一句文字描述存进记忆，以后还搜得到</string>
     <string name="api_fn_image_vision_off">当前模型看不懂图，你发的照片只会被记成「发送了一张图片」——以后想让角色回忆「那天的照片」会搜不到。想让它真记住照片内容，在这里指一个带视觉能力的模型。如果你确定当前模型支持看图，可到该配置里把「图片理解」改成「常开」</string>
     <string name="chat_image_saved">已保存到相册</string>
     <string name="chat_image_save_to_gallery_failed">保存到相册失败</string>
     <string name="chat_image_missing">图片已失效</string>
+    <string name="chat_image_missing_sub">原图文件已被移除或无法读取</string>
+    <string name="chat_image_viewer_save">保存</string>
     <string name="liuli_expand_full_text">展开全文</string>
     <string name="chat_image_save_failed">这张照片没能添加成功，重新选一次试试</string>
+    <string name="chat_image_long_screenshot_tip">长截图较长，画面细节可能会变模糊，建议分段截图发给 TA 会更清楚</string>
     <string name="chat_image_input_fallback">对方没能看到这张图，已按文字描述发送</string>
     <string name="voice_audio_input_fallback">当前模型不支持语音输入，已转为文字发送</string>
     <string name="voice_recording_hint">上滑取消</string>
@@ -974,7 +979,14 @@
     <string name="api_save_failed_keychain">API Key 未能保存到安全存储，请重试。如果问题持续，请尝试重启应用。</string>
     <string name="api_save_failed_db">配置未能保存到数据库，请重试。如果问题持续，请尝试重启应用。</string>
     <string name="api_save">保存</string>
-    <string name="api_url_https_required">出于密钥安全，仅支持 https:// 地址（不接受 http://）</string>
+    <string name="api_url_https_required">公网地址仅支持 https://（仅局域网或本机地址允许 http://）</string>
+    <string name="api_url_local_http_hint">已识别为局域网/本机明文地址，仅限可信本地网络使用</string>
+    <string name="local_net_perm_dialog_title">需要局域网访问权限</string>
+    <string name="local_net_perm_dialog_body">当前服务地址位于本地局域网。在 Android 17 及以上系统中，需要允许“本地网络”权限才能连接电脑或局域网内的本地模型。你的对话内容与密钥仅发往你填写的地址，不会上传到其他地方。</string>
+    <string name="local_net_perm_dialog_confirm">前往授权</string>
+    <string name="local_net_perm_dialog_dismiss">暂不</string>
+    <string name="local_net_perm_denied_body">未获得本地网络权限，暂时无法连接局域网服务。你可以前往系统设置开启“本地网络 / 附近设备”权限后再试。</string>
+    <string name="local_net_perm_open_settings">去系统设置开启</string>
     <string name="api_key_keep">留空则保持当前 API Key 不变</string>
     <string name="api_key_show">显示 API Key</string>
     <string name="api_key_hide">隐藏 API Key</string>
@@ -2274,6 +2286,10 @@
 	<string name="mem_advanced_drawer_title">展开底层参数微调</string>
 	<string name="mem_advanced_drawer_title_custom">展开底层参数微调（当前：自定义）</string>
 	<string name="mem_golden_guard_note">四级智能渐进压缩与 30 分钟智能冷却已在后台自动守护（自定义提取提示词时按自定义模板执行）</string>
+	<string name="mem_agent_recall_title">主动翻看历史与照片</string>
+	<string name="mem_agent_recall_subtitle">聊到过往细节、旧约定或旧照片时，允许 TA 自主翻查历史聊天、见面日记与旧图（闲聊零额外耗时）</string>
+	<string name="mem_agent_recall_model_ok">当前聊天模型支持完整工具调用，线上可查聊天与照片、线下可查历史回忆</string>
+	<string name="mem_agent_recall_model_warn">当前聊天模型暂不支持完整工具调用，将自动沿用基础记忆检索</string>
 	<string name="mem_section_meeting_title">见面记忆</string>
 	<string name="mem_section_meeting_footer">注入最近 N 次见面的完整摘要，更早的合并为一行存档；「记忆上限」是注入文本的字数预算，超出时最早的完整摘要自动降为存档行。</string>
 	<string name="mem_meeting_inject_count">注入最近见面次数</string>
@@ -2435,6 +2451,10 @@
 	<string name="companion_pet_section">宠物陪伴</string>
 	<string name="companion_wallet_section">零花钱与礼物</string>
 	<string name="companion_calendar_section">手机日历感知</string>
+	<string name="companion_world_section">世界系统</string>
+	<string name="settings_world_master_title">世界系统</string>
+	<string name="settings_world_master_sub">小城生活、角色跨城互动、动态页世界卡与聊天位置胶囊</string>
+	<string name="settings_world_master_footer">关闭后保留全部已有世界数据与角色归属，不再在后台消耗性能；随时开启即可无损恢复。</string>
 	<string name="cross_level_off">不串门</string>
 	<string name="cross_level_occasional_seg">偶尔约</string>
 	<string name="cross_level_often_seg">经常约</string>
@@ -3791,7 +3811,7 @@
 		<item>世界书</item><item>触发设置</item><item>扫描深度</item><item>字数预算</item><item>设定联动</item>
 	</string-array>
 	<string-array name="settings_kw_companion">
-		<item>成长</item><item>关系</item><item>好感</item><item>自动推进</item><item>日程</item><item>作息</item><item>串门</item><item>跨角色</item><item>宠物</item><item>宠物日记</item><item>领养</item><item>蛋巢</item><item>钱包</item><item>零花钱</item><item>货币</item><item>金币</item><item>红包</item><item>主动送礼</item><item>日历</item><item>系统日历</item><item>操作确认</item>
+		<item>成长</item><item>关系</item><item>好感</item><item>自动推进</item><item>日程</item><item>作息</item><item>串门</item><item>跨角色</item><item>宠物</item><item>宠物日记</item><item>领养</item><item>蛋巢</item><item>钱包</item><item>零花钱</item><item>货币</item><item>金币</item><item>红包</item><item>主动送礼</item><item>日历</item><item>系统日历</item><item>操作确认</item><item>世界</item><item>世界系统</item><item>小城</item>
 	</string-array>
 	<string-array name="settings_kw_world">
 		<item>鲜活度</item><item>时区</item><item>恋爱</item><item>新居民</item>
@@ -4092,6 +4112,9 @@
     <string name="slog_tool_calendar_action">操作日程与提醒</string>
     <string name="slog_tool_suggest_offline">提议线下见面</string>
     <string name="slog_tool_end_offline">结束线下见面</string>
+    <string name="slog_tool_search_past_chat">翻看历史记录</string>
+    <string name="slog_tool_view_image">重看历史照片</string>
+    <string name="slog_tool_get_life_context">查阅生活近况</string>
     <!-- 8. 8 类失败温润标题与恢复建议 (16) -->
     <string name="slog_fail_head_timeout">等太久没收到回应</string>
     <string name="slog_fail_act_timeout">服务商响应偏慢，稍等几秒再发一句即可重试</string>
@@ -4231,6 +4254,7 @@
     <string name="logv2_tool_args_label">参数详情</string>
     <string name="logv2_tool_fallback_note">工具调用异常，已自动降级为纯文本重发</string>
     <string name="logv2_tool_followup_note">已回喂工具结果并取回文字回复</string>
+    <string name="logv2_tool_agent_steps">自主翻查了 %1$d 步</string>
     <string name="logv2_reader_media_image">图片附件</string>
     <string name="logv2_reader_media_voice">语音附件</string>
     <string name="logv2_manage_purge_body">删除所有已存的上下文与回复正文，保留统计、趋势与元数据。</string>

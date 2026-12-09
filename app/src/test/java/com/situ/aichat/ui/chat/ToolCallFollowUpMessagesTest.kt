@@ -4,9 +4,12 @@ import com.situ.aichat.data.remote.llm.ChatMessageDto
 import com.situ.aichat.data.remote.llm.CompletedToolCall
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -40,7 +43,7 @@ class ToolCallFollowUpMessagesTest {
         val assistant = wire(out[2])
         assertEquals("assistant", assistant["role"]!!.jsonPrimitive.content)
         assertEquals("原文逐字回传（不 trim·含换行）", reasoning, assistant["reasoning_content"]!!.jsonPrimitive.content)
-        assertFalse("正文为空时不发 content 键", assistant.containsKey("content"))
+        assertEquals("assistant content 固定为空串兼容严格网关", "", assistant["content"]!!.jsonPrimitive.content)
         val tc = assistant["tool_calls"]!!.jsonArray.single().jsonObject
         assertEquals("call_1", tc["id"]!!.jsonPrimitive.content)
         assertEquals("function", tc["type"]!!.jsonPrimitive.content)
@@ -58,7 +61,19 @@ class ToolCallFollowUpMessagesTest {
         assertNull(out[1].reasoningContent)
         val assistant = wire(out[1])
         assertFalse("没有思考 → 键缺席（非思考模型 / 其它服务商请求字节不变）", assistant.containsKey("reasoning_content"))
-        assertEquals(setOf("role", "tool_calls"), assistant.keys)
+        assertEquals(setOf("role", "content", "tool_calls"), assistant.keys)
+        assertEquals("", assistant["content"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun 透传extra_content与reasoning_details() {
+        val sig = buildJsonObject { put("google", buildJsonObject { put("thought_signature", "sig123") }) }
+        val details = buildJsonArray { add(buildJsonObject { put("type", "reasoning.encrypted"); put("data", "xyz") }) }
+        val callWithSig = call.copy(extraContent = sig)
+        val out = buildToolCallFollowUpMessages(listOf(user), listOf(callWithSig), false, null, details)
+        val assistant = wire(out[1])
+        assertEquals(details, assistant["reasoning_details"])
+        assertEquals(sig, assistant["tool_calls"]!!.jsonArray.single().jsonObject["extra_content"])
     }
 
     @Test

@@ -62,7 +62,7 @@ class LiuliNotificationContentTest {
 
     private fun sliders() = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
 
-    private fun show() {
+    private fun show(worldOn: Boolean = true) {
         compose.setContent {
             AIPocketChatTheme(darkTheme = false, skin = AppSkin.LIULI) {
                 CompositionLocalProvider(LocalAppHaptics provides mockk<AppHaptics>(relaxed = true)) {
@@ -73,6 +73,7 @@ class LiuliNotificationContentTest {
                         quietHoursEnabled = quietOn.value,
                         quietHoursStart = 1320,
                         quietHoursEnd = 450,
+                        worldSystemEnabled = worldOn,
                         worldTier = AppSettings.WORLD_NOTIFICATION_GENTLE,
                         calendarMode = CalendarReminderMode.BOTH,
                         economyTier = EconomyNotificationTier.BRIEF,
@@ -207,5 +208,11 @@ class LiuliNotificationContentTest {
         assertEquals(listOf("b" to true), charToggles)
         compose.onNodeWithText("宠物照顾提醒在宠物页里管理，故事更新提醒跟随每本书自己的设置。")
             .performScrollTo().assertExists()
+    }
+
+    @Test fun 卷四_世界系统关闭时隐藏世界动态提醒分段() {
+        show(worldOn = false)
+        compose.onNodeWithText("世界动态提醒").assertDoesNotExist()
+        compose.onNodeWithText("日历日程提醒").performScrollTo().assertExists()
     }
 }

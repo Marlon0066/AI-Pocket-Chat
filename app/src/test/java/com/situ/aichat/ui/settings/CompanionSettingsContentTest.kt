@@ -62,6 +62,7 @@ class CompanionSettingsContentTest {
                         onOpenSystemSettings = {},
                         onOpenObservatory = { calls["obs"] = true },
                         onBack = {},
+                        onSetWorldEnabled = { calls["world"] = it },
                     )
                 }
             }
@@ -88,6 +89,14 @@ class CompanionSettingsContentTest {
         compose.onNodeWithText("授予日历权限").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(true, calls["grantCal"])
+
+        // 卷四第 ⑥ 组：世界系统总开关与保留数据脚注在场且点击回调 onSetWorldEnabled
+        compose.onNodeWithText("关闭后保留全部已有世界数据与角色归属，不再在后台消耗性能；随时开启即可无损恢复。")
+            .performScrollTo().assertExists()
+        compose.onNodeWithText("小城生活、角色跨城互动、动态页世界卡与聊天位置胶囊")
+            .performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(true, calls["world"])
     }
 
     @Test fun 琉璃五组与日程关闭时隐藏串门分段() {
@@ -120,6 +129,7 @@ class CompanionSettingsContentTest {
                         onOpenSystemSettings = {},
                         onOpenObservatory = {},
                         onBack = {},
+                        onSetWorldEnabled = { calls["world"] = it },
                     )
                 }
             }
@@ -130,5 +140,11 @@ class CompanionSettingsContentTest {
         compose.onNodeWithText("不串门").assertDoesNotExist()
         compose.onNodeWithText("授予日历权限").assertDoesNotExist()
         compose.onNodeWithText("操作确认").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("关闭后保留全部已有世界数据与角色归属，不再在后台消耗性能；随时开启即可无损恢复。")
+            .performScrollTo().assertExists()
+        compose.onNodeWithText("小城生活、角色跨城互动、动态页世界卡与聊天位置胶囊")
+            .performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(true, calls["world"])
     }
 }

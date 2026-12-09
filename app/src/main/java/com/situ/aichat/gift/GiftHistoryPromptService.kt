@@ -31,17 +31,62 @@ object GiftHistoryPromptService {
         charToUser: List<GiftRecordEntity>,
         now: Long,
         userName: String,
+        zone: ZoneId = ZoneId.systemDefault(),
     ): String {
         if (userToChar.isEmpty() && charToUser.isEmpty()) return ""
         val lines = mutableListOf("<gift_history>")
-        if (userToChar.isNotEmpty()) lines += formatSection("【${userName}送你的】", userToChar, now)
-        if (charToUser.isNotEmpty()) lines += formatSection("【你送${userName}的】", charToUser, now)
+        if (userToChar.isNotEmpty()) lines += formatSection("【${userName}送你的】", userToChar, now, zone)
+        if (charToUser.isNotEmpty()) lines += formatSection("【你送${userName}的】", charToUser, now, zone)
         lines += "</gift_history>"
         return lines.joinToString("\n")
     }
 
+    /** Agent `get_life_context(gifts)` 脱敏渲染（卷三 §3.2 #4 / §9）：严禁输出 `pricePaid`/`affinityGain`/关系 JSON/路径。 */
+    internal fun renderForAgentTool(
+        userToChar: List<GiftRecordEntity>, charToUser: List<GiftRecordEntity>,
+        now: Long, userName: String, query: String? = null, limit: Int = 5, zone: ZoneId = ZoneId.systemDefault(),
+    ): String {
+        if (userToChar.isEmpty() && charToUser.isEmpty()) return ""
+        val summary = render(userToChar, charToUser, now, userName, zone)
+        val combined = (userToChar.map { "${userName}送你" to it } + charToUser.map { "你送${userName}" to it })
+            .sortedByDescending { it.second.timestamp }
+        val q = query?.trim()?.ifEmpty { null }
+        val hasNotes = combined.any { (_, r) -> r.diyContent.isNotBlank() || r.senderMessage.isNotBlank() || r.reactionText.isNotBlank() }
+        if (q == null && limit <= 3 && !hasNotes) return summary
+
+        val safeLimit = limit.coerceAtLeast(1)
+        val (header, items) = if (q != null) {
+            val matched = combined.filter { (_, r) ->
+                displayName(r).contains(q, true) || r.diyContent.contains(q, true) ||
+                    r.senderMessage.contains(q, true) || r.reactionText.contains(q, true)
+            }
+            if (matched.isNotEmpty()) "【相关礼物明细（匹配「$q」）】" to matched.take(safeLimit)
+            else "未找到包含「$q」的礼物记录，以下是最近礼物明细：" to combined.take(safeLimit)
+        } else {
+            "【近期礼物明细】" to combined.take(safeLimit)
+        }
+        val details = items.joinToString("\n") { (dir, r) -> formatToolDetailLine(dir, r, now, zone) }
+        return "$summary\n\n$header\n$details"
+    }
+
+    private fun formatToolDetailLine(direction: String, record: GiftRecordEntity, now: Long, zone: ZoneId): String {
+        val handmadeTag = if (isHandmade(record)) "[手作]" else ""
+        val extras = listOfNotNull(
+            clipToolNote(record.diyContent)?.let { "内容:$it" },
+            clipToolNote(record.senderMessage)?.let { "附言:$it" },
+            clipToolNote(record.reactionText)?.let { "反应:$it" },
+        )
+        val suffix = if (extras.isEmpty()) "" else "（${extras.joinToString("；")}）"
+        return "- ${relativeGiftTime(record.timestamp, now, zone)} · $direction · ${displayName(record)}$handmadeTag$suffix"
+    }
+
+    private fun clipToolNote(raw: String, maxChars: Int = 80): String? {
+        val s = raw.replace('\r', ' ').replace('\n', ' ').trim()
+        return if (s.isEmpty()) null else if (s.length <= maxChars) s else s.take(maxChars - 1) + "…"
+    }
+
     /** 单方向 → 3 行（summary + recent + 可选 precious）。 */
-    private fun formatSection(label: String, records: List<GiftRecordEntity>, now: Long): List<String> {
+    private fun formatSection(label: String, records: List<GiftRecordEntity>, now: Long, zone: ZoneId): List<String> {
         val total = records.size
         val preciousCount = records.count { it.pricePaid > 200 }
         val handmadeCount = records.count { isHandmade(it) }
@@ -52,22 +97,22 @@ object GiftHistoryPromptService {
         val lines = mutableListOf(label + summaryParts.joinToString("、"))
 
         val recent = records.take(3)
-        lines += "最近:" + recent.joinToString("、") { describe(it, now) }
+        lines += "最近:" + recent.joinToString("、") { describe(it, now, zone) }
 
         // 最珍贵：价格最高 且 >200 且 不在最近 3 件中
         val recentUuids = recent.mapTo(HashSet()) { it.uuid }
         val mostPrecious = records.maxByOrNull { it.pricePaid }
         if (mostPrecious != null && mostPrecious.pricePaid > 200 && mostPrecious.uuid !in recentUuids) {
-            lines += "最珍贵:" + describe(mostPrecious, now)
+            lines += "最珍贵:" + describe(mostPrecious, now, zone)
         }
         return lines
     }
 
     /** `<名称>(<手作·?><相对时间>)`，如 `手写情书(手作·3 天前)`。 */
-    private fun describe(record: GiftRecordEntity, now: Long): String {
+    private fun describe(record: GiftRecordEntity, now: Long, zone: ZoneId): String {
         val name = displayName(record)
         val handmadeTag = if (isHandmade(record)) "手作·" else ""
-        val time = relativeGiftTime(record.timestamp, now)
+        val time = relativeGiftTime(record.timestamp, now, zone)
         return "$name($handmadeTag$time)"
     }
 

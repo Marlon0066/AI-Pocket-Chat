@@ -233,6 +233,7 @@ fun LiuliWorldBookDetailScreen(
     if (showCharacters) {
         val allCharacters by viewModel.allCharacters.collectAsStateWithLifecycle()
         val nativeUuids by viewModel.nativeCharacterUuids.collectAsStateWithLifecycle()
+        val worldSystemEnabled by viewModel.worldSystemEnabled.collectAsStateWithLifecycle()
         val boundUuids = boundCharacters.map { it.uuid }.toSet()
         var pendingSwitchChar by remember { mutableStateOf<CharacterEntity?>(null) }
 
@@ -241,10 +242,11 @@ fun LiuliWorldBookDetailScreen(
                 allCharacters.forEach { c ->
                     val bound = c.uuid in boundUuids
                     val isNative = c.uuid in nativeUuids
-                    val inWorld = !isNative && c.joinedWorld
+                    val nativeLocked = isNative && !bound
+                    val inWorld = worldSystemEnabled && !isNative && c.joinedWorld
                     val onRowClick: () -> Unit = {
                         when {
-                            isNative -> Unit
+                            nativeLocked -> Unit
                             !bound && inWorld -> pendingSwitchChar = c
                             else -> viewModel.toggleCharacter(c.uuid, !bound)
                         }
@@ -252,8 +254,8 @@ fun LiuliWorldBookDetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .alpha(if (isNative) 0.48f else 1f)
-                            .then(if (isNative) Modifier else Modifier.clickable(onClick = onRowClick))
+                            .alpha(if (nativeLocked) 0.48f else 1f)
+                            .then(if (nativeLocked) Modifier else Modifier.clickable(onClick = onRowClick))
                             .padding(horizontal = 20.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -285,7 +287,7 @@ fun LiuliWorldBookDetailScreen(
                                 )
                             }
                         }
-                        LiuliCheckbox(checked = bound, enabled = !isNative, onCheckedChange = { onRowClick() })
+                        LiuliCheckbox(checked = bound, enabled = !nativeLocked, onCheckedChange = { onRowClick() })
                     }
                 }
             }

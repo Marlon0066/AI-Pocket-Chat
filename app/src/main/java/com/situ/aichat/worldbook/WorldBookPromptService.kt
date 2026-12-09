@@ -23,6 +23,7 @@ fun AppSettings.toWorldInfoSettings(): WorldInfoSettings = WorldInfoSettings(
     matchWholeWords = worldInfoMatchWholeWords,
     insertionStrategy = runCatching { WorldInfoInsertionStrategy.valueOf(worldInfoInsertionStrategy) }
         .getOrDefault(WorldInfoInsertionStrategy.CHARACTER_FIRST),
+    worldSystemEnabled = worldSystemEnabled,
 )
 
 /** 从角色与用户档案构造条目级 `match*` 扩展匹配源（聊天与外围场景共用单一事实源）。 */
@@ -98,8 +99,12 @@ class WorldBookPromptService @Inject constructor(
         isOfflineMode: Boolean? = null,
         currentOfflineSessionId: String? = null,
     ): WorldInfoActivationResult? {
-        if (character?.joinedWorld == true) return null
-        val books = worldBookDao.activeBooksForCharacter(characterUuid)
+        if (settings.worldSystemEnabled && character?.joinedWorld == true) return null
+        val books = if (settings.worldSystemEnabled) {
+            worldBookDao.activeBooksForCharacter(characterUuid)
+        } else {
+            worldBookDao.activeBooksForCharacterIgnoringWorld(characterUuid)
+        }
         if (books.isEmpty()) return null
         val entries = worldBookDao.entriesForBooks(books.map { it.uuid })
         if (entries.isEmpty()) return null

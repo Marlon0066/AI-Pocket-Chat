@@ -117,7 +117,7 @@ class OfflineAfterglowServiceTest {
         coEvery { memoryRepo.bySessionId("sess") } returns row()
         coEvery { messageRepo.latestVisibleMessage("conv") } returns null
         coEvery { apiConfigRepo.resolveConfigValues(ApiFunction.CHAT) } returns mockk(relaxed = true)
-        coEvery { assembler.assemble(any(), any(), any(), any()) } returns
+        coEvery { assembler.assemble(any(), any(), any(), any(), any()) } returns
             listOf(ChatMessageDto(role = "system", content = "人设"))
 
         // 投递器用真实现例（依赖全 mock）——落库/分段/通知行为连同服务编排一起验。

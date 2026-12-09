@@ -29,7 +29,7 @@ import org.junit.runner.RunWith
  *
  * **读通知栏一律轮询等待**（[awaitActive] / [awaitCleared]）：`notify` / `cancel` 只是把请求异步交给系统，
  * NotificationManagerService 要等 system_server 主线程腾出空来才登记——首例 @Before 连上 UiAutomation 会触发全系统
- * 无障碍状态广播，恰把那条线程堵上一阵。旧写法「notify 后立刻读」因此随机读空（2026-09-24 取证：Pixel_9_Pro API 36
+ * 无障碍状态广播，恰把那条线程堵上一阵。旧写法「notify 后立刻读」因此随机读空（2026-09-24 取证：Android AVD API 36
  * 单跑 12 遍挂 3 遍；失败轮 logcat 无任何 `Shedding` 限速日志，是读早了，不是被限速）。
  */
 @RunWith(AndroidJUnit4::class)

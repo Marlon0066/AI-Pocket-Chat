@@ -254,7 +254,8 @@ class PromptBuilderTimeDividerTest {
         val voiceText = (out[0].contentParts?.first() as ChatContentPart.Text).text
         assertTrue("语音多模态带尾标：$voiceText", voiceText.endsWith("\n<time>2026-11-28 周六 11:05 上午</time>"))
 
-        val imgText = (out[1].contentParts?.first() as ChatContentPart.Text).text
+        // 卷一：图片多模态顺序为 [ImageUrl..., Text(caption + <time>)] 以让缓存断点覆盖图片
+        val imgText = (out[1].contentParts?.last() as ChatContentPart.Text).text
         assertEquals("发送了一张图片\n<time>2026-11-28 周六 11:06 上午</time>", imgText)
 
         assertEquals("[宠物·团子 说]: 汪汪\n<time>2026-11-28 周六 11:07 上午</time>", out[2].content)

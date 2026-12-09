@@ -18,9 +18,9 @@ android {
 
     defaultConfig {
         minSdk = 29
-        targetSdk = 36
+        targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // 模拟器跑宏基准把 EMULATOR 错误降为告警（量化结论以小米 14 真机批为准）。
+        // 模拟器跑宏基准把 EMULATOR 错误降为告警（量化结论以高密度真机测试为准）。
         testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR"
     }
 
@@ -35,7 +35,7 @@ kotlin {
     }
 }
 
-// 生成用已连接设备（现成 Pixel_9_Pro AVD / 小米 14），不引 GMD、不下镜像。
+// 生成用已连接设备（已连接模拟器或真机），不引 GMD、不下镜像。
 baselineProfile {
     useConnectedDevices = true
 }

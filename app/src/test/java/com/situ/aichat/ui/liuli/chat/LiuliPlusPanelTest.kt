@@ -107,12 +107,10 @@ class LiuliPlusPanelTest {
     }
 
     @Test
-    fun offlineMode_keepsOnlyStickerAbovePhoto() {
+    fun offlineMode_hidesPhotoAndKeepsStickerOnly() {
         setPopover(isOfflineMode = true, chatModelHasVision = true)
-        listOf("约见面", "见面", "送礼", "红包").forEach { compose.onNodeWithText(it).assertDoesNotExist() }
-        val stickerTop = compose.onNodeWithText("表情").assertIsDisplayed().getUnclippedBoundsInRoot().top
-        val photoTop = compose.onNodeWithText("照片").assertIsDisplayed().getUnclippedBoundsInRoot().top
-        assertTrue(stickerTop < photoTop)
+        listOf("约见面", "见面", "送礼", "红包", "照片").forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        compose.onNodeWithText("表情").assertIsDisplayed()
     }
 
     @Test

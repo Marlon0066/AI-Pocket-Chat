@@ -1,6 +1,7 @@
 package com.situ.aichat.prompt
 
 import com.situ.aichat.R
+import com.situ.aichat.chat.image.ImageDualSummaryParser
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.CustomStickerEntity
 import com.situ.aichat.data.local.entity.MessageEntity
@@ -36,18 +37,10 @@ import java.time.ZoneId
  * ROLE_USER/ROLE_ASSISTANT/ROLE_SYSTEM / buildAudioPrompt / AUDIO_FORMAT_WAV / encodeWavBase64 经 `PromptBuilder.` 限定。
  */
 
-/**
- * 带图消息挂 image 段时的 text 段：有配文用配文；纯图片（正文=[MessageContentSentinels.IMAGE_PLACEHOLDER]）
- * 则用与「不带图语义占位」同一句措辞，避免把 `[图片]` 这个内部哨兵直接喂给模型。
- */
-private fun imageMessageCaption(normalizedContent: String): String {
-    val caption = normalizedContent.trim()
-    return if (caption.isEmpty() || caption == MessageContentSentinels.IMAGE_PLACEHOLDER) {
-        MemoryService.renderImageSemantics(caption, "")
-    } else {
-        caption
-    }
-}
+internal data class HistoryImageInjectionStats(
+    val injectedDetailCount: Int = 0,
+    val injectedFailedCount: Int = 0,
+)
 
 internal fun appendConversationMessages(
     recentMessages: List<MessageEntity>,
@@ -80,10 +73,17 @@ internal fun appendConversationMessages(
      *  `MessageRepository.quotedRefs` 预取一次。缺席（含默认空表）→ 引用行走无锚形态 + 回退落库快照，
      *  行为与接线前逐字相同，故不接预取的路径零改动。 */
     quotedRefs: Map<String, QuotedMessageRef> = emptyMap(),
-) {
+    /** 纯文本借眼/热切换：最近 3 张图的内存【细节】映射（NATIVE_VISION 恒空）。 */
+    imageDetails: Map<String, String> = emptyMap(),
+    /** 纯文本借眼：识图超时或失败的图片 uuid 集合，注入诚实失败文案。 */
+    failedImageUuids: Set<String> = emptySet(),
+): HistoryImageInjectionStats {
+    var injectedDetailCount = 0
+    var injectedFailedCount = 0
     var pendingAssistant = mutableListOf<String>()
     var pendingAssistantLastTs: Long? = null
     var pendingUser = mutableListOf<String>()
+    var pendingUserImages = mutableListOf<String>()
     var pendingUserLastTs: Long? = null
     var pendingPet = mutableListOf<String>()
     var pendingPetLastTs: Long? = null
@@ -94,16 +94,27 @@ internal fun appendConversationMessages(
     val resolvedUserName = userProfile?.nickname?.takeIf { it.isNotEmpty() } ?: strings.s(R.string.pb_user_fallback)
 
     fun flushUser() {
-        if (pendingUser.isEmpty()) return
-        val joined = pendingUser.joinToString("\n\n")
+        if (pendingUser.isEmpty() && pendingUserImages.isEmpty()) return
+        val joined = pendingUser.joinToString("\n\n").ifEmpty {
+            MemoryService.renderImageSemantics(MessageContentSentinels.IMAGE_PLACEHOLDER, "")
+        }
         val ts = pendingUserLastTs
         val content = if (now != null && ts != null) {
             "$joined\n${MessageTimestampTag.format(ts, dividerZone)}"
         } else {
             joined
         }
-        chatMessages.add(ChatMessageDto(role = PromptBuilder.ROLE_USER, content = content))
+        if (pendingUserImages.isEmpty()) {
+            chatMessages.add(ChatMessageDto(role = PromptBuilder.ROLE_USER, content = content))
+        } else {
+            val parts = buildList<ChatContentPart>(pendingUserImages.size + 1) {
+                pendingUserImages.forEach { add(ChatContentPart.ImageUrl(it)) }
+                add(ChatContentPart.Text(content))
+            }
+            chatMessages.add(ChatMessageDto(role = PromptBuilder.ROLE_USER, contentParts = parts))
+        }
         pendingUser = mutableListOf()
+        pendingUserImages = mutableListOf()
         pendingUserLastTs = null
     }
     fun flushAssistant() {
@@ -127,12 +138,26 @@ internal fun appendConversationMessages(
     }
     fun appendUserText(text: String, timestamp: Long) {
         val lastTs = pendingUserLastTs
-        if (now != null && pendingUser.isNotEmpty() && lastTs != null &&
+        if (now != null && (pendingUser.isNotEmpty() || pendingUserImages.isNotEmpty()) && lastTs != null &&
             (timestamp - lastTs) >= MessageTimestampTag.USER_MERGE_GAP_MS
         ) {
             flushUser()
         }
         pendingUser.add(text)
+        pendingUserLastTs = timestamp
+    }
+    fun appendUserImage(dataUri: String, caption: String, timestamp: Long) {
+        val lastTs = pendingUserLastTs
+        if (now != null && (pendingUser.isNotEmpty() || pendingUserImages.isNotEmpty()) && lastTs != null &&
+            (timestamp - lastTs) >= MessageTimestampTag.USER_MERGE_GAP_MS
+        ) {
+            flushUser()
+        }
+        pendingUserImages.add(dataUri)
+        val trimmed = caption.trim()
+        if (trimmed.isNotEmpty() && trimmed != MessageContentSentinels.IMAGE_PLACEHOLDER) {
+            pendingUser.add(trimmed)
+        }
         pendingUserLastTs = timestamp
     }
     fun appendAssistantText(text: String, timestamp: Long) {
@@ -325,9 +350,9 @@ internal fun appendConversationMessages(
             // 否则（音频能力关 / 非语音 / 无字节）→ 纯文本累积（含 iOS gate-2「音频关 → 转写文字降级」）。
             val audioBase64 = audioAttachments[message.messageUUID]
             val imageDataUri = imageAttachments[message.messageUUID]
-            val hasImage = message.imageRelativePath != null
+            val isImageRow = ImageDualSummaryParser.isImageMessageRow(message)
             if (audioInputEnabled && message.isVoiceMessage && audioBase64 != null) {
-                flushUser() // 多模态消息独立成条（不与前面纯文本合并），对齐 iOS flushPendingUser 后再 append。
+                flushUser() // 音频多模态消息独立成条，对齐 iOS flushPendingUser 后再 append。
                 val audioPrompt = PromptBuilder.buildAudioPrompt(
                     transcript = normalizedContent,
                     promptPrefix = strings.s(R.string.pb_voice_msg_audio_prompt),
@@ -347,29 +372,28 @@ internal fun appendConversationMessages(
                         ),
                     ),
                 )
-            } else if (visionEnabled && hasImage && imageDataUri != null) {
-                // 图片多模态：与音频同构——独立成条，text 段在前、image 段在后（OpenAI 兼容口径）。
-                // text 用用户配文；纯图片（正文=占位）则用与不带图时**同一句**语义文案，模型两种情况下读到的措辞一致。
-                flushUser()
-                val caption = imageMessageCaption(normalizedContent)
-                val taggedCaption = if (now != null) {
-                    "$caption\n${MessageTimestampTag.format(message.timestamp, dividerZone)}"
-                } else {
-                    caption
-                }
-                chatMessages.add(
-                    ChatMessageDto(
-                        role = PromptBuilder.ROLE_USER,
-                        contentParts = listOf(
-                            ChatContentPart.Text(taggedCaption),
-                            ChatContentPart.ImageUrl(imageDataUri),
-                        ),
-                    ),
-                )
+            } else if (visionEnabled && isImageRow && imageDataUri != null) {
+                // 同轮连续多图合并进单条 user 消息：[ImageUrl..., Text(caption + <time>)]，保证 OpenRouter 缓存断点覆盖全部图片。
+                appendUserImage(imageDataUri, normalizedContent, message.timestamp)
             } else {
-                // 不挂图的三种情形（视觉关 / 超出最近 N 张窗口 / 文件读不到）→ 语义占位，绝不留裸 `[图片]`。
-                val text = if (hasImage) {
-                    MemoryService.renderImageSemantics(normalizedContent, message.mediaMemorySummary)
+                // 不挂图情形：失败态 → 纯文本近图【细节】→ 历史/无视觉退化文本（含永久短编号 #img_<6>）。
+                val text = if (isImageRow) {
+                    val detail = imageDetails[message.messageUUID]
+                    when {
+                        message.messageUUID in failedImageUuids -> {
+                            injectedFailedCount++
+                            ImageDualSummaryParser.formatDegradedImageText(
+                                normalizedContent, message.mediaMemorySummary, message.messageUUID, failed = true,
+                            )
+                        }
+                        !detail.isNullOrBlank() -> {
+                            injectedDetailCount++
+                            MemoryService.renderImageSemantics(normalizedContent, detail)
+                        }
+                        else -> ImageDualSummaryParser.formatDegradedImageText(
+                            normalizedContent, message.mediaMemorySummary, message.messageUUID, failed = false,
+                        )
+                    }
                 } else {
                     normalizedContent
                 }
@@ -396,4 +420,5 @@ internal fun appendConversationMessages(
             }
         }
     }
+    return HistoryImageInjectionStats(injectedDetailCount, injectedFailedCount)
 }

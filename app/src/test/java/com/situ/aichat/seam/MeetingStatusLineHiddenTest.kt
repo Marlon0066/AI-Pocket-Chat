@@ -1,7 +1,8 @@
 package com.situ.aichat.seam
 
+import androidx.lifecycle.viewModelScope
+import com.situ.aichat.data.local.dao.CharacterListItem
 import com.situ.aichat.data.local.dao.ScheduleDao
-import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.ConversationEntity
 import com.situ.aichat.data.local.entity.ScheduleEventEntity
 import com.situ.aichat.data.model.AppSettings
@@ -14,6 +15,9 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
@@ -35,8 +39,19 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class MeetingStatusLineHiddenTest {
 
+    private val createdViewModels = mutableListOf<ChatListViewModel>()
+
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
-    @After fun tearDown() = Dispatchers.resetMain()
+    @After fun tearDown() {
+        runBlocking {
+            createdViewModels.forEach { vm ->
+                vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin()
+                vm.viewModelScope.cancel()
+            }
+            createdViewModels.clear()
+        }
+        Dispatchers.resetMain()
+    }
 
     private val now = System.currentTimeMillis()
 
@@ -50,8 +65,16 @@ class MeetingStatusLineHiddenTest {
         val conversationRepo: ConversationRepository = mockk(relaxed = true)
         every { conversationRepo.observeActive() } returns flowOf(conversations)
         val characterRepo: CharacterRepository = mockk(relaxed = true)
-        every { characterRepo.observeAll() } returns flowOf(
-            conversations.map { CharacterEntity(uuid = it.characterUuid, name = "角色${it.characterUuid}", creationDate = 0L) },
+        every { characterRepo.observeListItems() } returns flowOf(
+            conversations.map {
+                CharacterListItem(
+                    uuid = it.characterUuid,
+                    name = "角色${it.characterUuid}",
+                    avatarPath = null,
+                    personalityDescription = "",
+                    chatWallpaperPath = null,
+                )
+            },
         )
         val settingsRepository: SettingsRepository = mockk(relaxed = true)
         every { settingsRepository.appSettings } returns MutableStateFlow(AppSettings(scheduleSystemEnabled = true))
@@ -71,7 +94,7 @@ class MeetingStatusLineHiddenTest {
             quickReplyService = mockk(relaxed = true), scheduleDao = scheduleDao,
             settingsRepository = settingsRepository,
             settingsPreferences = mockk(relaxed = true),
-        )
+        ).also { createdViewModels += it }
     }
 
     /** N1 对照：非见面行照常出状态串（证明夹具真能产出状态，缺席才有意义）。 */

@@ -4,6 +4,7 @@ import com.situ.aichat.data.local.dao.CharacterDao
 import com.situ.aichat.data.local.dao.WorldDao
 import com.situ.aichat.data.local.dao.WorldMemoryDao
 import com.situ.aichat.data.local.dao.WorldSocialDao
+import com.situ.aichat.data.local.dao.eventsByPairs
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.WorldMemoryEntity
 import com.situ.aichat.data.local.entity.WorldRelationshipEventEntity
@@ -39,6 +40,7 @@ class WorldChatContextProvider @Inject constructor(
 
     /** 为一个聊天回合装配世界上下文块；不注入时返回 null。[query] = 最新真实用户消息文本。 */
     suspend fun forTurn(character: CharacterEntity, query: String, settings: AppSettings): String? {
+        if (!settings.worldSystemEnabled) return null // 0（卷四：世界系统总开关关）
         if (!character.joinedWorld) return null // ①
         if (!settings.worldRelationshipsEnabled) return null // ②（护栏#7）
         val state = worldDao.getState() ?: return null // ③
@@ -60,19 +62,19 @@ class WorldChatContextProvider @Inject constructor(
         }
     }
 
-    /** 各对 7 天内最新一条非 rel_compact 事件（无则不含该键）。 */
+    /** 各对 7 天内最新一条非 rel_compact 事件（单次批查，无则不含该键）。 */
     private suspend fun recentEventByPair(
         character: CharacterEntity,
         edges: List<com.situ.aichat.data.local.entity.WorldRelationshipEntity>,
         nowMs: Long,
     ): Map<String, WorldRelationshipEventEntity> {
+        if (edges.isEmpty()) return emptyMap()
         val windowStart = nowMs - RECENT_EVENT_WINDOW_MS
-        val result = HashMap<String, WorldRelationshipEventEntity>()
-        for (edge in edges) {
-            val pairKey = WorldIds.pairKey(character.uuid, edge.toId)
-            if (result.containsKey(pairKey)) continue
-            socialDao.eventsForPair(pairKey)
-                .filter { it.kindRaw != Beats.COMPACT && it.happenedAt >= windowStart }
+        val pairKeys = edges.map { WorldIds.pairKey(character.uuid, it.toId) }.distinct()
+        val grouped = socialDao.eventsByPairs(pairKeys)
+        val result = HashMap<String, WorldRelationshipEventEntity>(grouped.size)
+        for ((pairKey, events) in grouped) {
+            events.filter { it.kindRaw != Beats.COMPACT && it.happenedAt >= windowStart }
                 .maxByOrNull { it.happenedAt }
                 ?.let { result[pairKey] = it }
         }

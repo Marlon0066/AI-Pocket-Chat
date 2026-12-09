@@ -263,4 +263,18 @@ class LogMapModelTest {
         assertFalse(segmentsPurgedOf(e(LogSource.CHAT, "[]x")))
         assertFalse(segmentsPurgedOf(e(LogSource.DIARY_GENERATION, "")))
     }
+
+    @Test
+    fun t1_11_syntheticPrefixModules_preserveNameAndPlaceCutAtTopZeroPercent() {
+        val s = shape("su", listOf(300, 100))
+        val segs = listOf(seg("核心规则", 120, "r"), seg("人设", 180, "p"))
+        for (synthetic in listOf("工具定义", "发送改写")) {
+            val map = buildContextMap(s, segs, cmp(CacheBreakKind.SYSTEM_PROMPT, module = synthetic, cached = 0, total = 400), false)
+            val cutIdx = map.items.indexOfFirst { it is LogMapCut }
+            val cut = map.items[cutIdx] as LogMapCut
+            assertEquals("合成前缀模块名不得被 moduleMissing 抹掉", synthetic, cut.moduleName)
+            assertEquals("红框应紧接前缀区标签、排在首块之前", 1, cutIdx)
+            assertEquals("迷你地图红线应落在 0%", 0f, buildMiniMap(map).cutFraction!!, 1e-6f)
+        }
+    }
 }

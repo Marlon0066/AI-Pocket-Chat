@@ -146,7 +146,7 @@ class AssistantTurnTrailingAssistantReasoningTest {
             if (withTools) toolStream() else flowOf(StreamToken.Content("谢谢你呀~"))
         }
         val followUp = slot<List<ChatMessageDto>>()
-        coEvery { llmClient.completion(capture(followUp), any(), any(), any(), any(), any(), sessionKey = any()) } returns "记下啦~"
+        coEvery { llmClient.completion(capture(followUp), any(), any(), any(), any(), any(), any(), sessionKey = any(), tools = any(), toolChoice = any()) } returns "记下啦~"
         runBlocking { engine.runAssistantTurn(config, character, settings, userProfile = null, userMessageForEmbed = null) }
         return if (followUp.isCaptured) followUp.captured else null
     }
@@ -201,7 +201,7 @@ class AssistantTurnTrailingAssistantReasoningTest {
             flowOf(
                 StreamToken.Reasoning("先记下。", fromReasoningContent = true),
                 StreamToken.ToolCallDelta(
-                    ToolCallChunk(index = 0, id = "call_1", functionName = "record_promise", argumentChunk = """{"content":"下次请她喝奶茶","evidence":"下次我请你喝奶茶"}"""),
+                    ToolCallChunk(index = 0, id = "call_1", functionName = "propose_future_meeting", argumentChunk = """{"when_text":"明天下午三点","activity":"去店里喝咖啡","proposed_by":"user"}"""),
                 ),
             )
         }
@@ -212,7 +212,7 @@ class AssistantTurnTrailingAssistantReasoningTest {
 
     @Test
     fun 工具流失败降级纯文本_不带工具的那次不补() {
-        runTurn(listOf(userText, acceptedEvent)) { flow { throw java.io.IOException("boom") } }
+        runTurn(listOf(userText, acceptedEvent)) { flow { throw com.situ.aichat.data.remote.llm.LlmError.Http(400, "tools not supported") } }
         val plain = streamCalls.single { !it.second }.first
         assertNull(eventMessage(plain).reasoningContent)
     }

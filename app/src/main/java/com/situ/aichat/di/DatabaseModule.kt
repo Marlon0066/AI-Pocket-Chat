@@ -1,7 +1,10 @@
 package com.situ.aichat.di
 
 import android.content.Context
+import android.util.Log
 import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.situ.aichat.data.local.ALL_MIGRATIONS
 import com.situ.aichat.data.local.AppDatabase
 import com.situ.aichat.data.local.dao.ApiConfigDao
@@ -16,6 +19,7 @@ import com.situ.aichat.data.local.dao.LogStatsDao
 import com.situ.aichat.data.local.dao.PetDao
 import com.situ.aichat.data.local.dao.MeetingAppointmentDao
 import com.situ.aichat.data.local.dao.MessageDao
+import com.situ.aichat.data.local.dao.MessageEmbeddingDao
 import com.situ.aichat.data.local.dao.MilestoneDao
 import com.situ.aichat.data.local.dao.OfflineMeetingMemoryDao
 import com.situ.aichat.data.local.dao.OpenLoopDao
@@ -50,6 +54,22 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
 
+    private const val TAG = "DatabaseModule"
+    internal const val SQLITE_CACHE_SIZE_KIB = -16384
+    internal const val SQLITE_TEMP_STORE = "MEMORY"
+
+    internal val SQLITE_PERFORMANCE_CALLBACK: RoomDatabase.Callback = object : RoomDatabase.Callback() {
+        override fun onOpen(db: SupportSQLiteDatabase) {
+            super.onOpen(db)
+            runCatching {
+                db.execSQL("PRAGMA cache_size = $SQLITE_CACHE_SIZE_KIB")
+                db.execSQL("PRAGMA temp_store = $SQLITE_TEMP_STORE")
+            }.onFailure {
+                Log.w(TAG, "apply SQLite performance PRAGMAs failed: ${it.message}")
+            }
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
@@ -58,11 +78,13 @@ object DatabaseModule {
             // 生成、MigrationTest 校验）。**不再用 fallbackToDestructiveMigration**——缺迁移宁可启动崩溃报错，也绝不
             // 静默清库（聊天/角色/记忆/故事/钱包）。新增 DB 版本时务必同步追加迁移 + 测试用例。
             .addMigrations(*ALL_MIGRATIONS)
+            .addCallback(SQLITE_PERFORMANCE_CALLBACK)
             .build()
 
     @Provides fun provideCharacterDao(db: AppDatabase): CharacterDao = db.characterDao()
     @Provides fun provideConversationDao(db: AppDatabase): ConversationDao = db.conversationDao()
     @Provides fun provideMessageDao(db: AppDatabase): MessageDao = db.messageDao()
+    @Provides fun provideMessageEmbeddingDao(db: AppDatabase): MessageEmbeddingDao = db.messageEmbeddingDao()
     @Provides fun provideApiConfigDao(db: AppDatabase): ApiConfigDao = db.apiConfigDao()
     @Provides fun provideUserProfileDao(db: AppDatabase): UserProfileDao = db.userProfileDao()
     @Provides fun provideMilestoneDao(db: AppDatabase): MilestoneDao = db.milestoneDao()

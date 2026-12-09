@@ -1,12 +1,18 @@
 package com.situ.aichat.ui.chat
 
 import android.os.Looper
+import com.situ.aichat.data.model.AppSettings
+import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.world.stage.WorldPresenceLine
 import com.situ.aichat.world.stage.WorldStageResolver.PlaceType
 import com.situ.aichat.world.stage.WorldStageService
 import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,15 +33,23 @@ class ChatWorldStatusViewModelTest {
 
     private val yunye = "city_yunye"
 
-    private fun build(line: WorldPresenceLine?): ChatWorldStatusViewModel {
+    private fun build(
+        line: WorldPresenceLine?,
+        worldOn: Boolean = true,
+        settingsFlow: MutableStateFlow<AppSettings> = MutableStateFlow(AppSettings(worldSystemEnabled = worldOn)),
+    ): Pair<ChatWorldStatusViewModel, WorldStageService> {
         val stage = mockk<WorldStageService> {
             coEvery { presenceLineFor("c1", any()) } returns line
         }
-        return ChatWorldStatusViewModel(stage, RuntimeEnvironment.getApplication())
+        val settingsRepo = mockk<SettingsRepository> {
+            every { appSettings } returns settingsFlow
+            coEvery { getAppSettings() } answers { settingsFlow.value }
+        }
+        return ChatWorldStatusViewModel(stage, settingsRepo, RuntimeEnvironment.getApplication()) to stage
     }
 
     private fun pillFor(line: WorldPresenceLine?): ChatWorldPill? {
-        val vm = build(line)
+        val (vm, _) = build(line, worldOn = true)
         vm.refresh("c1")
         idle()
         return vm.pill.value
@@ -88,5 +102,26 @@ class ChatWorldStatusViewModelTest {
     @Test
     fun `null位置行_pill为null`() {
         assertNull(pillFor(null))
+    }
+
+    @Test
+    fun `卷四_关闭态refresh零调stage且动态切关立即清空pill`() {
+        val settingsFlow = MutableStateFlow(AppSettings(worldSystemEnabled = false))
+        val line = WorldPresenceLine(WorldPresenceLine.Kind.AT_HOME, null, null, null, yunye, "云野镇", null, null)
+        val (vm, stage) = build(line, worldOn = false, settingsFlow = settingsFlow)
+        vm.refresh("c1")
+        idle()
+        assertNull(vm.pill.value)
+        coVerify(exactly = 0) { stage.presenceLineFor(any(), any()) }
+
+        // 开启后正常出 pill，再动态切关立刻清空
+        settingsFlow.value = AppSettings(worldSystemEnabled = true)
+        vm.refresh("c1")
+        idle()
+        assertNotNull(vm.pill.value)
+
+        settingsFlow.value = AppSettings(worldSystemEnabled = false)
+        idle()
+        assertNull(vm.pill.value)
     }
 }

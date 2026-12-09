@@ -98,6 +98,33 @@ fun resolvedConfigHasVision(
     active: ApiConfigEntity?,
 ): Boolean = resolvedConfigOrNull(assignedUuid, all, active)?.effectiveVisionEnabled() ?: false
 
+/**
+ * 聊天发图视觉能力三态（单源锁定，供聊天入口与双脸设置页共用）。
+ */
+enum class ChatVisionMode {
+    /** 聊天模型自带视觉：直传原图，0 额外等待 */
+    NATIVE_VISION,
+    /** 聊天模型纯文本，但 IMAGE_UNDERSTANDING 解析配置带视觉：先借眼识图再聊 */
+    BRIDGE_VISION,
+    /** 两者均无视觉：隐藏照片入口 */
+    NONE,
+}
+
+/**
+ * 判定当前聊天发图视觉模式（单源）：
+ * 优先看 `CHAT` 解析配置，若无视觉则看 `IMAGE_UNDERSTANDING` 解析配置，两者均无才返 [ChatVisionMode.NONE]。
+ */
+fun resolveChatVisionMode(
+    chatAssignedUuid: String?,
+    imageAssignedUuid: String?,
+    all: List<ApiConfigEntity>,
+    active: ApiConfigEntity?,
+): ChatVisionMode {
+    if (resolvedConfigHasVision(chatAssignedUuid, all, active)) return ChatVisionMode.NATIVE_VISION
+    if (resolvedConfigHasVision(imageAssignedUuid, all, active)) return ChatVisionMode.BRIDGE_VISION
+    return ChatVisionMode.NONE
+}
+
 fun ApiConfigEntity.effectiveVisionEnabled(): Boolean = when (visionMode) {
     VisionMode.ENABLED -> true
     VisionMode.DISABLED -> false
@@ -123,7 +150,7 @@ fun ApiConfigEntity.effectiveToolCallingEnabled(): Boolean = when (toolCallingMo
     ToolCallingMode.DISABLED -> false
     ToolCallingMode.AUTO ->
         if (effectiveIsThinkingModel()) supportsThinkingToolCalling
-        else detectedToolSupportLevel.enablesBasicToolCalling
+        else detectedToolSupportLevel == ToolSupportLevel.FULL
 }
 
 // MARK: - Apply / reset / prefill (return updated copies)

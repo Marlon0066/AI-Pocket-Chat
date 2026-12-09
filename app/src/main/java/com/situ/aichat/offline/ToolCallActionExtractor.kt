@@ -1,6 +1,7 @@
 package com.situ.aichat.offline
 
 import com.situ.aichat.data.calendar.CalendarAction
+import com.situ.aichat.data.calendar.CalendarActionType
 import com.situ.aichat.data.model.MeetingCandidate
 import com.situ.aichat.data.remote.llm.CompletedToolCall
 import com.situ.aichat.meeting.FutureMeetingTool
@@ -28,11 +29,9 @@ object ToolCallActionExtractor {
         val actions = ArrayList<CalendarAction>()
         var parsingFailed = false
         for (call in completed) {
-            if (OfflineMeetingAction.isOfflineMeetingTool(call.name)) continue // 线下见面单独处理
-            if (FutureMeetingTool.isFutureMeetingTool(call.name)) continue // 未来约定单独处理（不当日历，否则误判解析失败逼降级）
-            if (PromiseChatTool.isPromiseTool(call.name)) continue // 约定记账单独处理（同上，不当日历解析）
+            if (call.name != "calendar_action") continue // 白名单：忽略非日历工具与幻觉未知工具名，防止误触发整轮降级
             runCatching { CalendarAction.fromToolCallArguments(call.arguments) }
-                .onSuccess { actions.add(it) }
+                .onSuccess { if (it.action != CalendarActionType.LIST_EVENTS) actions.add(it) }
                 .onFailure { parsingFailed = true }
         }
         return CalendarResult(actions, parsingFailed)
@@ -75,10 +74,15 @@ object ToolCallActionExtractor {
      *   让下游 hasOfflineMeetingAction / needsTextFollowUp 等判定一致，避免「正文被抑制但卡片又被过滤」致消息消失。
      *   主动丢弃不计入解析失败。
      */
-    fun parseOfflineActions(completed: List<CompletedToolCall>, allowSuggestions: Boolean): OfflineResult {
+    fun parseOfflineActions(
+        completed: List<CompletedToolCall>,
+        allowSuggestions: Boolean,
+        allowEndMeeting: Boolean = true,
+    ): OfflineResult {
         if (completed.isEmpty()) return OfflineResult(emptyList(), false)
         fun keep(action: OfflineMeetingAction): Boolean =
-            allowSuggestions || action.action != OfflineMeetingActionType.SUGGEST_MEETING
+            (allowSuggestions || action.action != OfflineMeetingActionType.SUGGEST_MEETING) &&
+                (allowEndMeeting || action.action != OfflineMeetingActionType.END_MEETING)
 
         val actions = ArrayList<OfflineMeetingAction>()
         var parsingFailed = false

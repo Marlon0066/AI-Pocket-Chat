@@ -121,4 +121,62 @@ data class WorldBookEntryEntity(
     val embedding: ByteArray? = null,
     /** 生成嵌入时的模型签名（签名漂移时按 14.5a 模式清空重嵌）。 */
     val embeddingSignature: String? = null,
-)
+) {
+    // 性能卷三（2026-12-08）：全字段结构比较 + embedding.contentEquals，配合 app/compose_stability.conf
+    // 实现 Compose 行级精准跳过，确保任意列变更必触发刷新且同内容向量不致假不等。
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is WorldBookEntryEntity) return false
+        if (uuid != other.uuid) return false
+        if (bookUuid != other.bookUuid) return false
+        if (uid != other.uid) return false
+        if (displayIndex != other.displayIndex) return false
+        if (keysJson != other.keysJson) return false
+        if (secondaryKeysJson != other.secondaryKeysJson) return false
+        if (selective != other.selective) return false
+        if (selectiveLogic != other.selectiveLogic) return false
+        if (constant != other.constant) return false
+        if (vectorized != other.vectorized) return false
+        if (comment != other.comment) return false
+        if (content != other.content) return false
+        if (enabled != other.enabled) return false
+        if (insertionOrder != other.insertionOrder) return false
+        if (position != other.position) return false
+        if (depth != other.depth) return false
+        if (role != other.role) return false
+        if (ignoreBudget != other.ignoreBudget) return false
+        if (probability != other.probability) return false
+        if (useProbability != other.useProbability) return false
+        if (scanDepth != other.scanDepth) return false
+        if (caseSensitive != other.caseSensitive) return false
+        if (matchWholeWords != other.matchWholeWords) return false
+        if (excludeRecursion != other.excludeRecursion) return false
+        if (preventRecursion != other.preventRecursion) return false
+        if (delayUntilRecursion != other.delayUntilRecursion) return false
+        if (groupName != other.groupName) return false
+        if (groupOverride != other.groupOverride) return false
+        if (groupWeight != other.groupWeight) return false
+        if (useGroupScoring != other.useGroupScoring) return false
+        if (sticky != other.sticky) return false
+        if (cooldown != other.cooldown) return false
+        if (delay != other.delay) return false
+        if (extraJson != other.extraJson) return false
+        if (embeddingSignature != other.embeddingSignature) return false
+        if (embedding != null) {
+            if (other.embedding == null) return false
+            if (!embedding.contentEquals(other.embedding)) return false
+        } else if (other.embedding != null) return false
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var result = uuid.hashCode()
+        result = 31 * result + bookUuid.hashCode()
+        result = 31 * result + uid
+        result = 31 * result + comment.hashCode()
+        result = 31 * result + content.hashCode()
+        result = 31 * result + (embedding?.contentHashCode() ?: 0)
+        result = 31 * result + (embeddingSignature?.hashCode() ?: 0)
+        return result
+    }
+}

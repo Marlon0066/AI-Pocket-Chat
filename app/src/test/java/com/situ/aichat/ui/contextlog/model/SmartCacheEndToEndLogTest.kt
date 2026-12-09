@@ -92,7 +92,7 @@ class SmartCacheEndToEndLogTest {
         conversation = null,
         sortedMessages = history,
         userProfile = profile,
-        appSettings = AppSettings(cacheSaverEnabled = true),
+        appSettings = AppSettings(cacheSaverEnabled = true, calendarIntegrationEnabled = false),
         strings = PromptStrings(RuntimeEnvironment.getApplication()),
         retrievedMemorySnippets = if (withDynamic) snippets else emptyList(),
         ourDays = if (withDynamic) ourDays else emptyList(),
@@ -200,48 +200,50 @@ class SmartCacheEndToEndLogTest {
     }
 
     @Test
-    fun `E5_带动态前缀模块时静态规则前移且目录零空隙_日程变字不破坏静态规则前缀`() {
-        val moments = MomentChatContext(characterPostsSummary = "- 9月27日 发了晚霞照片", userPostsSummary = "")
+    fun `E5_带动态前缀模块时静态规则前移且目录零空隙_朋友圈变字不破坏静态前缀_日程变字整条前缀不变`() {
         val schedule = CharacterDailyScheduleEntity(
             uuid = "sch1",
             characterUuid = "c1",
             date = at(0, 0),
             generatedAt = at(8, 0),
         )
-        fun runWithActivity(activity: String) = PromptBuilder.buildMessagesWithSegments(
+        fun runWith(activity: String, momentText: String) = PromptBuilder.buildMessagesWithSegments(
             character = character,
             conversation = null,
             sortedMessages = turn1History,
             userProfile = profile,
-            appSettings = AppSettings(cacheSaverEnabled = true),
+            appSettings = AppSettings(cacheSaverEnabled = true, calendarIntegrationEnabled = false),
             strings = PromptStrings(RuntimeEnvironment.getApplication()),
             todaySchedule = schedule,
             todayScheduleEvents = listOf(
                 ScheduleEventEntity("ev1", "sch1", at(9, 0), at(10, 0), "上午", "公园", activity),
             ),
-            momentChatContext = moments,
+            momentChatContext = MomentChatContext(characterPostsSummary = momentText, userPostsSummary = ""),
             now = now,
         )
 
-        val r1 = runWithActivity("上午散步")
-        val r2 = runWithActivity("上午喝咖啡")
-
-        val sys1 = r1.messages.first().content.orEmpty()
-        val sys2 = r2.messages.first().content.orEmpty()
-        val outline = promptOutline(sys2, r2.segments, r1.segments)
+        // 1. 朋友圈（动态前缀模块）变字：排在反元守卫之后，前面静态规则前缀逐字节命中缓存
+        val m1 = runWith("上午散步", "- 9月27日 发了晚霞照片")
+        val m2 = runWith("上午散步", "- 9月28日 发了拿铁照片")
+        val sys1 = m1.messages.first().content.orEmpty()
+        val sys2 = m2.messages.first().content.orEmpty()
+        val outline = promptOutline(sys2, m2.segments, m1.segments)
         assertNotNull("带动态模块时 promptOutline 不应退化", outline)
         val sections = outline!!.sections
         assertTrue("零未分段空隙：${sections.map { it.title }}", sections.none { it.title == null })
         val antiIdx = sections.indexOfFirst { it.title == ANTI_META_SEGMENT_NAME }
-        val scheduleIdx = sections.indexOfFirst { it.title == "角色日程" }
-        assertTrue("反元守卫必须在角色日程之前：${sections.map { it.title }}", antiIdx in 0 until scheduleIdx)
-
-        // 日程变字前后，反元守卫及之前的所有静态前缀字节级完全一致
+        val momentsIdx = sections.indexOfFirst { it.title == "朋友圈上下文" }
+        assertTrue("反元守卫必须在朋友圈上下文之前：${sections.map { it.title }}", antiIdx in 0 until momentsIdx)
         val antiSection = sections[antiIdx]
         assertEquals(
             "动态模块变字时前面的静态规则前缀必须逐字节命中缓存",
             sys1.substring(0, antiSection.end),
             sys2.substring(0, antiSection.end),
         )
+
+        // 2. 日程活动变字：日程已迁入 P4，messages[0] 整条逐字节完全一致
+        val s1 = runWith("上午散步", "- 9月27日 发了晚霞照片")
+        val s2 = runWith("上午喝咖啡", "- 9月27日 发了晚霞照片")
+        assertEquals("日程活动变字时 messages[0] 整条逐字节完全一致", s1.messages.first().content, s2.messages.first().content)
     }
 }

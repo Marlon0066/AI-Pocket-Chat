@@ -122,7 +122,7 @@ class ScheduleCoordinator @Inject constructor(
 
             _isGenerating.value = true
             for (character in ordered) {
-                generateOne(character, todayMillis, zone, crossLevel, config)
+                generateOne(character, todayMillis, zone, crossLevel, config, settings.worldSystemEnabled)
             }
             // 本轮跑完后，仍失败的角色排自动延迟重试（5/15/30 分逐级，每角色每天最多 3 次）。
             scheduleDelayedRetryIfNeeded(_failedCharacterUuids.value)
@@ -191,7 +191,7 @@ class ScheduleCoordinator @Inject constructor(
                 if (missing.isEmpty()) continue
                 Log.d(TAG, "补算 ${character.name} 历史日程 ${missing.size} 天")
                 for (dateMillis in missing) {
-                    backfillOne(character, dateMillis, zone, config)
+                    backfillOne(character, dateMillis, zone, config, settings.worldSystemEnabled)
                 }
             }
         } finally {
@@ -208,8 +208,9 @@ class ScheduleCoordinator @Inject constructor(
         dateMillis: Long,
         zone: ZoneId,
         config: ApiConfigValues,
+        worldSystemEnabled: Boolean,
     ) {
-        val world = worldContextFor(character, dateMillis)
+        val world = worldContextFor(character, dateMillis, worldSystemEnabled)
         val userName = (userProfileDao.get()?.nickname ?: "").ifBlank { "用户" }
         val request = ScheduleGenerationRequest(
             character = character,
@@ -260,7 +261,7 @@ class ScheduleCoordinator @Inject constructor(
                 val zone = ZoneId.systemDefault()
                 val todayMillis = startOfDayMillis(System.currentTimeMillis(), zone)
                 val character = characterDao.getByUuid(characterUuid) ?: return@withLock
-                generateOne(character, todayMillis, zone, settings.crossCharacterLevel, config)
+                generateOne(character, todayMillis, zone, settings.crossCharacterLevel, config, settings.worldSystemEnabled)
             } finally {
                 _isGenerating.value = false
             }
@@ -274,8 +275,9 @@ class ScheduleCoordinator @Inject constructor(
         zone: ZoneId,
         crossLevel: Int,
         config: ApiConfigValues,
+        worldSystemEnabled: Boolean,
     ) {
-        val world = worldContextFor(character, todayMillis)
+        val world = worldContextFor(character, todayMillis, worldSystemEnabled)
         val userName = (userProfileDao.get()?.nickname ?: "").ifBlank { "用户" }
         val request = ScheduleGenerationRequest(
             character = character,
@@ -310,8 +312,12 @@ class ScheduleCoordinator @Inject constructor(
      * 加入世界的角色注入世界上下文（W9d §3.5·只加输入·try/catch 失败退现行为 = 字节级不变）。
      * 未加入 → null（请求 worldXxx 皆默认 = 旧行为）；查询/解析任何异常 → null（绝不拦日程生成）。
      */
-    private suspend fun worldContextFor(character: CharacterEntity, dateMillis: Long): WorldScheduleContext? {
-        if (!character.joinedWorld) return null
+    private suspend fun worldContextFor(
+        character: CharacterEntity,
+        dateMillis: Long,
+        worldSystemEnabled: Boolean,
+    ): WorldScheduleContext? {
+        if (!worldSystemEnabled || !character.joinedWorld) return null
         return runCatching { stageService.scheduleContextFor(character, dateMillis) }
             .onFailure { Log.w(TAG, "世界日程上下文获取失败(不拦生成): ${character.name} - ${it.message}") }
             .getOrNull()

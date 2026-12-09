@@ -16,59 +16,93 @@ class ChatToolDefinitionsTest {
         canInitiate: Boolean,
         allowEnd: Boolean = true,
         offlineMeeting: Boolean = false,
-    ) = buildChatToolDefinitions(includeCalendar, canInitiate, allowEnd, offlineMeeting).map { it.function.name }
+        voiceCall: Boolean = false,
+    ) = buildChatToolDefinitions(includeCalendar, canInitiate, allowEnd, offlineMeeting, voiceCall).map { it.function.name }
 
     @Test fun calendar_tool_only_when_integration_on() {
         assertTrue(names(includeCalendar = true, canInitiate = true).contains("calendar_action"))
         assertFalse(names(includeCalendar = false, canInitiate = true).contains("calendar_action"))
     }
 
-    @Test fun offline_and_future_decoupled_from_calendar() {
-        // 关了日历（includeCalendar=false），线下/约见面工具仍下发——这正是 H5 解绑的目的。
+    @Test fun online_scene_drops_end_offline_meeting_and_decouples_from_calendar() {
         val n = names(includeCalendar = false, canInitiate = true)
         assertTrue(n.contains("suggest_offline_meeting"))
-        assertTrue(n.contains("end_offline_meeting"))
+        assertFalse("在线聊天绝不下发 end_offline_meeting", n.contains("end_offline_meeting"))
         assertTrue(n.contains("propose_future_meeting"))
     }
 
-    /** T1-4（图纸 2026-09-06 见面窗口与节拍卡七件 §7·E16）：散场硬闸期只撤 end，其余工具一个不少。 */
-    @Test fun end_tool_removed_when_hold_active() {
-        val n = names(includeCalendar = true, canInitiate = true, allowEnd = false)
-        assertFalse("硬闸期不下发结束工具", n.contains("end_offline_meeting"))
-        assertTrue(n.contains("suggest_offline_meeting"))
-        assertTrue(n.contains("propose_future_meeting"))
-        assertTrue(n.contains("calendar_action"))
+    /** 线下见面散场硬闸期：仍恒发 end_offline_meeting 保 KV 缓存，改由执行层/提取层拦截。 */
+    @Test fun end_tool_removed_when_hold_active_in_offline_meeting() {
+        val n = names(includeCalendar = true, canInitiate = true, allowEnd = false, offlineMeeting = true)
+        assertEquals("线下硬闸期 tools 保持与正常线下一致（恒含 end_offline_meeting）", listOf("end_offline_meeting"), n)
     }
-
-    // ── T1-7（图纸 2026-09-06 约定工具调用化·E5）：约定两工具的下发门与顺序 ──
 
     @Test fun promise_tools_downstreamOfFutureMeeting_byDefault() {
         val n = names(includeCalendar = true, canInitiate = true)
         assertTrue(n.contains("record_promise"))
         assertTrue(n.contains("resolve_promise"))
-        // registry 顺序：约定两工具排在 propose_future_meeting 之后（追加在末尾 → 既有工具字节不动）。
         assertTrue("record_promise 应排在 propose_future_meeting 之后", n.indexOf("record_promise") > n.indexOf("propose_future_meeting"))
         assertEquals("resolve_promise 紧随 record_promise", n.indexOf("record_promise") + 1, n.indexOf("resolve_promise"))
-        // 与日历开关解绑：关了日历也照常下发。
         assertTrue(names(includeCalendar = false, canInitiate = true).contains("record_promise"))
     }
 
-    @Test fun promise_tools_droppedInOfflineMeeting_othersUnchanged() {
+    @Test fun offlineMeeting_only_exposes_end_offline_meeting() {
         val inMeeting = names(includeCalendar = true, canInitiate = true, offlineMeeting = true)
-        assertFalse("见面中不下发记新约定", inMeeting.contains("record_promise"))
-        assertFalse("见面中不下发了结约定", inMeeting.contains("resolve_promise"))
-        // 其余工具一个不少、顺序不变。
-        assertEquals(
-            listOf("calendar_action", "suggest_offline_meeting", "end_offline_meeting", "propose_future_meeting"),
-            inMeeting,
-        )
+        assertEquals(listOf("end_offline_meeting"), inMeeting)
+    }
+
+    @Test fun voiceCall_exposes_no_tools() {
+        assertTrue(names(includeCalendar = true, canInitiate = true, allowEnd = true, offlineMeeting = false, voiceCall = true).isEmpty())
+        assertTrue(names(includeCalendar = true, canInitiate = true, allowEnd = true, offlineMeeting = true, voiceCall = true).isEmpty())
     }
 
     @Test fun offline_suggest_filtered_when_cannot_initiate() {
         val n = names(includeCalendar = true, canInitiate = false)
         assertFalse("不能主动邀约 → 过滤 suggest", n.contains("suggest_offline_meeting"))
-        assertTrue("保留 end（可结束已开始的见面）", n.contains("end_offline_meeting"))
+        assertFalse("在线也不发 end", n.contains("end_offline_meeting"))
         assertTrue(n.contains("propose_future_meeting"))
         assertTrue(n.contains("calendar_action"))
+    }
+
+    @Test fun agent_recall_tools_follow_scene_and_vision_flags() {
+        val onlineVision = buildChatToolDefinitions(
+            includeCalendarTool = true,
+            canInitiateOffline = true,
+            agentHistoryRecallEnabled = true,
+            agentCanViewImage = true,
+        ).map { it.function.name }
+        assertTrue(onlineVision.contains("search_past_chat"))
+        assertTrue(onlineVision.contains("view_image"))
+        assertTrue(onlineVision.contains("get_life_context"))
+        assertEquals("在线活跃工具总数恰好 8", 8, onlineVision.size)
+        assertTrue("在线活跃工具总数 ≤ 8", onlineVision.size <= 8)
+
+        val onlineNoVision = buildChatToolDefinitions(
+            includeCalendarTool = false,
+            canInitiateOffline = false,
+            agentHistoryRecallEnabled = true,
+            agentCanViewImage = false,
+        ).map { it.function.name }
+        assertTrue(onlineNoVision.contains("search_past_chat"))
+        assertTrue(onlineNoVision.contains("get_life_context"))
+        assertFalse(onlineNoVision.contains("view_image"))
+
+        val offline = buildChatToolDefinitions(
+            includeCalendarTool = true,
+            canInitiateOffline = true,
+            offlineMeeting = true,
+            agentHistoryRecallEnabled = true,
+            agentCanViewImage = true,
+        ).map { it.function.name }
+        assertEquals(listOf("end_offline_meeting", "search_past_chat", "get_life_context"), offline)
+
+        val voice = buildChatToolDefinitions(
+            includeCalendarTool = true,
+            canInitiateOffline = true,
+            voiceCall = true,
+            agentHistoryRecallEnabled = true,
+            agentCanViewImage = true,
+        ).map { it.function.name }
+        assertTrue("语音通话不下发任何只读工具", voice.isEmpty())
     }
 }

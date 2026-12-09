@@ -85,6 +85,7 @@ fun TtsConfigurationScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val localNetGate = rememberLocalNetworkPermissionGate()
 
     LaunchedEffect(previewError) {
         previewError?.let { snackbarHostState.showSnackbar(it) }
@@ -116,6 +117,10 @@ fun TtsConfigurationScreen(
     }
 
     val scrollState = rememberScrollState()
+    val runRemoteTts: (() -> Unit) -> Unit = { action ->
+        if (provider == TtsProviderType.SYSTEM) action()
+        else localNetGate.requestIfNeeded(baseUrl.trim().ifEmpty { provider.defaultBaseUrl }, action = action)
+    }
     Scaffold(
         topBar = {
             AppTopBar(
@@ -221,7 +226,7 @@ fun TtsConfigurationScreen(
                         items = models.map { TtsCatalogItem(it.id, it.name, null) },
                         loading = modelsLoading,
                         error = modelsError,
-                        onFetch = { viewModel.fetchModels(provider, providerName, baseUrl, apiKey) },
+                        onFetch = { runRemoteTts { viewModel.fetchModels(provider, providerName, baseUrl, apiKey) } },
                     )
                     ApiKeyField(
                         value = apiKey,
@@ -236,7 +241,7 @@ fun TtsConfigurationScreen(
                         items = voices.map { TtsCatalogItem(it.id, it.name, it.detail) },
                         loading = voicesLoading,
                         error = voicesError,
-                        onFetch = { viewModel.fetchVoices(provider, providerName, baseUrl, model, apiKey) },
+                        onFetch = { runRemoteTts { viewModel.fetchVoices(provider, providerName, baseUrl, model, apiKey) } },
                     )
                     ResponseFormatPicker(value = responseFormat, onPick = { responseFormat = it })
                     if (provider == TtsProviderType.MINIMAX) {
@@ -248,16 +253,18 @@ fun TtsConfigurationScreen(
             AppButton(
                 style = AppButtonStyle.Tonal,
                 onClick = {
-                    viewModel.preview(
-                        provider = provider,
-                        providerName = providerName,
-                        baseUrl = baseUrl,
-                        modelName = model,
-                        remoteVoice = remoteVoice,
-                        systemVoice = systemVoice,
-                        responseFormat = responseFormat,
-                        apiKeyInput = apiKey,
-                    )
+                    runRemoteTts {
+                        viewModel.preview(
+                            provider = provider,
+                            providerName = providerName,
+                            baseUrl = baseUrl,
+                            modelName = model,
+                            remoteVoice = remoteVoice,
+                            systemVoice = systemVoice,
+                            responseFormat = responseFormat,
+                            apiKeyInput = apiKey,
+                        )
+                    }
                 },
                 enabled = !previewBusy,
                 modifier = Modifier.fillMaxWidth(),
@@ -293,6 +300,7 @@ fun TtsConfigurationScreen(
             Spacer(Modifier.height(24.dp))
         }
     }
+    WarmLocalNetworkPermissionDialog(localNetGate)
 }
 
 private data class TtsCatalogItem(val id: String, val name: String, val subtitle: String?)

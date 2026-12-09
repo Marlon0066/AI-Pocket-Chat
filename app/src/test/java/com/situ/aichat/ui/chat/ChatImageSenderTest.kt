@@ -205,4 +205,90 @@ class ChatImageSenderTest {
         // 四期图纸四复核 R1：带上会话的角色 uuid（不带时日志页只能按角色名归属，改名后挂到旧名字下）
         assertEquals(stored.map { LogTrace(conversationUuid, "char-1", null, it.messageUUID) }, seen)
     }
+
+    // ── 卷一 T2-4（E7, E16）：长截图提示 / 单调递增时间戳 / 落库失败清孤儿 / 借眼模式跳过抢跑 ──
+
+    @Test
+    fun `T2-4_发送长截图触发温和轻提示且同批只弹一次`() = runTest {
+        stubPickedImages()
+        val infoToast = MutableStateFlow<String?>(null)
+        every { appContext.getString(com.situ.aichat.R.string.chat_image_long_screenshot_tip) } returns "长截图提示"
+        coEvery { ContentImageStore.saveWithThumbnail(any(), any(), any(), any()) } returns
+            ContentImageStore.StoredImage(
+                path = "/img/long.jpg",
+                thumbnailPath = "/img/long_t.jpg",
+                width = 450,
+                height = 1568,
+                sourceWidth = 1080,
+                sourceHeight = 5400,
+            )
+
+        val s = ChatImageSender(
+            appContext = appContext,
+            conversationUuid = conversationUuid,
+            conversationRepo = conversationRepo,
+            characterRepo = characterRepo,
+            imageMemorySummaryService = summaryService,
+            errorFlow = MutableStateFlow(null),
+            storeUserMessage = { m, _, _ -> stored += m },
+            acceptStoredUserMessage = { _, _ -> },
+            embedImageMessage = { uuid -> trace += "embed:$uuid" },
+            infoToastFlow = infoToast,
+        )
+        s.send(this, List(2) { mockk<Uri>() })
+        advanceUntilIdle()
+
+        assertEquals("长截图提示", infoToast.value)
+        assertEquals(2, stored.size)
+        assert(stored[1].timestamp > stored[0].timestamp) { "同批多图时间戳必须严格递增" }
+    }
+
+    @Test
+    fun `T2-4_落库抛异常立即回滚删除刚落盘的原图与缩略图`() = runTest {
+        stubPickedImages()
+        every { ContentImageStore.delete(any<String>()) } just Runs
+        val failingSender = ChatImageSender(
+            appContext = appContext,
+            conversationUuid = conversationUuid,
+            conversationRepo = conversationRepo,
+            characterRepo = characterRepo,
+            imageMemorySummaryService = summaryService,
+            errorFlow = MutableStateFlow(null),
+            storeUserMessage = { _, _, _ -> throw IllegalStateException("DB full") },
+            acceptStoredUserMessage = { _, _ -> },
+            embedImageMessage = {},
+        )
+
+        var threw = false
+        try {
+            failingSender.send(this, listOf(mockk<Uri>()))
+        } catch (_: IllegalStateException) {
+            threw = true
+        }
+        assertEquals(true, threw)
+        io.mockk.verify { ContentImageStore.delete("/img/1.jpg") }
+        io.mockk.verify { ContentImageStore.delete("/img/1_t.jpg") }
+    }
+
+    @Test
+    fun `T2-4_纯文本借眼模式不提前抢跑后台无焦点识图`() = runTest {
+        stubPickedImages()
+        val deferredSender = ChatImageSender(
+            appContext = appContext,
+            conversationUuid = conversationUuid,
+            conversationRepo = conversationRepo,
+            characterRepo = characterRepo,
+            imageMemorySummaryService = summaryService,
+            errorFlow = MutableStateFlow(null),
+            storeUserMessage = { m, _, _ -> stored += m },
+            acceptStoredUserMessage = { _, _ -> },
+            embedImageMessage = { uuid -> trace += "embed:$uuid" },
+            shouldDeferSummaryToTurnBridge = { true },
+        )
+        deferredSender.send(this, listOf(mockk<Uri>()))
+        advanceUntilIdle()
+
+        assertEquals(1, stored.size)
+        coVerify(exactly = 0) { summaryService.summarize(any(), any(), any()) }
+    }
 }

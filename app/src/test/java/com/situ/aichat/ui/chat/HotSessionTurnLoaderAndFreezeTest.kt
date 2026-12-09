@@ -225,5 +225,21 @@ class HotSessionTurnLoaderAndFreezeTest {
         relTrigger.incrementGrowthRoundAndCheck("c1", chatConfig, enabledSettings, "阿远", userText = "早安", deferPrefixWrite = false)
         coVerify(exactly = 1) { structuredCoordinator.extractAndPersist("c1", chatConfig, "阿远", "") }
         coVerify(exactly = 1) { growthCoordinator.analyzeAndPersist("c1", chatConfig, "阿远", enabledSettings) }
+
+        // 3. T2-2：关系分析 deferPrefixWrite = true 时仅递增 relationshipMessageCount，不中途调 LLM；关闭后恢复触发保底关系评估
+        val relSettings = enabledSettings.copy(relationshipAutoAdvanceEnabled = true)
+        coEvery { apiConfigRepo.resolveConfigValues(com.situ.aichat.data.model.ApiFunction.RELATIONSHIP_ANALYSIS) } returns chatConfig
+        coEvery { characterRepo.get("c1") } returns CharacterEntity(
+            uuid = "c1", name = "林晚", creationDate = 0L,
+            relationshipMessageCount = 120,
+            lastRelationshipAnalysisDate = 0L,
+        )
+        relTrigger.incrementRelationshipRoundAndCheck("c1", relSettings, "阿远", deferPrefixWrite = true)
+        coVerify(exactly = 1) { characterRepo.updateRelationshipMessageCount("c1", 121) }
+        coVerify(exactly = 0) { relationshipCoordinator.analyzeAndPersist(any(), any(), any(), any()) }
+
+        relTrigger.incrementRelationshipRoundAndCheck("c1", relSettings, "阿远", deferPrefixWrite = false)
+        coVerify(exactly = 2) { characterRepo.updateRelationshipMessageCount("c1", 121) }
+        coVerify(exactly = 1) { relationshipCoordinator.analyzeAndPersist("c1", chatConfig, "阿远", "aiAutomatic") }
     }
 }

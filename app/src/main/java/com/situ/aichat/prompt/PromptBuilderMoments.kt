@@ -12,6 +12,7 @@ import com.situ.aichat.util.DateFormatters
  * 无互动（context 为 null / 空）→ 返回 ""（模块跳过）。
  */
 internal fun buildMomentsContextContent(ctx: PromptBuilder.BuildContext): String {
+    if (ctx.thinBaseMode) return ""
     val moment = ctx.momentChatContext ?: return ""
     if (moment.isEmpty) return ""
 

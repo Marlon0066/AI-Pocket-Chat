@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
 import com.situ.aichat.data.calendar.CalendarAction
+import com.situ.aichat.data.calendar.PendingCalendarItem
 import com.situ.aichat.prompt.CalendarItemParser
 import com.situ.aichat.ui.designsystem.AppActionIcons
 import com.situ.aichat.ui.designsystem.AppButton
@@ -52,12 +53,17 @@ import com.situ.aichat.ui.designsystem.AppTypography
  * status.error 真失败）；其余=陶土玫。raised 暖白纸卡 + 16dp + 发丝描边。
  */
 @Composable
+fun CalendarConfirmCard(characterName: String, action: CalendarAction, onConfirm: () -> Unit, onCancel: () -> Unit) =
+    CalendarConfirmCard(characterName, PendingCalendarItem(action = action), onConfirm, onCancel)
+
+@Composable
 fun CalendarConfirmCard(
     characterName: String,
-    action: CalendarAction,
+    item: PendingCalendarItem,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    val action = item.action
     val colors = AppTheme.colors
     val accent: Color = if (action.isDeleteAction) colors.status.onWarning else colors.accent.primary
     Surface(
@@ -80,12 +86,13 @@ fun CalendarConfirmCard(
                 )
             }
 
-            // 详情（标题 / 时间 / 备注 / 地点）
+            // 详情（标题 / 时间 / 备注 / 地点；改/删缺字段时用入队快照补全）
             Column(Modifier.padding(start = 28.dp, top = 8.dp)) {
-                if (action.title.isNotEmpty()) {
-                    Text(action.title, style = AppTypography.label, color = colors.text.primary)
+                val displayTitle = item.displayTitle
+                if (displayTitle.isNotEmpty()) {
+                    Text(displayTitle, style = AppTypography.label, color = colors.text.primary)
                 }
-                val dateDesc = action.displayDateDescription()
+                val dateDesc = item.displayDateDescription()
                 if (dateDesc.isNotEmpty()) {
                     Text(dateDesc, style = AppTypography.secondary, color = colors.text.secondary)
                 }

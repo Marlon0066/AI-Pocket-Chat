@@ -117,6 +117,7 @@ fun LiuliCompanionSettingsScreen(
             }
         },
         onSetCalendarActionConfirmation = calendarViewModel::setActionConfirmation,
+        onSetWorldEnabled = systemViewModel::setWorldSystemEnabled,
         onRequestCalendarPermission = {
             calLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
         },
@@ -150,6 +151,7 @@ internal fun LiuliCompanionSettingsContent(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    onSetWorldEnabled: (Boolean) -> Unit = {},
 ) {
     val title = stringResource(R.string.companion_settings_title)
     val bottomInset = LiuliPageGeometry.pageBottom + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -274,6 +276,19 @@ internal fun LiuliCompanionSettingsContent(
                             granted = calendarGranted,
                             onGrant = onRequestCalendarPermission,
                             onOpenSettings = onOpenSystemSettings,
+                        )
+                    }
+
+                    LiuliGroup(
+                        header = stringResource(R.string.companion_world_section),
+                        footer = stringResource(R.string.settings_world_master_footer),
+                    ) {
+                        LiuliToggleRow(
+                            title = stringResource(R.string.settings_world_master_title),
+                            subtitle = stringResource(R.string.settings_world_master_sub),
+                            checked = settings.worldSystemEnabled,
+                            onCheckedChange = onSetWorldEnabled,
+                            divider = false,
                         )
                     }
                 }

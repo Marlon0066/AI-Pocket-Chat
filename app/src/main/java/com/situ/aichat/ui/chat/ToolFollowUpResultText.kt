@@ -9,6 +9,10 @@ import com.situ.aichat.promise.PromiseChatTool
 internal const val PROMISE_FOLLOW_UP_TEXT =
     "已收到这条约定记账请求，App 会在你回复之后据实处理（当前尚未写入账本）。"
 
+/** 线下散场硬闸期拦截 `end_offline_meeting` 时的诚实延续回喂文案（卷一 §4 逐字锁定）。 */
+internal const val END_MEETING_HELD_FOLLOW_UP_TEXT =
+    "对方刚才表示想再多待一会儿，当前暂不结束见面，请自然延续当下的相处场景继续回复。"
+
 /**
  * 回喂给模型的「工具结果」文案（H3·#3·产品决定 C「视情况」）。
  *
@@ -30,6 +34,7 @@ internal fun toolFollowUpResultText(
     calendarAction: CalendarAction?,
     toolName: String,
     calendarNeedsConfirmation: Boolean,
+    allowEndMeeting: Boolean = true,
 ): String = when {
     calendarAction != null -> if (calendarNeedsConfirmation) {
         "已把「${calendarAction.actionVerb}${calendarAction.typeDisplayName}：${calendarAction.title}」作为确认卡发给用户，待其确认后才会生效（当前尚未执行）。"
@@ -42,8 +47,11 @@ internal fun toolFollowUpResultText(
 
     PromiseChatTool.isPromiseTool(toolName) -> PROMISE_FOLLOW_UP_TEXT
 
-    OfflineMeetingAction.isOfflineMeetingTool(toolName) ->
-        if (toolName == "suggest_offline_meeting") "邀约卡片已发送，等待用户回应。" else "结束见面卡片已发送，等待用户确认。"
+    OfflineMeetingAction.isOfflineMeetingTool(toolName) -> when {
+        toolName == "suggest_offline_meeting" -> "邀约卡片已发送，等待用户回应。"
+        allowEndMeeting -> "结束见面卡片已发送，等待用户确认。"
+        else -> END_MEETING_HELD_FOLLOW_UP_TEXT
+    }
 
     else ->
         // 日历工具但参数没解析出动作（解析失败），或未知工具。绝不谎报「操作已执行」(P1)：据实说没办成。

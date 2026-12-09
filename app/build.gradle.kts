@@ -25,7 +25,7 @@ val keystoreProperties = Properties().apply {
 // 版本一处改、守卫自动跟随检查那一份的 .so（见文件末尾的守卫与 §helpers）。
 // 版本号（2026-09-28 用户拍板·版本管理；台账见 docs/RELEASES.md）：基础版本号人工定（里程碑时才改）；正式包再自动接上「提交总数」作编号，
 // 每个装到手机上的包都分得清、闪退对照表按编号存档。打包流程 = tools/release/build_release.sh。
-val appVersionBase = "0.4.1"
+val appVersionBase = "0.5.0"
 
 // 提交总数：main 上只增不减 → 天然递增的 versionCode。读不到 git（下载 zip、无 git 环境）时退回 1，照常可编译。
 // 懒求值：只有正式包任务真正需要时才跑 git，日常调试编译不碰。
@@ -68,14 +68,14 @@ composeCompiler {
 
 android {
     namespace = "com.situ.aichat"
-    // compileSdk 37（Android 17·用户拍板）：用上 core 1.19 / lifecycle 2.11 等需 compileSdk 37 的最新稳定库。
-    // targetSdk 仍 36 → 运行时行为不变（compileSdk 只决定可见 API，targetSdk 才决定运行规则）。
+    // compileSdk 37 + targetSdk 37（Android 17 · 性能卷三用户拍板）：
+    // 解锁 Android 17 Lock-Free MessageQueue 流畅度红利，并配套 ACCESS_LOCAL_NETWORK 按需权限与小组件大图兜底。
     compileSdk = 37
 
     defaultConfig {
         applicationId = "com.situ.aichat"
         minSdk = 29
-        targetSdk = 36
+        targetSdk = 37
         // 调试包固定 1 / 基础版本号；正式包的自动编号见文件末尾 androidComponents 块。
         versionCode = 1
         versionName = appVersionBase
@@ -84,14 +84,14 @@ android {
         vectorDrawables { useSupportLibrary = true }
 
         ndk {
-            // 只保留实际目标：arm64-v8a(国行小米14 等现代设备) + x86_64(Android Studio 模拟器)。
+            // 只保留实际目标：arm64-v8a(现代 64 位安卓设备) + x86_64(Android Studio 模拟器)。
             // 砍掉 armeabi-v7a / x86 的 ONNX 原生库，APK 减小约 33MB。
             abiFilters += listOf("arm64-v8a", "x86_64")
         }
     }
 
     signingConfigs {
-        // keystore.properties 存在时创建正式 release 签名（实体 .jks 在仓库外 ~/keystores/，绝不进库）。
+        // keystore.properties 存在时创建正式 release 签名（本地签名文件不入库）。
         if (keystorePropertiesFile.exists()) {
             create("release") {
                 storeFile = File(keystoreProperties.getProperty("storeFile"))

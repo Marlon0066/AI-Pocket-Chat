@@ -5,6 +5,7 @@ import com.situ.aichat.data.remote.llm.ToolDefinitionDto
 import com.situ.aichat.meeting.FutureMeetingTool
 import com.situ.aichat.offline.OfflineMeetingAction
 import com.situ.aichat.promise.PromiseChatTool
+import com.situ.aichat.tooling.agent.AgentRecallChatTool
 
 /**
  * 聊天工具「自包含盒子」（①·借鉴 RikkaHub `Tool.systemPrompt`，裁剪成陪伴双轨所需）：把每个工具的
@@ -44,6 +45,10 @@ internal data class ChatToolContext(
      * 取值 = `scene == VOICE_CALL`，**不是** `deliveryMode == VOICE`（聊天里的语音消息回合照常剥暗号、照常注入）。
      */
     val voiceCall: Boolean = false,
+    /** 卷三轻量 Agent 自主翻看历史与照片总开关（与模型支持完整工具共同门控只读查阅工具）。 */
+    val agentHistoryRecallEnabled: Boolean = false,
+    /** 卷三 Agent 是否具备视觉看图能力（仅在线且 CHAT/IMAGE_UNDERSTANDING 有视觉模型时为 true）。 */
+    val agentCanViewImage: Boolean = false,
 )
 
 internal interface ChatTool {
@@ -60,14 +65,18 @@ internal interface ChatTool {
 /** 日历工具盒子：schema 来自 [CalendarAction]；提示词经感知模块（[CalendarAction.buildAwarenessPrompt]）非 step5。 */
 internal object CalendarChatTool : ChatTool {
     override fun toolDefinitions(ctx: ChatToolContext): List<ToolDefinitionDto> =
-        if (ctx.includeCalendarTool) CalendarAction.toolDefinitions else emptyList()
+        if (ctx.includeCalendarTool && !ctx.offlineMeeting && !ctx.voiceCall) CalendarAction.toolDefinitions else emptyList()
 }
 
 /** 线下见面工具盒子：schema + 双模式 step5 守卫提示词均来自 [OfflineMeetingAction]（co-located）。 */
 internal object OfflineChatTool : ChatTool {
-    override fun toolDefinitions(ctx: ChatToolContext): List<ToolDefinitionDto> =
-        OfflineMeetingAction.toolDefinitions(ctx.canInitiateOffline)
-            .filter { ctx.allowEndMeeting || it.function.name != "end_offline_meeting" }
+    override fun toolDefinitions(ctx: ChatToolContext): List<ToolDefinitionDto> = when {
+        ctx.voiceCall -> emptyList()
+        ctx.offlineMeeting -> OfflineMeetingAction.toolDefinitions.filter { it.function.name == "end_offline_meeting" }
+        else ->
+            if (ctx.canInitiateOffline) OfflineMeetingAction.toolDefinitions.filter { it.function.name == "suggest_offline_meeting" }
+            else emptyList()
+    }
 
     /**
      * 仅「角色可主动发起线下见面」且非通话时贡献：工具路→工具版、暗号路→降级版（1:1 旧 PromptBuilder 第 5 步）。
@@ -82,7 +91,7 @@ internal object OfflineChatTool : ChatTool {
 /** 约定未来见面工具盒子：schema + 暗号降级规则均已 co-located 在 [FutureMeetingTool]。 */
 internal object FutureMeetingChatTool : ChatTool {
     override fun toolDefinitions(ctx: ChatToolContext): List<ToolDefinitionDto> =
-        listOf(FutureMeetingTool.toolDefinition)
+        if (!ctx.offlineMeeting && !ctx.voiceCall) listOf(FutureMeetingTool.toolDefinition) else emptyList()
 
     /**
      * 仅「暗号路且非通话」贡献降级文本规则；工具路靠 tools 数组里的 schema，无需 prompt（1:1 旧 PromptBuilder 第 5 步）。
@@ -100,4 +109,4 @@ internal object FutureMeetingChatTool : ChatTool {
  * ——它自己实现 [ChatTool]，故直接入列，不另设转发盒子。追加在末尾 → 三个既有工具的 schema 字节与顺序不变。
  */
 internal val chatToolRegistry: List<ChatTool> =
-    listOf(CalendarChatTool, OfflineChatTool, FutureMeetingChatTool, PromiseChatTool)
+    listOf(CalendarChatTool, OfflineChatTool, FutureMeetingChatTool, PromiseChatTool, AgentRecallChatTool)

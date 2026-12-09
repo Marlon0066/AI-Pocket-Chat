@@ -179,6 +179,7 @@ fun AIChatApp(
     val momentsUnread by navBadgeViewModel.momentsUnread.collectAsStateWithLifecycle()
     // 过渡丝滑化·A1：悬浮底栏背景不透明度（外观设置可调·即时生效）。
     val bottomNavOpacity by navBadgeViewModel.bottomNavOpacity.collectAsStateWithLifecycle()
+    val worldSystemEnabled by navBadgeViewModel.worldSystemEnabled.collectAsStateWithLifecycle()
 
     // P6.1d：通知点击 → 跳转到对应会话（[NotificationNavigator] 由点击物化后投放目标 uuid）。
     val navTarget by pendingNavConversation.collectAsStateWithLifecycle()
@@ -230,7 +231,9 @@ fun AIChatApp(
     val worldTarget by pendingNavWorld.collectAsStateWithLifecycle()
     LaunchedEffect(worldTarget) {
         if (!worldTarget) return@LaunchedEffect
-        navController.navigate("world") { launchSingleTop = true }
+        if (navBadgeViewModel.isWorldSystemEnabledNow()) {
+            navController.navigate("world") { launchSingleTop = true }
+        }
         onWorldNavConsumed()
     }
 
@@ -348,7 +351,7 @@ fun AIChatApp(
                     onOpenDiary = { navController.navigate("diary") },
                     onOpenOurDays = { navController.navigate("ourDays") },
                     onOpenStory = { navController.navigate("momentsStory") },
-                    onOpenWorld = { navController.navigate("world") { launchSingleTop = true } },
+                    onOpenWorld = { if (worldSystemEnabled) navController.navigate("world") { launchSingleTop = true } },
                     bottomContentPadding = AppBottomNavHeight,
                     onOpenPet = { characterUuid -> navController.navigate("petDetail/$characterUuid") { launchSingleTop = true } }, // W12.5 信息条宠物段直达
                     // 图纸 2026-09-06-宠物总览页复活 D-1：宠物条 → 总览页。**全库唯一** navigate("momentsPet")；
@@ -976,7 +979,7 @@ fun AIChatApp(
                     onOpenVoiceCall = { characterUuid -> navController.navigate("voiceCall/$characterUuid") },
                     onOpenCharacterVoiceSettings = { uuid -> navController.navigate("character/edit/$uuid?focusVoice=true") },
                     onOpenTtsConfig = { navController.navigate("ttsConfig") },
-                    onOpenWorldAt = { spec -> WorldFocusEntry.set(spec); navController.navigate("world") { launchSingleTop = true } },
+                    onOpenWorldAt = { spec -> if (worldSystemEnabled) { WorldFocusEntry.set(spec); navController.navigate("world") { launchSingleTop = true } } },
                     onOpenPromises = { uuid -> navController.navigate("promises/$uuid") },
                 ) else ChatScreen(
                     onBack = { navController.popBackStack() },
@@ -987,7 +990,7 @@ fun AIChatApp(
                     onOpenCharacterVoiceSettings = { uuid -> navController.navigate("character/edit/$uuid?focusVoice=true") },
                     onOpenTtsConfig = { navController.navigate("ttsConfig") },
                     // W13：状态行胶囊点击 → 存聚焦意图 + 进世界屏（WorldViewModel init 消费落点·图纸 §3.6）。
-                    onOpenWorldAt = { spec -> WorldFocusEntry.set(spec); navController.navigate("world") { launchSingleTop = true } },
+                    onOpenWorldAt = { spec -> if (worldSystemEnabled) { WorldFocusEntry.set(spec); navController.navigate("world") { launchSingleTop = true } } },
                     // 约定记账提示点整条 → 该角色的「我们的约定」账本页（图纸 2026-09-06）。
                     onOpenPromises = { uuid -> navController.navigate("promises/$uuid") },
                 )

@@ -281,7 +281,11 @@ class MemoryService @Inject constructor(
          * 任何代码都不应复制这段逻辑，否则同一条消息会在不同路径下渲染成不同文本，产生不同向量。
          */
         fun renderMemoryContent(content: String, mediaMemorySummary: String, hasImageAttachment: Boolean): String {
-            if (hasImageAttachment) return renderImageSemantics(content, mediaMemorySummary)
+            if (hasImageAttachment ||
+                com.situ.aichat.chat.image.ImageDualSummaryParser.isTextOnlyRestoredImage(content, mediaMemorySummary)
+            ) {
+                return renderImageSemantics(content, mediaMemorySummary)
+            }
             return renderStickerSemantics(content)
         }
 
@@ -302,6 +306,21 @@ class MemoryService @Inject constructor(
             }
             if (contentIsPlaceholderOnly) return "发送了一张图片：$trimmedMedia"
             return "$trimmedContent（图片内容：$trimmedMedia）"
+        }
+
+        /** 带永久短编号 `[#img_<6位>]` 的图片语义重载（供历史退场与卷三 `view_image` 锚定）。 */
+        fun renderImageSemantics(content: String, mediaMemorySummary: String, shortId: String?): String {
+            if (shortId.isNullOrBlank()) return renderImageSemantics(content, mediaMemorySummary)
+            val trimmedContent = content.trim()
+            val trimmedMedia = mediaMemorySummary.trim()
+            val contentIsPlaceholderOnly =
+                trimmedContent.isEmpty() || trimmedContent == MessageContentSentinels.IMAGE_PLACEHOLDER
+            if (trimmedMedia.isEmpty()) {
+                if (contentIsPlaceholderOnly) return "发送了一张图片 [$shortId]"
+                return "$trimmedContent（并发送了一张图片 [$shortId]）"
+            }
+            if (contentIsPlaceholderOnly) return "发送了一张图片 [$shortId]：$trimmedMedia"
+            return "$trimmedContent（图片 [$shortId] 内容：$trimmedMedia）"
         }
 
         /** 表情包标签转语义，避免原始标签进入记忆摘要/向量（1:1 iOS MemoryService.swift:464-470）。 */

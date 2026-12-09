@@ -56,6 +56,7 @@ fun LiuliSystemTogglesScreen(
         onSetPet = viewModel::setPetSystemEnabled,
         onSetCurrency = viewModel::setCurrencySystemEnabled,
         onSetProactiveGift = viewModel::setCharacterProactiveGiftEnabled,
+        onSetWorld = viewModel::setWorldSystemEnabled,
         onBack = onBack,
         modifier = modifier,
     )
@@ -75,6 +76,7 @@ internal fun LiuliSystemTogglesContent(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    onSetWorld: (Boolean) -> Unit = {},
 ) {
     val title = stringResource(R.string.sys_settings_title)
     val bottomInset = LiuliPageGeometry.pageBottom + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -173,6 +175,12 @@ internal fun LiuliSystemTogglesContent(
                                 onCheckedChange = onSetProactiveGift,
                             )
                         }
+                        LiuliToggleRow(
+                            title = stringResource(R.string.settings_world_master_title),
+                            subtitle = stringResource(R.string.settings_world_master_sub),
+                            checked = settings.worldSystemEnabled,
+                            onCheckedChange = onSetWorld,
+                        )
                     }
                 }
             }

@@ -10,6 +10,7 @@ import com.situ.aichat.prompt.PromptStrings
 import com.situ.aichat.prompt.diary.DiaryCommentPromptBuilder
 import com.situ.aichat.prompt.diary.DiaryCommentPromptStrings
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -33,7 +34,7 @@ class WorldBookAmbientInjectorTest {
         coEvery { matchedEntryUuids(any(), any(), any()) } returns emptySet()
     }
     private val settingsRepo = mockk<SettingsRepository> {
-        coEvery { getAppSettings() } returns AppSettings()
+        coEvery { getAppSettings() } returns AppSettings(worldSystemEnabled = true)
     }
     private val injector = WorldBookAmbientInjector(dao, vectorService, settingsRepo)
 
@@ -64,6 +65,26 @@ class WorldBookAmbientInjectorTest {
         val plain = CharacterEntity(uuid = "c2", name = "陆沉", creationDate = 0L, joinedWorld = false)
         coEvery { dao.activeBooksForCharacter("c2") } returns emptyList()
         assertNull(injector.buildAmbientSection(plain, userName = "小满", contextText = "随便聊聊"))
+    }
+
+    @Test
+    fun `世界系统关闭期_入世角色走旁路查询并正常命中`() = runBlocking {
+        coEvery { settingsRepo.getAppSettings() } returns AppSettings(worldSystemEnabled = false)
+        val inWorld = CharacterEntity(uuid = "c-world", name = "苏晚", creationDate = 0L, joinedWorld = true)
+        coEvery { dao.activeBooksForCharacterIgnoringWorld("c-world") } returns listOf(wbBook("b1"))
+        coEvery { dao.entriesForBooks(listOf("b1")) } returns listOf(
+            wbEntry("e-kw", keys = listOf("桂花酿"), content = "{{char}}在桂花树下温酒。"),
+        )
+
+        val text = injector.buildAmbientSection(
+            character = inWorld,
+            userName = "小满",
+            contextText = "桂花酿",
+            nowMillis = 1_750_000_000_000L,
+        )
+        assertTrue(text.orEmpty().contains("苏晚在桂花树下温酒。"))
+        coVerify(exactly = 1) { dao.activeBooksForCharacterIgnoringWorld("c-world") }
+        coVerify(exactly = 0) { dao.activeBooksForCharacter("c-world") }
     }
 
     @Test

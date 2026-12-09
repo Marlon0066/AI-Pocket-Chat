@@ -51,6 +51,8 @@ import com.situ.aichat.util.QrCodec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -117,7 +119,7 @@ fun QrScanScreen(
                 .padding(padding),
         ) {
             if (hasCamera) {
-                CameraPreview(onDecoded = deliver)
+                QrCameraPreview(onDecoded = deliver)
             } else {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
@@ -155,44 +157,78 @@ fun QrScanScreen(
     }
 }
 
-/** CameraX 实时取景 + 逐帧 ZXing 解码（扫到即回调一次）。 */
+/**
+ * CameraX 实时取景 + 后台单线程逐帧 ZXing 解码（暖陶与琉璃扫码页共用，消除双份漂移）。
+ * 解码移出主线程至守护单线程执行器，首帧命中后切回主线程回调一次；退出或切换 lifecycle 时依次停分析、解绑、关线程。
+ */
 @Composable
-private fun CameraPreview(onDecoded: (String) -> Unit) {
+internal fun QrCameraPreview(
+    onDecoded: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val controller = remember { LifecycleCameraController(context) }
     val onDecodedState by rememberUpdatedState(onDecoded)
+    val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
 
     DisposableEffect(lifecycleOwner) {
-        controller.setImageAnalysisAnalyzer(
-            ContextCompat.getMainExecutor(context),
-            QrFrameAnalyzer { text -> onDecodedState(text) },
-        )
+        val analyzerExecutor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "qr-frame-analyzer").apply { isDaemon = true }
+        }
+        val analyzer = QrFrameAnalyzer(resultExecutor = mainExecutor) { text -> onDecodedState(text) }
+        controller.setImageAnalysisAnalyzer(analyzerExecutor, analyzer)
         controller.bindToLifecycle(lifecycleOwner)
-        onDispose { controller.unbind() }
+        onDispose {
+            analyzer.cancel()
+            controller.clearImageAnalysisAnalyzer()
+            controller.unbind()
+            analyzerExecutor.shutdown()
+        }
     }
 
     AndroidView(
         factory = { ctx -> PreviewView(ctx).apply { this.controller = controller } },
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
     )
 }
 
-/** 逐帧从 YUV 的 Y 平面解二维码；扫到一帧即回调并停止后续解码（[done] 守卫）。琉璃卷五复用（`ui/liuli` 树借同一份实现·改这里两张脸同时变）。 */
-internal class QrFrameAnalyzer(private val onDecoded: (String) -> Unit) : ImageAnalysis.Analyzer {
+/**
+ * 逐帧从 YUV 的 Y 平面解二维码；扫到一帧即回调并停止后续解码（[done] 守卫）。
+ * 挂在单线程后台执行器上运行，复用 [yBuffer] 避免每帧堆分配；结果经 [resultExecutor] 切回主线程（null 时当前线程直调便于单测）。
+ */
+internal class QrFrameAnalyzer(
+    private val resultExecutor: Executor? = null,
+    private val onDecoded: (String) -> Unit,
+) : ImageAnalysis.Analyzer {
     @Volatile
     private var done = false
 
+    @Volatile
+    private var cancelled = false
+
+    internal var yBuffer: ByteArray = ByteArray(0)
+        private set
+
+    /** 退出扫码页时由 `onDispose` 调用，确保后台线程正在解码或已入队的迟到帧绝不再回调离页宿主。 */
+    fun cancel() {
+        cancelled = true
+        done = true
+    }
+
     override fun analyze(image: ImageProxy) {
-        if (done) {
+        if (done || cancelled) {
             image.close()
             return
         }
         try {
             val text = runCatching { decodeFrame(image) }.getOrNull()
-            if (text != null) {
+            if (text != null && !cancelled) {
                 done = true
-                onDecoded(text)
+                val deliver = {
+                    if (!cancelled) onDecoded(text)
+                }
+                resultExecutor?.execute(deliver) ?: deliver()
             }
         } finally {
             image.close()
@@ -202,10 +238,14 @@ internal class QrFrameAnalyzer(private val onDecoded: (String) -> Unit) : ImageA
     private fun decodeFrame(image: ImageProxy): String? {
         val plane = image.planes.firstOrNull() ?: return null
         val buffer = plane.buffer
-        val data = ByteArray(buffer.remaining())
-        buffer.get(data)
+        val needed = buffer.remaining()
+        if (needed <= 0) return null
+        if (yBuffer.size < needed) {
+            yBuffer = ByteArray(needed)
+        }
+        buffer.get(yBuffer, 0, needed)
         return QrCodec.decodeYuvLuminance(
-            yPlane = data,
+            yPlane = yBuffer,
             dataWidth = plane.rowStride,
             dataHeight = image.height,
             cropWidth = image.width,

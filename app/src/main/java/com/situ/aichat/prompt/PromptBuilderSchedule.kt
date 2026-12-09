@@ -35,20 +35,28 @@ import java.time.format.DateTimeFormatter
  * 【你最近几天的日子】段（它也空才返空串，【此刻】兜底交给 currentMoment）。
  */
 internal fun buildScheduleModule(ctx: PromptBuilder.BuildContext): String {
-    if (!ctx.appSettings.scheduleSystemEnabled) return ""
+    if (!ctx.appSettings.scheduleSystemEnabled || ctx.thinBaseMode) return ""
+    return renderScheduleSummary(ctx.todaySchedule, ctx.todayScheduleEvents, ctx.recentDaysScheduleEvents, ctx.now)
+}
+
+/** 日程全表单源纯渲染（卷三 §3.2 #1）：被动注入与 `get_life_context(schedule)` 共用。 */
+internal fun renderScheduleSummary(
+    todaySchedule: CharacterDailyScheduleEntity?, todayScheduleEvents: List<ScheduleEventEntity>,
+    recentDaysScheduleEvents: List<ScheduleEventEntity>, now: Instant, defaultZone: ZoneId = ZoneId.systemDefault(),
+): String {
     // 时间感知三期（图纸 §4.1）：今天之前 3 天的流水账段，位于今日日程**之前**、两段间隔一个空行。
     // 今天那份原样不动（拍板 6）——本段只管今天之前，零冲突。空表 / 无往日事件 → 整段不出。
     // R1 🟡-1：本段数据源与今日日程**相互独立**，故构建在 [loadScheduleData] 之前——今日日程缺席
     //（未生成 / 生成失败 / 事件全被过滤）时它仍应注入：「隔了几天回来」正是它存在的理由，而那时今天的
     // 日程恰恰最可能还没生成（backfillMissedDays 只补到昨天，今日那份靠异步 LLM 调用）。
     // 时区取值口径与 [loadScheduleData] 内部逐字一致（同一次装配单一时区源），不许简写成裸 systemDefault()。
-    val recentZone = ctx.todaySchedule?.timezoneIdentifier?.let { runCatching { ZoneId.of(it) }.getOrNull() }
-        ?: ZoneId.systemDefault()
-    val todayStartMillis = ctx.now.atZone(recentZone).toLocalDate()
+    val recentZone = todaySchedule?.timezoneIdentifier?.let { runCatching { ZoneId.of(it) }.getOrNull() }
+        ?: defaultZone
+    val todayStartMillis = now.atZone(recentZone).toLocalDate()
         .atStartOfDay(recentZone).toInstant().toEpochMilli()
-    val recentDays = buildRecentDaysSection(ctx.recentDaysScheduleEvents, todayStartMillis, recentZone)
+    val recentDays = buildRecentDaysSection(recentDaysScheduleEvents, todayStartMillis, recentZone)
 
-    val data = loadScheduleData(ctx)
+    val data = loadScheduleData(todaySchedule, todayScheduleEvents, now, defaultZone)
     if (data == null) return recentDays  // 今日无数据：只出最近几天段（它也空 → "" = 改动前行为）
 
     val parts = mutableListOf<String>()
@@ -137,17 +145,22 @@ private class ScheduleData(
     val zone: ZoneId,
 )
 
-private fun loadScheduleData(ctx: PromptBuilder.BuildContext): ScheduleData? {
-    val schedule = ctx.todaySchedule ?: return null
+private fun loadScheduleData(ctx: PromptBuilder.BuildContext): ScheduleData? =
+    loadScheduleData(ctx.todaySchedule, ctx.todayScheduleEvents, ctx.now, ZoneId.systemDefault())
+
+private fun loadScheduleData(
+    schedule: CharacterDailyScheduleEntity?, events: List<ScheduleEventEntity>, now: Instant, defaultZone: ZoneId,
+): ScheduleData? {
+    val nonNullSchedule = schedule ?: return null
     // 过滤聊天写回/线下记录（userInteraction），只留角色自己的日程；startTime 为主、sortOrder 为 tiebreak。
-    val sorted = ctx.todayScheduleEvents
+    val sorted = events
         .filter { it.eventTypeRaw != EVENT_TYPE_USER_INTERACTION }
         .sortedWith(compareBy({ it.startTime }, { it.sortOrder }))
     if (sorted.isEmpty()) return null
 
-    val zone = schedule.timezoneIdentifier?.let { runCatching { ZoneId.of(it) }.getOrNull() }
-        ?: ZoneId.systemDefault()
-    return ScheduleData(schedule, sorted, ctx.now.toEpochMilli(), zone)
+    val zone = nonNullSchedule.timezoneIdentifier?.let { runCatching { ZoneId.of(it) }.getOrNull() }
+        ?: defaultZone
+    return ScheduleData(nonNullSchedule, sorted, now.toEpochMilli(), zone)
 }
 
 // MARK: - 「此刻」即时块（非线下 3 情况；线下专版见上方 buildOfflineCurrentMomentBlock）

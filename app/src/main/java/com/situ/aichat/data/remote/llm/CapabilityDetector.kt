@@ -169,14 +169,14 @@ class CapabilityDetector(
     // MARK: - Vision detection
 
     /**
-     * Sends a 1x1 PNG (image_url part) and checks the status: 200 with content → 1,
-     * 400/422 → 0, else → -1。
+     * Sends a 64x64 baseline JPEG (image_url part) and checks the status: 200 with content or
+     * reasoning → 1, 400/422 → 0, 408/425/429/5xx/network error → -1（未知，不误判不支持）.
      *
-     * **不再对 DeepSeek / MiniMax 硬编码「不支持」**：DeepSeek 已有视觉模型
-     * （`deepseek-v4-flash-vision-exp`）、MiniMax-M3 亦支持图片输入；且这两档常被用户拿来接中转站，
-     * 硬编码会把真正支持视觉的端点强标成不支持。统一按真实探测结果说话。
+     * 思考模型放宽 `max_tokens = 256`（非思考 `32`），避免思考阶段耗尽额度返回空正文；
+     * 仍经 [ProbeMaxTokensDialect] 自动兼容 `max_completion_tokens` 方言。
      */
     suspend fun detectVisionSupport(config: ApiConfigValues): Int {
+        val maxTokens = if (config.isThinkingModel) PROBE_THINKING_MAX_TOKENS else PROBE_STANDARD_MAX_TOKENS
         val body = buildJsonObject {
             put("model", config.modelName)
             putJsonArray("messages") {
@@ -189,13 +189,13 @@ class CapabilityDetector(
                         }
                         addJsonObject {
                             put("type", "image_url")
-                            putJsonObject("image_url") { put("url", TINY_PNG_DATA_URL) }
+                            putJsonObject("image_url") { put("url", PROBE_JPG_64_DATA_URL) }
                         }
                     }
                 }
             }
             put("stream", false)
-            put("max_tokens", PROBE_MAX_TOKENS)
+            put("max_tokens", maxTokens)
         }
         return probeMultimodal(config, body)
     }
@@ -264,13 +264,17 @@ class CapabilityDetector(
             )
             when (code) {
                 200 -> {
-                    val content = runCatching {
+                    val msg = runCatching {
                         json.decodeFromString(CompletionResponseDto.serializer(), respBody ?: "")
-                            .choices.firstOrNull()?.message?.content
+                            .choices.firstOrNull()?.message
                     }.getOrNull()
-                    if (!content.isNullOrBlank()) 1 else -1
+                    val hasOutput = !msg?.content.isNullOrBlank() ||
+                        !msg?.reasoningContent.isNullOrBlank() ||
+                        !msg?.reasoning.isNullOrBlank()
+                    if (hasOutput) 1 else -1
                 }
                 400, 422 -> 0
+                408, 425, 429, in 500..599 -> -1
                 else -> -1
             }
         } catch (e: Exception) {
@@ -340,15 +344,17 @@ class CapabilityDetector(
         return Base64.getEncoder().encodeToString(wavBytes)
     }
 
-    private companion object {
-        const val TAG = "CapabilityDetector"
-        val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
-        const val THINKING_PROMPT = "请先思考，再用一句话回答：13 和 17 的乘积是多少？"
-        // 1x1 transparent PNG。**data URL 前缀必须与真实字节一致**（原先照抄 iOS 挂的是
-        // image/jpeg，MIME 与内容不符，严格校验的服务商直接 400 → 被误判成「不支持视觉」）。
-        const val TINY_PNG_DATA_URL =
-            "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
-        /** 探针输出上限：给 1 会让很多模型返回空串/length 截断 → 落「未判定」，给 16 足够判成功。 */
+    internal companion object {
+        private const val TAG = "CapabilityDetector"
+        private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+        private const val THINKING_PROMPT = "请先思考，再用一句话回答：13 和 17 的乘积是多少？"
+        // 64x64 暖色中心圆点基线 JPEG（942B）：满足国产视觉模型 ≥28px 短边要求，杜绝 1x1 PNG 误判不支持。
+        internal const val PROBE_JPG_64_DATA_URL =
+            "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCABAAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD2OiiiuI6gooooAKKKKACiiigAooooAq39/Bptq1xcNhRwAOrH0Fcbd+MNQmc/ZxHAnYbdx/En/CjxhdtNqwt8/JAg49zyT+WK56uec3eyPRw+HjyqUlds6G08YahC4+0COdO427T+BH+FdlYX8GpWq3Fu2VPBB6qfQ15ZXQ+D7todWNvn5J0PHuOQfyzRCbvZhiMPHlcoqzR3lFFFdB5wUUUUAcH4wtGh1YXGPknQc+44I/LFc9Xqd/YQalatb3C5U8gjqp9RXG3fg/UIXP2cxzp2O7afxB/xrnnB3uj0cPiI8qjJ2aOerofB9o02rG4x8kCHn3PAH5ZotPB+oTOPtBjgTud24/gB/jXZWFhBptqtvbrhRySerH1NEIO92GIxEeVxi7tlqiiiug84KKKKACiiigAooooAKKKKAP/Z"
+        /** 视觉探针输出上限：思考模型 256 / 标准模型 32（图纸 §9 锁定）。 */
+        internal const val PROBE_THINKING_MAX_TOKENS = 256
+        internal const val PROBE_STANDARD_MAX_TOKENS = 32
+        /** 音频探针输出上限：给 16 足够判成功。 */
         const val PROBE_MAX_TOKENS = 16
     }
 }

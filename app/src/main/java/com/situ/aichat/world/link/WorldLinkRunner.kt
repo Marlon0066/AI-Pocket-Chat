@@ -3,6 +3,7 @@ package com.situ.aichat.world.link
 import android.util.Log
 import androidx.work.ExistingWorkPolicy
 import com.situ.aichat.data.local.dao.WorldDao
+import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.work.BackgroundScheduler
 import com.situ.aichat.work.EmbeddingBackfillWorker
 import com.situ.aichat.world.WorldClock
@@ -11,8 +12,10 @@ import com.situ.aichat.world.bulletin.WorldBulletinService
 import com.situ.aichat.world.cast.WorldAffinityService
 import com.situ.aichat.world.notify.WorldNotifyService
 import com.situ.aichat.world.travel.WorldTravelService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -36,11 +39,14 @@ class WorldLinkRunner @Inject constructor(
     private val affinityService: WorldAffinityService,
     private val travelService: WorldTravelService,
     private val notifyService: WorldNotifyService,
+    private val settingsRepository: SettingsRepository,
 ) {
     private val mutex = Mutex()
 
     /** 回前台通行证（[now] = AppViewModel 入口 System.currentTimeMillis()·仅作结算/查询上界与日志）。 */
-    suspend fun runForegroundPass(now: Long) = mutex.withLock {
+    suspend fun runForegroundPass(now: Long) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+        if (!settingsRepository.getAppSettings().worldSystemEnabled) return@withLock // 门0（卷四）：世界系统总开关关 → 零查表
         val state = worldDao.getState() ?: return@withLock // 世界未初始化 → 零税
 
         // step 0.5（W8·§3.5）：回 app 即撤世界合并摘要——**在空窗早返之前**（含空窗都撤）·独立 try/catch·撤失败不拦后续。
@@ -107,6 +113,7 @@ class WorldLinkRunner @Inject constructor(
 
         // 观测点（只打计数·绝不打内容·图纸 §3.2 step8）。
         Log.d(TAG, "前台通行证：结算 ${window.days.size} 天 · 新记忆 $newMemories 条 · 小报 ${if (bulletinUpdated) "更新" else "跳过"}")
+        }
     }
 
     companion object {

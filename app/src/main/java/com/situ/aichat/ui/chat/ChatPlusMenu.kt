@@ -41,7 +41,7 @@ internal fun buildChatPlusMenuActions(
         add(ChatPlusMenuAction.RED_PACKET)
     }
     add(ChatPlusMenuAction.STICKER)
-    if (chatModelHasVision) {
+    if (!isOfflineMode && chatModelHasVision) {
         add(ChatPlusMenuAction.PHOTO)
     }
 }

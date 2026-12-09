@@ -12,8 +12,8 @@ import com.situ.aichat.data.model.ApiFunction
 import com.situ.aichat.data.model.ApiProviderType
 import com.situ.aichat.data.model.KnownModelCapabilityTable
 import com.situ.aichat.data.model.ToolSupportLevel
+import com.situ.aichat.data.remote.LocalNetworkPolicy
 import com.situ.aichat.data.remote.llm.ApiBalanceResult
-import com.situ.aichat.data.repository.isHttpsBaseUrl
 
 /** 余额低于此值走警示红标（DeepSeek CNY 余额 / OpenRouter 剩余额度，锁定与既往口径一致）。 */
 internal const val LOW_BALANCE_THRESHOLD: Double = 10.0
@@ -60,9 +60,13 @@ internal data class ApiConfigFormDraft(
     val apiKey: String = "",
 )
 
-/** Base URL 非空且不以 https:// 开头（忽略首尾空白与大小写）时判定不安全。 */
+/** Base URL 非空且不符合准入规则（公网必须 https://，局域网/本机允许 http://）时判定不安全。 */
 internal fun ApiConfigFormDraft.isUrlInsecure(): Boolean =
-    baseUrl.isNotBlank() && !isHttpsBaseUrl(baseUrl)
+    baseUrl.isNotBlank() && !LocalNetworkPolicy.isAllowedApiBaseUrl(baseUrl)
+
+/** Base URL 是否为合法的私有局域网或本机明文 http:// 地址（供表单展示温和提示）。 */
+internal fun ApiConfigFormDraft.isLocalPlainHttp(): Boolean =
+    LocalNetworkPolicy.isLocalPlainHttpUrl(baseUrl)
 
 /** 按序返回新建配置缺失的必填项标签。 */
 internal fun ApiConfigFormDraft.missingFieldLabels(modelLabel: String): List<String> = buildList {
@@ -71,9 +75,9 @@ internal fun ApiConfigFormDraft.missingFieldLabels(modelLabel: String): List<Str
     if (apiKey.isBlank()) add("API Key")
 }
 
-/** 新建配置四条件守卫：三项非空且 Base URL 合法 HTTPS。 */
+/** 新建配置四条件守卫：三项非空且 Base URL 通过准入校验（公网 HTTPS 或局域网/本机 HTTP）。 */
 internal fun ApiConfigFormDraft.canSave(): Boolean =
-    baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank() && isHttpsBaseUrl(baseUrl)
+    baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank() && LocalNetworkPolicy.isAllowedApiBaseUrl(baseUrl)
 
 /** 仅 DeepSeek 与 OpenRouter 支持只读账户余额查询与刷新。 */
 internal fun ApiProviderType.supportsBalance(): Boolean =

@@ -2,9 +2,13 @@ package com.situ.aichat.util
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
+import androidx.core.graphics.createBitmap
 import androidx.exifinterface.media.ExifInterface
 import java.io.ByteArrayInputStream
+import java.io.InputStream
 import kotlin.math.max
 
 /**
@@ -18,14 +22,38 @@ import kotlin.math.max
  */
 object ImageScaler {
 
+    /** 流式两遍解码结果：同时带出采样前的原始宽高，供长截图判定而不必第三遍解码。 */
+    data class DecodedSampled(val bitmap: Bitmap, val sourceWidth: Int, val sourceHeight: Int)
+
     /** Two-pass decode with `inSampleSize` so a huge image never blows up memory. */
     fun decodeSampled(bytes: ByteArray, maxEdge: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val opts = BitmapFactory.Options().apply {
             inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, maxEdge)
         }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+
+    /**
+     * 流式两遍采样解码：不把 20–40MB 原图整包 `readBytes()` 进 JVM 堆，首遍读 bounds、次遍按
+     * `inSampleSize` 解码；损坏文件（`outWidth <= 0 || outHeight <= 0`）首遍即短路返回 null。
+     */
+    fun decodeSampled(openStream: () -> InputStream?, maxEdge: Int): DecodedSampled? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val pass1Ok = runCatching {
+            openStream()?.use { BitmapFactory.decodeStream(it, null, bounds) } != null ||
+                (bounds.outWidth > 0 && bounds.outHeight > 0)
+        }.getOrDefault(false)
+        if (!pass1Ok || bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, maxEdge)
+        }
+        val bitmap = runCatching {
+            openStream()?.use { BitmapFactory.decodeStream(it, null, opts) }
+        }.getOrNull() ?: return null
+        return DecodedSampled(bitmap, bounds.outWidth, bounds.outHeight)
     }
 
     /**
@@ -51,15 +79,35 @@ object ImageScaler {
      * 覆盖 8 种朝向（含三种镜像）。无 EXIF / 已正 / 解码失败 → 原样返回同一个 Bitmap 实例
      * （调用方据此判断是否需要 recycle 中间产物）。
      */
-    fun normalizeByExif(src: Bitmap, bytes: ByteArray): Bitmap {
+    fun normalizeByExif(src: Bitmap, bytes: ByteArray): Bitmap =
+        normalizeByExif(src) { ByteArrayInputStream(bytes) }
+
+    /** 流式读 EXIF 方向并摆正，避免大文件整包入堆；无变换或读取失败原样返回 [src]。 */
+    fun normalizeByExif(src: Bitmap, openStream: () -> InputStream?): Bitmap {
         val orientation = runCatching {
-            ExifInterface(ByteArrayInputStream(bytes))
-                .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            openStream()?.use { stream ->
+                ExifInterface(stream)
+                    .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            }
         }.getOrNull() ?: return src
         val matrix = matrixFor(orientation) ?: return src
         return runCatching {
             Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
         }.getOrNull() ?: src
+    }
+
+    /**
+     * 透明通道（PNG / WebP）转 JPEG 前铺纯白底，避免透明区域在无 alpha 通道的 JPEG 里发黑成全黑图。
+     * 不含 alpha 时直接原样返回 [src]（调用方按引用相等 `!==` 决定是否 recycle）。
+     */
+    fun flattenAlphaOnWhite(src: Bitmap): Bitmap {
+        if (!src.hasAlpha()) return src
+        val flattened = createBitmap(src.width, src.height)
+        val canvas = Canvas(flattened)
+        canvas.drawColor(Color.WHITE)
+        canvas.drawBitmap(src, 0f, 0f, null)
+        flattened.setHasAlpha(false)
+        return flattened
     }
 
     /** null = 无需变换（NORMAL / UNDEFINED / 未知值）。`internal` 便于纯逻辑单测。 */

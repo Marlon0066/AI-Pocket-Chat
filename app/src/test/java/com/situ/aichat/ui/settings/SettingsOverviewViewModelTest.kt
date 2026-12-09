@@ -145,7 +145,7 @@ class SettingsOverviewViewModelTest {
     }
 
     @Test
-    fun `聚合快照默认黄金值命中均衡推荐且合算8类活跃通知`() {
+    fun `聚合快照默认黄金值命中均衡推荐且默认世界关时合算7类活跃通知`() {
         val vm = buildVm(
             activeConfig = null,
             skin = AppSkin.CLAY,
@@ -158,10 +158,22 @@ class SettingsOverviewViewModelTest {
             assertNull(s.activeConfigLabel)
             assertEquals(MemoryPreset.BALANCED, s.memoryPreset)
             assertEquals(OfflineAtmospherePreset.STARS, s.offlineAtmosphere)
+            assertFalse(s.worldSystemEnabled)
             assertEquals(5, s.companionActiveCount)
             assertTrue(s.notificationsEnabled)
-            assertEquals(8, s.activeNotifCategoryCount)
+            assertEquals(7, s.activeNotifCategoryCount)
             assertEquals(TextEmbedder.LoadState.FAILED, vm.embedderLoadState.value)
+        }
+    }
+
+    @Test
+    fun `卷四 世界系统开启时陪伴活跃数升至6且活跃通知升至8类`() {
+        val vm = buildVm(appSettings = AppSettings(worldSystemEnabled = true))
+        withSubscription(vm) {
+            val s = vm.snapshot.value
+            assertTrue(s.worldSystemEnabled)
+            assertEquals(6, s.companionActiveCount)
+            assertEquals(8, s.activeNotifCategoryCount)
         }
     }
 

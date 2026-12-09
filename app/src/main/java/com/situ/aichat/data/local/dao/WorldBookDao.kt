@@ -63,6 +63,13 @@ interface WorldBookDao {
     )
     suspend fun activeBooksForCharacter(characterUuid: String): List<WorldBookEntity>
 
+    /** 世界系统关闭期（卷四 Q3/A2/A3）：跳过 joinedWorld 互斥过滤，允许已入世普通角色与原住民临时生效世界书。 */
+    @Query(
+        "SELECT * FROM world_books WHERE enabled = 1 " +
+            "AND (isGlobal = 1 OR uuid IN (SELECT bookUuid FROM world_book_bindings WHERE characterUuid = :characterUuid))",
+    )
+    suspend fun activeBooksForCharacterIgnoringWorld(characterUuid: String): List<WorldBookEntity>
+
     // MARK: - 条目
 
     @Upsert

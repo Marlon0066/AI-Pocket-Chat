@@ -131,13 +131,16 @@ object LogFriendlyCopy {
         "calendar_action" to R.string.slog_tool_calendar_action,
         "suggest_offline_meeting" to R.string.slog_tool_suggest_offline,
         "end_offline_meeting" to R.string.slog_tool_end_offline,
+        "search_past_chat" to R.string.slog_tool_search_past_chat,
+        "view_image" to R.string.slog_tool_view_image,
+        "get_life_context" to R.string.slog_tool_get_life_context,
     )
 
     /** 38 个来源生活化名称；未知来源返回 `null`，由调用方回退原串。 */
     @StringRes
     fun sourceLabelRes(source: String): Int? = SOURCE_LABELS[source]
 
-    /** 6 个聊天管线真实工具友好名；未知工具返回 `null`，由调用方原样展示。 */
+    /** 9 个聊天管线真实工具友好名；未知工具返回 `null`，由调用方原样展示。 */
     @StringRes
     fun toolLabelRes(toolName: String): Int? = TOOL_LABELS[toolName]
 

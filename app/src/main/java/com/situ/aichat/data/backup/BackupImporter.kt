@@ -27,7 +27,6 @@ import com.situ.aichat.data.local.entity.UserWalletEntity
 import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.prompt.PromptModuleService
 import com.situ.aichat.util.AvatarStore
-import com.situ.aichat.util.WallpaperStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +85,7 @@ class BackupImporter @Inject constructor(
     private val mediaRestorer: BackupMediaRestorer,
     // 成长原型校准（图纸 §3.3 入口③）：导入成功后无条件全量重算（老包无 archetypeId → null → 此处补算）。
     private val archetypeCalibrator: com.situ.aichat.prompt.growth.RelationshipArchetypeCalibrator,
+    private val overwriteMediaCollector: BackupOverwriteMediaCollector,
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -118,18 +118,16 @@ class BackupImporter @Inject constructor(
                 ?.let { newAvatarByUuid[cd.character.uuid] = it }
         }
 
-        val oldAvatarsToDelete = ArrayList<String>()
-        val oldWallpapersToDelete = ArrayList<String>() // chunk1b：被覆盖角色的旧壁纸文件（旧 .json 无新壁纸，仅清旧防孤儿）
+        val oldMedia = ArrayList<BackupOverwriteMediaCollector.CollectedMedia>()
         val outcome = runCatching {
             appDatabase.withTransaction {
                 var importedChars = 0
                 var importedMsgs = 0
                 for (cd in characters) {
                     val uuid = cd.character.uuid
-                    // 覆盖式：删旧角色（FK 级联清会话/消息/里程碑）；旧头像文件留到事务提交后再删。
+                    // 覆盖式：删旧角色（FK 级联清会话/消息/里程碑）；旧头像/壁纸与聊天媒体留到事务提交后再删。
                     characterDao.getByUuid(uuid)?.let { old ->
-                        old.avatarPath?.let { oldAvatarsToDelete.add(it) }
-                        old.chatWallpaperPath?.let { oldWallpapersToDelete.add(it) }
+                        oldMedia.add(overwriteMediaCollector.collectForCharacter(old))
                         characterDao.deleteByUuid(uuid)
                     }
                     characterDao.upsert(cd.character.toEntity(newAvatarByUuid[uuid], null))
@@ -149,9 +147,8 @@ class BackupImporter @Inject constructor(
 
         outcome.fold(
             onSuccess = { (chars, msgs) ->
-                // 事务已提交：删旧头像/旧壁纸 + 写提示词模块覆盖（均为事务外副作用，提交后再做才安全）。
-                oldAvatarsToDelete.forEach { AvatarStore.delete(it) }
-                oldWallpapersToDelete.forEach { WallpaperStore.delete(it) }
+                // 事务已提交：删旧头像/旧壁纸/旧聊天媒体 + 写提示词模块覆盖（均为事务外副作用，提交后再做才安全）。
+                overwriteMediaCollector.deleteCollected(oldMedia)
                 applyPromptModuleOverrides(characters)
                 // 成长原型校准（图纸 §3.3 入口③）：导入已成功，校准失败不改判导入结果（下次词表升级仍自愈）。
                 runCatching { archetypeCalibrator.recalibrateAll("backup-import") }
@@ -293,8 +290,7 @@ class BackupImporter @Inject constructor(
         }
         if (mediaFailed > 0) Log.w("BackupImport", "$mediaFailed 个媒体文件未能恢复，其余数据照常导入")
 
-        val oldAvatars = ArrayList<String>()
-        val oldWallpapers = ArrayList<String>() // chunk1b：被覆盖角色的旧壁纸文件（事务提交后删·防孤儿·仿 oldAvatars）
+        val oldMedia = ArrayList<BackupOverwriteMediaCollector.CollectedMedia>()
         val outcome = runCatching {
             appDatabase.withTransaction {
                 var imported = 0
@@ -326,7 +322,7 @@ class BackupImporter @Inject constructor(
                             // 陈旧预览/跨设备竞态（strategy=null 但本地已存在 → insertCharacterOriginal 会删旧重插=覆盖，
                             // 数据安全），使结果区「覆盖 N / 新导入 N」与实际落库一致。
                             val replacedLocal = characterDao.getByUuid(cd.character.uuid) != null
-                            importedMsgs += insertCharacterOriginal(cd, newPathByKey, oldAvatars, oldWallpapers)
+                            importedMsgs += insertCharacterOriginal(cd, newPathByKey, oldMedia)
                             if (strategies[cd.character.uuid] == ImportStrategy.OVERWRITE || replacedLocal) overwritten++ else imported++
                         }
                     }
@@ -369,8 +365,7 @@ class BackupImporter @Inject constructor(
 
         outcome.fold(
             onSuccess = { c ->
-                oldAvatars.forEach { AvatarStore.delete(it) }
-                oldWallpapers.forEach { WallpaperStore.delete(it) }
+                overwriteMediaCollector.deleteCollected(oldMedia)
                 // 全局设置恢复（DataStore，非 Room 事务；提交成功后做）。新 zip 带 appSettings → 整体覆盖式恢复
                 // （含三块提示词模块 JSON，故无需再 merge 每角色覆盖）；无 appSettings 的备份回退旧的逐角色 merge。
                 val settings = pkg.appSettings
@@ -397,13 +392,11 @@ class BackupImporter @Inject constructor(
     private suspend fun insertCharacterOriginal(
         cd: CharacterBackupData,
         newPathByKey: Map<String, String>,
-        oldAvatars: MutableList<String>,
-        oldWallpapers: MutableList<String>,
+        oldMedia: MutableList<BackupOverwriteMediaCollector.CollectedMedia>,
     ): Int {
         val uuid = cd.character.uuid
         characterDao.getByUuid(uuid)?.let { old ->
-            old.avatarPath?.let { oldAvatars.add(it) }
-            old.chatWallpaperPath?.let { oldWallpapers.add(it) }
+            oldMedia.add(overwriteMediaCollector.collectForCharacter(old))
             characterDao.deleteByUuid(uuid)
         }
         notificationTemplateDao.deleteForCharacter(uuid)

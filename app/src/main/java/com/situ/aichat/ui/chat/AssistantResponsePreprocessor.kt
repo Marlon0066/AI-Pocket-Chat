@@ -7,6 +7,7 @@ import com.situ.aichat.offline.OfflineMeetingAction
 import com.situ.aichat.offline.OfflineMeetingActionType
 import com.situ.aichat.promise.PromiseChatTool
 import com.situ.aichat.promise.PromiseToolAction
+import com.situ.aichat.prompt.ReplyParser
 
 /**
  * 结构化 + 文本标记双轨的**汇合**纯逻辑（1:1 iOS `ChatViewModel+StreamReceiver.preprocessAssistantResponse`
@@ -70,11 +71,11 @@ object AssistantResponsePreprocessor {
             } else {
                 parsed.second.filter { it.action != OfflineMeetingActionType.SUGGEST_MEETING }
             }
-            responseAfterOffline = if (parsed.second.isEmpty()) responseAfterCalendar else parsed.first
+            responseAfterOffline = parsed.first
             offlineActions = filtered
             if (filtered.isNotEmpty()) hasOfflineMeetingAction = true
         } else {
-            responseAfterOffline = responseAfterCalendar
+            responseAfterOffline = OfflineMeetingAction.stripSystemRecordEchoes(responseAfterCalendar)
             offlineActions = emptyList()
         }
 
@@ -111,21 +112,29 @@ object AssistantResponsePreprocessor {
     }
 
     /**
-     * 模型只回 tool_calls 没文本时，是否需要发工具结果取一段文字回复（1:1 iOS needsTextFollowUp，StreamReceiver:307-310）：
-     * (有日历动作 || 有线下动作 || **有约定动作**) 且 **非「只有线下动作」**。线下邀约/结束卡本身就是完整回复 →
-     * 不 follow-up（否则 LLM 会抄 llmRepresentation 描述文字，卡片旁多出重复气泡）。
-     * [promiseActions] 为空时与旧公式**逐字节等价**（图纸 2026-09-06 §3.3-B·既有用例全保）：只调了约定工具、
-     * 正文空的回合要去取一段正文，否则会变成没有气泡的空回合。
+     * 模型只回 tool_calls 无可见正文时，是否需要发工具结果取一段文字回复：
+     * - 仅 `SUGGEST_MEETING` 时邀约卡本身即完整回复，返回 false；
+     * - 空白正文的 `END_MEETING` 返回 true 补写告别戏；
+     * - `calendarActions` / `meetingCandidates` / `promiseActions` 任一非空均返回 true。
      */
     fun needsTextFollowUp(
         calendarActions: List<CalendarAction>,
         offlineActions: List<OfflineMeetingAction>,
         promiseActions: List<PromiseToolAction> = emptyList(),
+        meetingCandidates: List<MeetingCandidate> = emptyList(),
     ): Boolean {
-        val hasCalendar = calendarActions.isNotEmpty()
-        val hasPromise = promiseActions.isNotEmpty()
-        // 线下卡在场且无日历 → 卡即回复（约定动作静默记账，不因它多要一段文字）。
-        val hasOnlyOfflineLike = offlineActions.isNotEmpty() && calendarActions.isEmpty()
-        return (hasCalendar || offlineActions.isNotEmpty() || hasPromise) && !hasOnlyOfflineLike
+        val hasEndMeeting = offlineActions.any { it.action == OfflineMeetingActionType.END_MEETING }
+        val hasOnlySuggestMeeting = offlineActions.isNotEmpty() && !hasEndMeeting &&
+            calendarActions.isEmpty() && meetingCandidates.isEmpty() && promiseActions.isEmpty()
+        val hasAny = calendarActions.isNotEmpty() || offlineActions.isNotEmpty() ||
+            meetingCandidates.isNotEmpty() || promiseActions.isNotEmpty()
+        return hasAny && !hasOnlySuggestMeeting
+    }
+
+    /** 剥离情绪/内部系统标签后是否仍有用户可见正文（替代裸 `text.isBlank()`）。 */
+    fun hasVisibleProse(raw: String, isOfflineMode: Boolean): Boolean {
+        if (raw.isBlank()) return false
+        val afterMood = ReplyParser.parseMood(raw, preserveOfflineTags = isOfflineMode).cleanText
+        return ReplyParser.sanitizeAssistantResponse(afterMood, preserveOfflineTags = isOfflineMode).isNotBlank()
     }
 }

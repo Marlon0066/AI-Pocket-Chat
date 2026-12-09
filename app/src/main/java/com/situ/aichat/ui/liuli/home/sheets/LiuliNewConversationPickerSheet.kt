@@ -29,7 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
-import com.situ.aichat.data.local.entity.CharacterEntity
+import com.situ.aichat.data.local.dao.CharacterListItem
 import com.situ.aichat.ui.components.CharacterAvatar
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTypography
@@ -57,8 +57,8 @@ private const val TILE_BG_ALPHA = 0.15f
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiuliNewConversationPickerSheet(
-    characters: List<CharacterEntity>,
-    onPick: (CharacterEntity) -> Unit,
+    characters: List<CharacterListItem>,
+    onPick: (CharacterListItem) -> Unit,
     onCreateNew: () -> Unit,
     onDismiss: () -> Unit,
     sheetState: SheetState = rememberLiuliInstantSheetState(),
@@ -105,7 +105,7 @@ private fun CreateNewRow(onCreateNew: () -> Unit) {
 
 /** 单个角色行：头像 + 名字 + 一行人设副标题，整行点击发起 / 进入对话。 */
 @Composable
-private fun CharacterPickRow(character: CharacterEntity, onPick: () -> Unit) {
+private fun CharacterPickRow(character: CharacterListItem, onPick: () -> Unit) {
     val colors = AppTheme.colors
     // 发丝起点对齐文字（16 + 头像 44 + 缝 14 = 74·同暖陶 `RowDivider`）；onClickLabel 同暖陶 `a11y_contact_open_chat`（复核 R1 🔵-6）。
     LiuliRowBase(

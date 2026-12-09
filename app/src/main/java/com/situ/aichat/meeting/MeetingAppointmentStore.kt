@@ -6,6 +6,7 @@ import com.situ.aichat.data.model.MeetingCandidate
 import com.situ.aichat.data.model.MeetingProposedBy
 import com.situ.aichat.data.model.MeetingSource
 import com.situ.aichat.data.model.MeetingStatus
+import com.situ.aichat.data.model.MeetingTimeGranularity
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
@@ -136,6 +137,22 @@ class MeetingAppointmentStore @Inject constructor(
     suspend fun nextUpcomingForCharacter(characterUuid: String, nowMillis: Long): MeetingAppointmentEntity? =
         dao.activeForCharacter(characterUuid).firstOrNull {
             MeetingStatus.fromRaw(it.status) == MeetingStatus.CONFIRMED && it.scheduledAt > nowMillis
+        }
+
+    /** 某角色下一个「已确认且仍在未来或到达宽限期内」的约定（主聊天【待见约定】注入用）。 */
+    suspend fun nextActiveOrArrivingForCharacter(
+        characterUuid: String,
+        nowMillis: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): MeetingAppointmentEntity? =
+        dao.activeForCharacter(characterUuid).firstOrNull {
+            MeetingStatus.fromRaw(it.status) == MeetingStatus.CONFIRMED &&
+                MeetingArrivalPolicy.isWithinArrivalWindow(
+                    it.scheduledAt,
+                    MeetingTimeGranularity.fromRaw(it.timeGranularity),
+                    nowMillis,
+                    zone,
+                )
         }
 
     /** 全部已错过的约定（爽约误判自愈扫描用·表小，内存过滤）。 */

@@ -166,10 +166,20 @@ data class OfflineNarrativePreset(
             tensionSeed: String?,
             perTurnDirective: String?,
             preset: OfflineNarrativePreset,
+            toolCallingEnabled: Boolean = true,
+            allowEndMeeting: Boolean = true,
         ): String {
             // timeLine 末尾的 \n 必须保留、不能有前导空格。
             val timeLine = "当前真实时间：$currentTimeText\n"
             val rule14 = "14. 结合当前的真实时间来推进线下场景"
+            val rule15 = when {
+                !allowEndMeeting ->
+                    "15. 对方刚表示想再多待一会儿，继续自然延续当前场景，本轮不要提议结束见面"
+                toolCallingEnabled ->
+                    "15. 当见面场景走到告别时，先完整输出告别段落（至少 1 个 [场景] 或 [环境] + 1 个 [动作] + 1 个 [对话]），然后调用 end_offline_meeting 工具。是否该告别由场景自然推进决定：见面至少进行了 3 轮、并且已经说到告别、天晚了或准备离开时才收束"
+                else ->
+                    "15. 当见面场景走到告别时，先完整输出告别段落（至少 1 个 [场景] 或 [环境] + 1 个 [动作] + 1 个 [对话]），然后在回复末尾附上 [offline_end] 标记。是否该告别由场景自然推进决定：见面至少进行了 3 轮、并且已经说到告别、天晚了或准备离开时才收束"
+            }
 
             val seedBlock = if (!tensionSeed.isNullOrEmpty()) "\n\n【今日场景种子】\n$tensionSeed\n$SEED_CONSTRAINT" else ""
             val extraLine = if (preset.extraStyleRules.isEmpty()) "" else "\n${preset.extraStyleRules}"
@@ -193,7 +203,7 @@ ${timeLine}你现在和${userName}面对面在一起${meetingPlaceClause(meeting
 规则：
 1. 每一段文字必须包裹在标签内；成对标签必须闭合（[叙述]…[/叙述]）
 2. 对话标签内只写台词本身，不加引号、不加"xx说"，系统会自动加引号
-3. 只使用上面列出的 9 种标签；只用这套标签系统，不使用 [mood:...] 标签；不使用任何 markdown 列表或引用符号（- * > ** #）
+3. 只使用上面列出的 9 种标签；只用这套标签系统；不使用任何 markdown 列表或引用符号（- * > ** #）
 4. 第三人称描写角色：在 [动作][对话][内心][情绪] 标签里用"他/她"或角色名称描写角色
 5. 第二人称构建画面：在 [场景][环境][叙述] 标签里用"你"把用户直接带进画面——例如"你推门进去时先闻到咖啡的香气"、"你的鞋跟在木地板上发出轻响"
 6. 你只描写角色自己的言行、动作、内心；提到用户时只写外部可见的物理事实（她的指尖靠近你的耳垂、她停下脚步、她的呼吸擦过你的耳畔），把用户的心情、判断、决定留给用户自己去感受
@@ -204,7 +214,7 @@ ${preset.rule8}9. 每次回复 4-6 个内容块
 ${preset.rule12}
 ${preset.rule13}
 $rule14
-15. 当见面场景走到告别时，先完整输出告别段落（至少 1 个 [场景] 或 [环境] + 1 个 [动作] + 1 个 [对话]），然后调用 end_offline_meeting 工具。是否该告别由场景自然推进决定：见面至少进行了 3 轮、并且已经说到告别、天晚了或准备离开时才收束。如果你的模型不支持工具调用，请在回复末尾附上 [offline_end] 标记
+$rule15
 16. 节奏由角色人设和当下情境决定：有话直说的角色可以把话说完，慢热的角色可以欲言又止；不需要刻意制造悬念或在每轮留下钩子，允许什么都没发生、纯粹放松的相处。$extraLine"""
 
             val directiveBlock = if (!perTurnDirective.isNullOrEmpty()) "\n\n$perTurnDirective" else ""

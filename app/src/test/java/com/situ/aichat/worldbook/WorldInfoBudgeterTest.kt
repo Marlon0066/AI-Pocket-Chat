@@ -92,4 +92,32 @@ class WorldInfoBudgeterTest {
         assertEquals("", onlyConst.effectiveDynamicBefore)
         assertEquals("", onlyConst.effectiveDynamicAfter)
     }
+
+    @Test
+    fun assembleSplitBuckets_routesVolatileConstantsToDynamicBuckets() {
+        val book = wbBook("b1")
+        val kept = listOf(
+            ActivatedCandidate(wbEntry("pure0", position = 0, constant = true, order = 1, content = "纯常驻前"), book, 0, false),
+            ActivatedCandidate(wbEntry("nowLower", position = 0, constant = true, order = 2, content = "此刻 {{now}}"), book, 0, false),
+            ActivatedCandidate(wbEntry("nowUpper", position = 0, constant = true, order = 3, content = "大写 {{NOW}}"), book, 0, false),
+            ActivatedCandidate(
+                wbEntry("prob80", position = 0, constant = true, order = 4, useProbability = true, probability = 80, content = "随机前"),
+                book, 0, false,
+            ),
+            ActivatedCandidate(
+                wbEntry("probDisabled", position = 0, constant = true, order = 5, useProbability = false, probability = 80, content = "未开概率前"),
+                book, 0, false,
+            ),
+            ActivatedCandidate(wbEntry("pure1", position = 1, constant = true, order = 1, content = "纯常驻后"), book, 0, false),
+            ActivatedCandidate(wbEntry("delay2", position = 1, constant = true, order = 2, delay = 2, content = "延迟后"), book, 0, false),
+            ActivatedCandidate(wbEntry("cool2", position = 1, constant = true, order = 3, cooldown = 2, content = "冷却后"), book, 0, false),
+            ActivatedCandidate(wbEntry("sticky2", position = 1, constant = true, order = 4, sticky = 2, content = "粘滞后"), book, 0, false),
+        )
+
+        val split = WorldInfoBudgeter.assembleSplitBuckets(kept, WorldInfoInsertionStrategy.CHARACTER_FIRST)
+        assertEquals("纯常驻前\n未开概率前", split.constantBefore)
+        assertEquals("此刻 {{now}}\n大写 {{NOW}}\n随机前", split.dynamicBefore)
+        assertEquals("纯常驻后", split.constantAfter)
+        assertEquals("延迟后\n冷却后\n粘滞后", split.dynamicAfter)
+    }
 }

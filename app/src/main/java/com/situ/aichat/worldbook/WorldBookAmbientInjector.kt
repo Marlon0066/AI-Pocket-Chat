@@ -3,6 +3,7 @@ package com.situ.aichat.worldbook
 import android.util.Log
 import com.situ.aichat.data.local.dao.WorldBookDao
 import com.situ.aichat.data.local.entity.CharacterEntity
+import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.prompt.PromptMacros
 import com.situ.aichat.util.DateFormatters
@@ -34,9 +35,10 @@ class WorldBookAmbientInjector @Inject constructor(
         contextText: String,
         nowMillis: Long = System.currentTimeMillis(),
     ): String? {
-        if (character.joinedWorld) return null
         return try {
-            activateInternal(character, userName, userBio, contextText, nowMillis)
+            val appSettings = settingsRepository.getAppSettings()
+            if (appSettings.worldSystemEnabled && character.joinedWorld) return null
+            activateInternal(character, userName, userBio, contextText, nowMillis, appSettings)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -51,13 +53,17 @@ class WorldBookAmbientInjector @Inject constructor(
         userBio: String,
         contextText: String,
         nowMillis: Long,
+        appSettings: AppSettings,
     ): String? {
-        val books = worldBookDao.activeBooksForCharacter(character.uuid)
+        val books = if (appSettings.worldSystemEnabled) {
+            worldBookDao.activeBooksForCharacter(character.uuid)
+        } else {
+            worldBookDao.activeBooksForCharacterIgnoringWorld(character.uuid)
+        }
         if (books.isEmpty()) return null
         val entries = worldBookDao.entriesForBooks(books.map { it.uuid })
         if (entries.isEmpty()) return null
 
-        val appSettings = settingsRepository.getAppSettings()
         val settings = appSettings.toWorldInfoSettings().copy(
             scanDepth = 1,
             budgetChars = minOf(appSettings.worldInfoBudgetChars, AMBIENT_BUDGET_CAP),

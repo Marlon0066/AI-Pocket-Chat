@@ -203,13 +203,21 @@ object ContentFilterService {
     // MARK: - 过滤执行
 
     /** 对内容应用所有启用的过滤规则（1:1 iOS applyFilters）。空 / 无启用规则快返回；末了清理多余空行 + trim。 */
-    fun applyFilters(content: String, rules: List<ContentFilterRule>): String {
+    fun applyFilters(content: String, rules: List<ContentFilterRule>): String =
+        applyFilters(content, rules, RegexTimeoutGuard.DEFAULT_TIMEOUT_MS)
+
+    /** 带单条正则回溯预算的内部入口（默认 [RegexTimeoutGuard.DEFAULT_TIMEOUT_MS]）。 */
+    internal fun applyFilters(
+        content: String,
+        rules: List<ContentFilterRule>,
+        perRuleTimeoutMs: Long,
+    ): String {
         if (content.isEmpty()) return content
         if (rules.none { it.isEnabled }) return content
 
         var result = content
         for (rule in rules) {
-            if (rule.isEnabled) result = applyRule(result, rule)
+            if (rule.isEnabled) result = applyRule(result, rule, perRuleTimeoutMs)
         }
 
         return result
@@ -217,11 +225,11 @@ object ContentFilterService {
             .trim()
     }
 
-    /** 应用单条规则（1:1 iOS applyRule）。Markdown / 连续 Emoji 预设特判，其余走正则引擎。 */
-    private fun applyRule(content: String, rule: ContentFilterRule): String {
+    /** 应用单条规则（1:1 iOS applyRule）。Markdown / 连续 Emoji 预设特判，其余经 [RegexTimeoutGuard] 执行。 */
+    private fun applyRule(content: String, rule: ContentFilterRule, timeoutMs: Long): String {
         // Markdown 格式特殊处理：保留内容文字，只去掉格式符号。
         if (rule.id == PRESET_MARKDOWN_ID && rule.mode == FilterMode.REMOVE) {
-            return removeMarkdownFormatting(content)
+            return removeMarkdownFormatting(content, timeoutMs)
         }
         // 连续 Emoji 特殊处理：码点扫描（等价 iOS 正则，避免跨引擎 `\p{Emoji_Presentation}` 差异，见类注释）。
         if (rule.id == PRESET_EMOJI_ID && rule.mode == FilterMode.REMOVE) {
@@ -230,30 +238,23 @@ object ContentFilterService {
 
         val regex = cachedRegex(rule.pattern, rule.useMultilineAnchors == true) ?: return content
         return when (rule.mode) {
-            FilterMode.REMOVE -> regex.replace(content, "")
-            FilterMode.REPLACE -> safeTemplateReplace(regex, content, rule.replacement)
+            FilterMode.REMOVE -> RegexTimeoutGuard.replace(regex, content, "", timeoutMs)
+            FilterMode.REPLACE -> RegexTimeoutGuard.replace(regex, content, rule.replacement, timeoutMs)
         }
     }
 
-    /**
-     * 模板替换（对齐 iOS stringByReplacingMatches(withTemplate:)：`$1` 组引用 / `\` 转义两端语义一致）。包 try/catch
-     * 兜底非法模板（如用户替换文本里裸 `$`），失败时返回原文不崩溃——比 iOS 多一层防御，行为不变。
-     */
-    private fun safeTemplateReplace(regex: Regex, content: String, replacement: String): String =
-        runCatching { regex.replace(content, replacement) }.getOrDefault(content)
-
     /** 去除 Markdown 格式符号但保留内容文字（1:1 iOS removeMarkdownFormatting）。 */
-    private fun removeMarkdownFormatting(content: String): String {
+    private fun removeMarkdownFormatting(content: String, timeoutMs: Long): String {
         var result = content
         // **加粗** 或 __加粗__ → 保留内容（$1/$2 非参与组在 Kotlin/iOS 均替空，等价）。
         cachedRegex("""\*\*(.+?)\*\*|__(.+?)__""", multiline = false)?.let {
-            result = it.replace(result, "\$1\$2")
+            result = RegexTimeoutGuard.replace(it, result, "\$1\$2", timeoutMs)
         }
         // # 标题 → 去掉 # 号（保留前导换行）。**`\s` → `[\s\p{Z}]`**：iOS NSRegularExpression(ICU) 的 `\s` 含
         // `\p{Z}`（匹配全角空格 U+3000 / NBSP 等），但安卓 `java.util.regex` 的 `\s` 恒为 ASCII-only（无法开
         // UNICODE_CHARACTER_CLASS）。中文 LLM 在 `#` 后常跟全角空格，故并入 `\p{Z}`（两端引擎均支持）对齐 ICU。
         cachedRegex("""(?:^|\n)(#{1,6})[\s\p{Z}]+""", multiline = true)?.let {
-            result = it.replace(result, "\n")
+            result = RegexTimeoutGuard.replace(it, result, "\n", timeoutMs)
         }
         return result
     }
@@ -306,11 +307,21 @@ object ContentFilterService {
     // MARK: - 测试功能（设置页规则编辑屏用）
 
     /** 测试单条规则对输入的过滤效果（1:1 iOS testFilter）。正则非法 → null；remove → 替空 + trim / replace → 替换。 */
-    fun testFilter(content: String, pattern: String, mode: FilterMode, replacement: String): String? {
+    fun testFilter(content: String, pattern: String, mode: FilterMode, replacement: String): String? =
+        testFilter(content, pattern, mode, replacement, RegexTimeoutGuard.DEFAULT_TIMEOUT_MS)
+
+    /** 带超时预算的规则测试内部入口。 */
+    internal fun testFilter(
+        content: String,
+        pattern: String,
+        mode: FilterMode,
+        replacement: String,
+        timeoutMs: Long,
+    ): String? {
         val regex = cachedRegex(pattern, multiline = false) ?: return null
         return when (mode) {
-            FilterMode.REMOVE -> regex.replace(content, "").trim()
-            FilterMode.REPLACE -> safeTemplateReplace(regex, content, replacement)
+            FilterMode.REMOVE -> RegexTimeoutGuard.replace(regex, content, "", timeoutMs).trim()
+            FilterMode.REPLACE -> RegexTimeoutGuard.replace(regex, content, replacement, timeoutMs)
         }
     }
 

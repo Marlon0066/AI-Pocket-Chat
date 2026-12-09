@@ -37,6 +37,13 @@ class ToolFollowUpResultTextTest {
         assertEquals("结束见面卡片已发送，等待用户确认。", toolFollowUpResultText(null, "end_offline_meeting", false))
     }
 
+    @Test fun offline_end_tool_when_held_returns_locked_continue_prompt() {
+        val expected = "对方刚才表示想再多待一会儿，当前暂不结束见面，请自然延续当下的相处场景继续回复。"
+        assertEquals(expected, END_MEETING_HELD_FOLLOW_UP_TEXT)
+        assertEquals(expected, toolFollowUpResultText(null, "end_offline_meeting", calendarNeedsConfirmation = false, allowEndMeeting = false))
+        assertEquals("结束见面卡片已发送，等待用户确认。", toolFollowUpResultText(null, "end_offline_meeting", calendarNeedsConfirmation = false, allowEndMeeting = true))
+    }
+
     @Test fun failed_calendar_call_states_not_executed_never_done() {
         // 日历工具但参数没解析出动作（解析失败）→ 据实说没执行，绝不谎报「操作已执行」(P1)。
         val s = toolFollowUpResultText(null, "calendar_action", calendarNeedsConfirmation = false)

@@ -98,6 +98,25 @@ class ToolCallActionExtractorTest {
         assertEquals(OfflineMeetingActionType.END_MEETING, r.actions[0].action)
     }
 
+    @Test fun offline_disallow_endMeeting_drops_end_without_parsingFailed() {
+        val completed = listOf(
+            call("end_offline_meeting", """{"final_mood":"warm"}"""),
+            call("suggest_offline_meeting", """{"location":"公园","activity":"散步","invitation":"走吧","hidden_tension":"x","tension_hint":"y"}"""),
+        )
+        val r = ToolCallActionExtractor.parseOfflineActions(completed, allowSuggestions = true, allowEndMeeting = false)
+        assertFalse("硬闸期主动丢弃 END_MEETING 不计解析失败", r.parsingFailed)
+        assertEquals(1, r.actions.size)
+        assertEquals(OfflineMeetingActionType.SUGGEST_MEETING, r.actions[0].action)
+
+        val endOnly = ToolCallActionExtractor.parseOfflineActions(
+            listOf(call("end_offline_meeting", """{"final_mood":"warm"}""")),
+            allowSuggestions = false,
+            allowEndMeeting = false,
+        )
+        assertFalse(endOnly.parsingFailed)
+        assertTrue(endOnly.actions.isEmpty())
+    }
+
     // ── parseFutureMeetingActions（8d-3b 工具快路） ──
 
     @Test fun futureMeeting_decodes_candidate_and_calendar_skips_it() {
@@ -214,5 +233,32 @@ class ToolCallActionExtractorTest {
         assertFalse("约定动作解出来了 → 不整轮降级（H2 语义延伸）", ToolCallActionExtractor.shouldFallBackToText(cal, emptyOffline, emptyList(), promises))
         // 尾参缺省时与旧公式等价：同样入参不带约定动作 → 仍然要降级。
         assertTrue(ToolCallActionExtractor.shouldFallBackToText(cal, emptyOffline, emptyList()))
+    }
+
+    @Test fun calendar_ignores_unknown_hallucinated_tool_name_without_fallback() {
+        val cal = ToolCallActionExtractor.parseCalendarActions(
+            listOf(call("fake_tool", """{"hello":"world"}""")),
+        )
+        assertFalse("未知工具名绝不能被当日历解析失败", cal.parsingFailed)
+        assertTrue(cal.actions.isEmpty())
+        assertFalse(ToolCallActionExtractor.shouldFallBackToText(cal, emptyOffline, emptyList()))
+    }
+
+    @Test fun calendar_skips_listEvents_withoutMarkingParsingFailed() {
+        val cal = ToolCallActionExtractor.parseCalendarActions(
+            listOf(
+                call("calendar_action", """{"action":"list_events","date_from":"2026-12-10","date_to":"2026-12-16"}"""),
+                call("calendar_action", goodCalendarArgs),
+            ),
+        )
+        assertFalse(cal.parsingFailed)
+        assertEquals(1, cal.actions.size)
+        assertEquals(CalendarActionType.CREATE_EVENT, cal.actions[0].action)
+
+        val listOnly = ToolCallActionExtractor.parseCalendarActions(
+            listOf(call("calendar_action", """{"action":"list_events"}""")),
+        )
+        assertFalse(listOnly.parsingFailed)
+        assertTrue(listOnly.actions.isEmpty())
     }
 }

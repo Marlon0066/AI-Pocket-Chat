@@ -113,6 +113,10 @@ internal fun LiuliSettingsContent(
     val haptics = LocalAppHaptics.current
     val bottomInset = PAGE_BOTTOM + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    val visibleEntries = remember(snapshot.worldSystemEnabled) {
+        if (snapshot.worldSystemEnabled) SettingsHubEntry.entries
+        else SettingsHubEntry.entries.filter { it != SettingsHubEntry.WORLD }
+    }
     val titles = SettingsHubEntry.entries.associateWith { stringResource(it.titleRes) }
     val subtitles = SettingsHubEntry.entries.associateWith { it.subtitleRes?.let { res -> stringResource(res) } }
     val keywords = SettingsHubEntry.entries.associateWith { stringArrayResource(it.keywordsRes).toList() }
@@ -120,6 +124,7 @@ internal fun LiuliSettingsContent(
     val searchHits = if (searching) {
         filterSettingsHub(
             term = term,
+            entries = visibleEntries,
             titleOf = { titles[it].orEmpty() },
             subtitleOf = { subtitles[it] },
             keywordsOf = { keywords[it].orEmpty() },
@@ -206,10 +211,10 @@ internal fun LiuliSettingsContent(
                             }
                         }
 
-                        // 4 组 11 项核心入口
+                        // 4 组核心入口（世界总开关关闭时自动收敛 WORLD 行）
                         SettingsHubGroup.entries.forEach { group ->
                             LiuliGroup(header = stringResource(group.titleRes)) {
-                                SettingsHubEntry.entriesIn(group).forEachIndexed { idx, entry ->
+                                visibleEntries.filter { it.group == group }.forEachIndexed { idx, entry ->
                                     val (valText, valWarn) = resolvedTrailingValue(entry, snapshot, isBatteryExempt, versionName)
                                     LiuliNavRow(
                                         title = titles[entry].orEmpty(),

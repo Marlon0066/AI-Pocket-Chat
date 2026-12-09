@@ -103,4 +103,52 @@ class ImageMessageSemanticsTest {
         assertEquals("发送了一张图片", out)
         assertTrue(out?.contains("[") == false)
     }
+
+    // ---------- T1-9：纯文本备份（includeMedia = false）还原后的无文件老图片行 ----------
+
+    @Test
+    fun `纯文本备份还原的图片行无本地路径但有摘要时仍走图片语义不裸漏占位`() {
+        val restored = msg("[图片]", image = null, summary = "傍晚操场的晚霞")
+        assertTrue(com.situ.aichat.chat.image.ImageDualSummaryParser.isImageMessageRow(restored))
+        assertEquals("发送了一张图片：傍晚操场的晚霞", messageLlmSafeText(restored))
+        assertEquals(
+            "发送了一张图片：傍晚操场的晚霞",
+            MemoryService.renderMemoryContent(restored.content, restored.mediaMemorySummary, hasImageAttachment = false),
+        )
+    }
+
+    @Test
+    fun `用户手动打出的纯文字图片占位无路径也无摘要时不误判为图片行`() {
+        val literal = msg("[图片]", image = null, summary = "")
+        assertFalse(com.situ.aichat.chat.image.ImageDualSummaryParser.isImageMessageRow(literal))
+        assertEquals("[图片]", messageLlmSafeText(literal))
+    }
+
+    @Test
+    fun `带永久短编号的 renderImageSemantics 重载输出正确格式`() {
+        assertEquals(
+            "发送了一张图片 [#img_a3f8b2]：海边日落",
+            MemoryService.renderImageSemantics("[图片]", "海边日落", "#img_a3f8b2"),
+        )
+        assertEquals(
+            "你看这张（图片 [#img_a3f8b2] 内容：海边日落）",
+            MemoryService.renderImageSemantics("你看这张", "海边日落", "#img_a3f8b2"),
+        )
+    }
+
+    @Test
+    fun `quotedRefs 引用纯文本备份还原的图片行时不回退裸占位`() = kotlinx.coroutines.test.runTest {
+        val restoredImg = msg("[图片]", image = null, summary = "傍晚操场的晚霞").copy(messageUUID = "img-restored", timestamp = 100L)
+        val quoting = msg("那天真美", image = null, summary = "").copy(
+            messageUUID = "q-1",
+            timestamp = 200L,
+            quotedMessageUUID = "img-restored",
+            quotedContent = "发送了一张图片：傍晚操场的晚霞",
+        )
+        val dao = io.mockk.mockk<com.situ.aichat.data.local.dao.MessageDao>(relaxed = true)
+        val repo = com.situ.aichat.data.repository.MessageRepository(dao)
+        val refs = repo.quotedRefs(listOf(restoredImg, quoting))
+        assertEquals(100L, refs["img-restored"]?.timestampMillis)
+        assertEquals("纯文本备份图片行不能以裸 [图片] 覆盖引用快照", null, refs["img-restored"]?.rawContent)
+    }
 }

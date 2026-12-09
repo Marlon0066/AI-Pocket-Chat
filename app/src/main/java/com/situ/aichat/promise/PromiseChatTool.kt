@@ -103,9 +103,9 @@ internal object PromiseChatTool : ChatTool {
         ),
     )
 
-    /** 见面中不下发（职责边界）；其余回合两个工具都下发。 */
+    /** 见面中与语音通话不下发（三场景白名单）；在线文字/语音消息回合下发。 */
     override fun toolDefinitions(ctx: ChatToolContext): List<ToolDefinitionDto> =
-        if (ctx.offlineMeeting) emptyList() else listOf(recordDefinition, resolveDefinition)
+        if (ctx.offlineMeeting || ctx.voiceCall) emptyList() else listOf(recordDefinition, resolveDefinition)
 
     /** 仅「暗号路且非通话」贡献降级规则；工具路靠 tools 数组、通话侧无人解析（图纸 §0.②-7）。 */
     override fun stepFiveGuardPrompt(ctx: ChatToolContext): String? =

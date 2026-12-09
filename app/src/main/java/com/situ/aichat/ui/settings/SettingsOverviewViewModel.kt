@@ -70,7 +70,7 @@ class SettingsOverviewViewModel @Inject constructor(
     ) { core, s, backup, failures24h ->
         val activeNotifCategories = listOf(
             s.notificationsEnabled,
-            s.notificationsEnabled && s.worldNotificationTier != AppSettings.WORLD_NOTIFICATION_SILENT,
+            s.worldSystemEnabled && s.notificationsEnabled && s.worldNotificationTier != AppSettings.WORLD_NOTIFICATION_SILENT,
             s.economyNotificationTier != EconomyNotificationTier.OFF.raw,
             s.milestoneNotificationEnabled,
             s.momentNewPostNotificationEnabled || s.notifMomentInteractionEnabled,
@@ -84,6 +84,7 @@ class SettingsOverviewViewModel @Inject constructor(
             s.petSystemEnabled,
             s.currencySystemEnabled,
             s.calendarIntegrationEnabled,
+            s.worldSystemEnabled,
         ).count { it }
         SettingsHubSnapshot(
             activeConfigLabel = core.activeConfigLabel,
@@ -96,6 +97,7 @@ class SettingsOverviewViewModel @Inject constructor(
             memoryPreset = MemoryPreset.detectOrNull(s),
             enabledWorldBookCount = core.enabledWorldBookCount,
             companionActiveCount = companionActiveCount,
+            worldSystemEnabled = s.worldSystemEnabled,
             worldVividnessTier = s.worldVividnessTier,
             diaryAutoEnabled = s.diaryAutoGenerateEnabled,
             diaryAutoTime = s.diaryAutoGenerateTime,

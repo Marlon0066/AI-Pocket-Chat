@@ -98,4 +98,18 @@ class CalendarActionTest {
         assertNull(CalendarAction.parseDate("明天下午", zone))
         assertNull(CalendarAction.parseDate("", zone))
     }
+
+    // MARK: - list_events（Agent 卷二 T1-3）
+
+    @Test fun listEvents_fromToolCall_decodesDateRange_andIsNotEventAction() {
+        val action = CalendarAction.fromToolCallArguments(
+            """{"action":"list_events","date_from":"2026-12-10","date_to":"2026-12-16"}""",
+        )
+        assertEquals(CalendarActionType.LIST_EVENTS, action.action)
+        assertEquals("", action.title)
+        assertEquals("2026-12-10", action.dateFrom)
+        assertEquals("2026-12-16", action.dateTo)
+        assertTrue(!action.isEventAction)
+        assertEquals("查询", action.actionVerb)
+    }
 }

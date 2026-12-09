@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.prompt.memory.MeetingArchiveVectorService
 import com.situ.aichat.prompt.memory.OurDayVectorService
 import com.situ.aichat.prompt.memory.VectorMemoryService
@@ -34,6 +35,7 @@ class EmbeddingBackfillWorker @AssistedInject constructor(
     private val meetingArchiveVector: MeetingArchiveVectorService,
     private val ourDayVector: OurDayVectorService,
     private val storyChapterVector: StoryChapterVectorService,
+    private val settingsRepository: SettingsRepository,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
@@ -43,7 +45,9 @@ class EmbeddingBackfillWorker @AssistedInject constructor(
             // 图纸 2026-09-01 件④：一次性洗白历史被瞬态失败冤枉的哨兵，让紧随其后的回填按新规则复评。
             vectorMemory.washWronglySentineledOnce(applicationContext)
             vectorMemory.backfillMissingEmbeddings()
-            worldMemoryEmbedder.backfillMissing() // W5：世界记忆嵌入限流回填（同款分批让片·空批秒退）
+            if (settingsRepository.getAppSettings().worldSystemEnabled) {
+                worldMemoryEmbedder.backfillMissing() // W5：世界记忆嵌入限流回填（卷四：世界关时跳过）
+            }
             meetingArchiveVector.backfillMissing() // 记忆改造四期·部件⑥：见面档案向量回填（同款分批让片·空批秒退）
             ourDayVector.backfillMissing() // 我们的日子·卷二：事实行向量回填（同款分批让片·空批秒退）
             storyChapterVector.backfillMissing() // 故事重构卷一：老章节摘要向量回填（同款分批让片·空批秒退）

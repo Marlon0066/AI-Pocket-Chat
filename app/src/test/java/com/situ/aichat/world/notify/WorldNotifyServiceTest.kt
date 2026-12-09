@@ -15,6 +15,7 @@ import com.situ.aichat.world.WorldClock
 import com.situ.aichat.world.WorldIds
 import com.situ.aichat.world.atlas.WorldAtlas
 import com.situ.aichat.world.bulletin.WorldLlmBudget
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -75,6 +76,8 @@ class WorldNotifyServiceTest {
         mockkObject(NotifierWorld)
         every { NotifierWorld.postArrival(any(), any(), any(), any()) } just Runs
         every { NotifierWorld.postSummary(any(), any()) } just Runs
+        every { NotifierWorld.cancelArrival(any(), any()) } just Runs
+        every { NotifierWorld.cancelSummary(any()) } just Runs
     }
 
     @After
@@ -85,8 +88,10 @@ class WorldNotifyServiceTest {
 
     // ─── 夹具 ───
 
-    private fun tier(t: String, enabled: Boolean = true) {
-        every { settingsRepo.appSettings } returns flowOf(AppSettings(notificationsEnabled = enabled, worldNotificationTier = t))
+    private fun tier(t: String, enabled: Boolean = true, worldOn: Boolean = true) {
+        val s = AppSettings(worldSystemEnabled = worldOn, notificationsEnabled = enabled, worldNotificationTier = t)
+        every { settingsRepo.appSettings } returns flowOf(s)
+        coEvery { settingsRepo.getAppSettings() } returns s
     }
 
     private fun seedState(createdAt: Long = t0, tz: String = "UTC") = runBlocking {
@@ -386,5 +391,43 @@ class WorldNotifyServiceTest {
         val dayUtc = WorldClock.localDateOf(now, zoneUtc).toEpochDay()
         assertEquals("按 +8 日计数", 1, db.worldBulletinDao().spendCount(dayPlus8, "notif"))
         assertNull("非 UTC 日计数（跨日）", db.worldBulletinDao().spendCount(dayUtc, "notif"))
+    }
+
+    // ─── 卷四 门0 世界总开关关 + 即时清理 ───
+
+    @Test
+    fun `卷四 世界总开关关_fire门0跳过零消费_预烤零排闹钟`() = runBlocking {
+        tier(AppSettings.WORLD_NOTIFICATION_ALL, enabled = true, worldOn = false)
+        seedState()
+        seedVisitRow("cA", "小晚", t0 - 1000L, t0)
+        seedUserRow(t0 - 1000L, t0)
+
+        service.fire(visitKey("cA"), t0 + 1000L)
+        service.onVisitInvited("cA", t0 + 60_000L)
+        service.onUserDeparted(t0 + 60_000L)
+
+        verify(exactly = 0) { NotifierWorld.postArrival(any(), any(), any(), any()) }
+        verify(exactly = 0) { alarmScheduler.scheduleExact(any(), any(), any()) }
+        assertEquals(0, notifSpend(t0 + 1000L))
+    }
+
+    @Test
+    fun `卷四 cancelAllPendingAlarmsAndNotifications_清用户与全部来访闹钟并撤通知`() = runBlocking {
+        seedState()
+        seedUserRow(t0 - 1000L, t0 + 60_000L)
+        seedVisitRow("cA", "小晚", t0 - 1000L, t0 + 60_000L)
+        seedVisitRow("cB", "阿离", t0 - 1000L, t0 + 120_000L)
+
+        service.cancelAllPendingAlarmsAndNotifications()
+
+        verify(exactly = 1) { alarmScheduler.cancel(NotifierWorld.REQUEST_KEY_USER_ARRIVAL) }
+        verify(exactly = 1) { NotifierWorld.cancelArrival(context, NotifierWorld.REQUEST_KEY_USER_ARRIVAL) }
+        verify(exactly = 1) { alarmScheduler.cancel(visitKey("cA")) }
+        verify(exactly = 1) { NotifierWorld.cancelArrival(context, visitKey("cA")) }
+        verify(exactly = 1) { alarmScheduler.cancel(visitKey("cB")) }
+        verify(exactly = 1) { NotifierWorld.cancelArrival(context, visitKey("cB")) }
+        verify(exactly = 1) { NotifierWorld.cancelSummary(context) }
+        // 不删任何 world_travel 行（数据无损保留）
+        assertEquals(3, db.worldDao().getAllTravels().size)
     }
 }

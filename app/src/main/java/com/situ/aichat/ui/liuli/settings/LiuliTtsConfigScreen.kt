@@ -51,7 +51,9 @@ import com.situ.aichat.ui.liuli.page.LiuliRowBase
 import com.situ.aichat.ui.liuli.page.LiuliSaveBar
 import com.situ.aichat.ui.liuli.page.liuliSaveBarInset
 import com.situ.aichat.ui.liuli.page.rememberLargeTitleCollapsed
+import com.situ.aichat.ui.settings.LiuliLocalNetworkPermissionDialog
 import com.situ.aichat.ui.settings.TtsConfigViewModel
+import com.situ.aichat.ui.settings.rememberLocalNetworkPermissionGate
 import com.situ.aichat.ui.settings.systemVoiceQualityLabel
 import kotlinx.coroutines.launch
 
@@ -96,6 +98,7 @@ fun LiuliTtsConfigScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val localNetGate = rememberLocalNetworkPermissionGate()
     LaunchedEffect(previewError) { previewError?.let { snackbarHostState.showSnackbar(it) } }
 
     var seeded by remember { mutableStateOf(false) }
@@ -124,6 +127,10 @@ fun LiuliTtsConfigScreen(
     }
 
     val savedToast = LiuliTtsText.SAVED_TOAST
+    val runRemoteTts: (() -> Unit) -> Unit = { action ->
+        if (provider == TtsProviderType.SYSTEM) action()
+        else localNetGate.requestIfNeeded(baseUrl.trim().ifEmpty { provider.defaultBaseUrl }, action = action)
+    }
     val bottomInset = LiuliPageGeometry.pageBottom +
         liuliSaveBarInset +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -140,16 +147,18 @@ fun LiuliTtsConfigScreen(
                 LiuliSaveBar {
                     LiuliButton(
                         onClick = {
-                            viewModel.preview(
-                                provider = provider,
-                                providerName = providerName,
-                                baseUrl = baseUrl,
-                                modelName = model,
-                                remoteVoice = remoteVoice,
-                                systemVoice = systemVoice,
-                                responseFormat = responseFormat,
-                                apiKeyInput = apiKey,
-                            )
+                            runRemoteTts {
+                                viewModel.preview(
+                                    provider = provider,
+                                    providerName = providerName,
+                                    baseUrl = baseUrl,
+                                    modelName = model,
+                                    remoteVoice = remoteVoice,
+                                    systemVoice = systemVoice,
+                                    responseFormat = responseFormat,
+                                    apiKeyInput = apiKey,
+                                )
+                            }
                         },
                         style = LiuliButtonStyle.Glass,
                         enabled = !previewBusy,
@@ -283,7 +292,7 @@ fun LiuliTtsConfigScreen(
                                 items = models.map { it.id to it.name },
                                 loading = modelsLoading,
                                 error = modelsError,
-                                onFetch = { viewModel.fetchModels(provider, providerName, baseUrl, apiKey) },
+                                onFetch = { runRemoteTts { viewModel.fetchModels(provider, providerName, baseUrl, apiKey) } },
                                 emptyHint = LiuliTtsText.NO_MATCH,
                             )
                             LiuliApiKeyRow(
@@ -299,7 +308,7 @@ fun LiuliTtsConfigScreen(
                                 items = voices.map { v -> v.id to (v.detail?.let { "${v.name} · $it" } ?: v.name) },
                                 loading = voicesLoading,
                                 error = voicesError,
-                                onFetch = { viewModel.fetchVoices(provider, providerName, baseUrl, model, apiKey) },
+                                onFetch = { runRemoteTts { viewModel.fetchVoices(provider, providerName, baseUrl, model, apiKey) } },
                                 emptyHint = LiuliTtsText.NO_MATCH,
                             )
                             LiuliResponseFormatRow(value = responseFormat, onPick = { responseFormat = it })
@@ -309,5 +318,6 @@ fun LiuliTtsConfigScreen(
             }
         }
         LiuliSnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
+        LiuliLocalNetworkPermissionDialog(localNetGate)
     }
 }

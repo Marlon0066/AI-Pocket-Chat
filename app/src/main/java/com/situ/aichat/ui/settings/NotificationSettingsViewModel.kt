@@ -62,6 +62,10 @@ class NotificationSettingsViewModel @Inject constructor(
         .map { CalendarReminderMode.fromRaw(it.calendarReminderMode) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CalendarReminderMode.BOTH)
 
+    val worldSystemEnabled: StateFlow<Boolean> = settingsRepository.appSettings
+        .map { it.worldSystemEnabled }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings.DEFAULT_WORLD_SYSTEM_ENABLED)
+
     val worldNotificationTier: StateFlow<String> = settingsRepository.appSettings
         .map { it.worldNotificationTier }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings.WORLD_NOTIFICATION_GENTLE)

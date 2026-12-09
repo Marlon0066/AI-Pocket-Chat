@@ -14,6 +14,7 @@ import com.situ.aichat.data.local.dao.LogStatsDao
 import com.situ.aichat.data.local.dao.PetDao
 import com.situ.aichat.data.local.dao.MeetingAppointmentDao
 import com.situ.aichat.data.local.dao.MessageDao
+import com.situ.aichat.data.local.dao.MessageEmbeddingDao
 import com.situ.aichat.data.local.dao.OfflineMeetingMemoryDao
 import com.situ.aichat.data.local.dao.OpenLoopDao
 import com.situ.aichat.data.local.dao.OurDayDao
@@ -164,6 +165,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun characterDao(): CharacterDao
     abstract fun conversationDao(): ConversationDao
     abstract fun messageDao(): MessageDao
+    abstract fun messageEmbeddingDao(): MessageEmbeddingDao
     abstract fun apiConfigDao(): ApiConfigDao
     abstract fun userProfileDao(): UserProfileDao
     abstract fun milestoneDao(): MilestoneDao

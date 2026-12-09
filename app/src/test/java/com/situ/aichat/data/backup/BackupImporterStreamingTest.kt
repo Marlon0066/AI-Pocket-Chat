@@ -81,6 +81,7 @@ class BackupImporterStreamingTest {
             settingsRepo = mockk(relaxed = true),
             mediaRestorer = BackupMediaRestorer(app),
             archetypeCalibrator = mockk(relaxed = true),
+            overwriteMediaCollector = BackupOverwriteMediaCollector(db.conversationDao(), db.messageDao(), com.situ.aichat.chat.image.ImageDetailCache()),
         )
         File(app.filesDir, AUDIO_DIR).deleteRecursively()
     }
@@ -153,6 +154,8 @@ class BackupImporterStreamingTest {
         assertEquals(2, first.messages)
         assertEquals("一条不缺 → 结果区不该出现警示行（E14）", 0, first.mediaFailed)
         assertEquals("两条音频都该重存出来", 2, audioFileCount())
+        val firstPathA = db.messageDao().getByUuid("m-a")?.audioRelativePath
+        val firstPathB = db.messageDao().getByUuid("m-b")?.audioRelativePath
 
         val second = importer.importArchive(
             BackupByteSource.fromBytes(bytes),
@@ -163,7 +166,10 @@ class BackupImporterStreamingTest {
         assertEquals(1, second.overwritten)
         assertEquals(1, second.skipped)
         assertEquals("跳过的角色不写消息", 1, second.messages)
-        assertEquals("只该多出被覆盖角色那一条音频（跳过项的字节压根没读）", 3, audioFileCount())
+        // 卷一 E13：覆盖 B 重存新音频并回收 B 的旧孤儿文件 → 磁盘恒保持 2 条（A 未动 + B 换新）
+        assertEquals("覆盖后旧音频已回收，磁盘应保持 A 与 B 各一条（无孤儿）", 2, audioFileCount())
+        assertEquals("跳过的角色 A 音频路径未动", firstPathA, db.messageDao().getByUuid("m-a")?.audioRelativePath)
+        assert(db.messageDao().getByUuid("m-b")?.audioRelativePath != firstPathB) { "被覆盖角色 B 应指向新落盘音频" }
         assertEquals("库里仍是两个角色", 2, db.characterDao().getAll().size)
     }
 

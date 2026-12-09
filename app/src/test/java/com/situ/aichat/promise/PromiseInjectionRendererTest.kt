@@ -244,4 +244,21 @@ class PromiseInjectionRendererTest {
         // 已了结的那条既不进编号也不进 open 行。
         assertTrue(numbered.none { it.content == "已了结的" })
     }
+
+    // ── T1-4（卷一 · 自然日零点对齐 7 天已结窗） ──
+
+    @Test fun resolvedWindow_calendarDayAligned_stableWithinSameDay_andFlipsAtMidnight() {
+        val boundaryResolved = resolved("rBoundary", "七天前清早兑现", PromiseStatus.FULFILLED, at(2026, 7, 3, 1, 0))
+        val morning = at(2026, 7, 10, 9, 0)
+        val lateNight = at(2026, 7, 10, 23, 50)
+        val nextDayMidnight = at(2026, 7, 11, 0, 1)
+
+        val outMorning = PromiseInjectionRenderer.render(listOf(boundaryResolved), morning, zone)
+        val outLateNight = PromiseInjectionRenderer.render(listOf(boundaryResolved), lateNight, zone)
+        val outNextDay = PromiseInjectionRenderer.render(listOf(boundaryResolved), nextDayMidnight, zone)
+
+        assertEquals("同一自然日早晚输出必须逐字节一致", outMorning, outLateNight)
+        assertTrue("7 个自然日前零点及之后应保留", outLateNight.contains("七天前清早兑现"))
+        assertEquals("跨过午夜切至新一天后应统一滑出", "", outNextDay)
+    }
 }

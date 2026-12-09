@@ -11,6 +11,7 @@ import com.situ.aichat.prompt.memory.CompactionOutcome
 import com.situ.aichat.prompt.memory.CompactionPhase
 import com.situ.aichat.prompt.memory.HotSessionCompactionCoordinator
 import com.situ.aichat.prompt.saver.HotSessionPolicy
+import com.situ.aichat.prompt.saver.ModelContextWindowResolver
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -101,5 +102,63 @@ class HotSessionHardCapFallbackTest {
         assertEquals(overCap, loaded.history)
         coVerify(exactly = 0) { conversationRepo.clearWindowAnchorAndDraft(any()) }
         coVerify(exactly = 0) { conversationRepo.updatePinnedWindowStart(any(), any()) }
+    }
+
+    @Test
+    fun `T2_4_32K小窗传knownContextLength与overheadTokens提前触发收口`() = runBlocking {
+        every { coordinator.currentPhase("conv1") } returns CompactionPhase.IDLE
+        coEvery { conversationRepo.get("conv1") } returns pinnedConvo
+        // 仅 16K 历史 token（远低于默认 80K），但在 32K 小窗（budget=21_299）叠 6_000 overhead 后提前触顶
+        val smallWindowHistory = List(4) { i ->
+            MessageEntity(
+                messageUUID = "sw$i", conversationUuid = "conv1",
+                roleRaw = if (i % 2 == 0) "user" else "assistant",
+                content = "汉".repeat(4_000), timestamp = 1_000L + i * 10L,
+            )
+        }
+        val refreshed = slimHistory()
+        coEvery { messageRepo.recentSinceChronological("conv1", 1_000L, 1_200) } returns smallWindowHistory
+        coEvery { coordinator.forceCompactNowForHardCap("conv1", HotSessionPolicy.HARD_CAP_WAIT_TIMEOUT_MS) } returns CompactionOutcome.COMPLETED
+        coEvery { messageRepo.recentChronological("conv1", 500) } returns refreshed
+
+        val loaded = loader.loadForTurn(
+            conversation = pinnedConvo,
+            settings = settings,
+            chatConfig = chatConfig.copy(modelName = "qwen2.5-32k"),
+            knownContextLength = 32_768,
+            overheadTokens = 6_000,
+        )
+        assertTrue(loaded.stateRefreshed)
+        assertEquals(refreshed, loaded.history)
+        coVerify(exactly = 1) { coordinator.forceCompactNowForHardCap("conv1", HotSessionPolicy.HARD_CAP_WAIT_TIMEOUT_MS) }
+    }
+
+    @Test
+    fun `R1_loadForTurn自动计入历史音频附件开销防主聊天路Stage1漏算`() = runBlocking {
+        every { coordinator.currentPhase("conv1") } returns CompactionPhase.IDLE
+        coEvery { conversationRepo.get("conv1") } returns pinnedConvo
+        // 32K 窗 budget = 21_299；历史文本 15_000 + overhead 2_500 = 17_500（不超），叠 3 条音频附件 (+4_500 = 22_000) 即触发收口
+        val audioHistory = List(3) { i ->
+            MessageEntity(
+                messageUUID = "au$i", conversationUuid = "conv1",
+                roleRaw = if (i % 2 == 0) "user" else "assistant",
+                content = "汉".repeat(5_000), timestamp = 1_000L + i * 10L,
+                audioRelativePath = "/audio/$i.wav",
+            )
+        }
+        val refreshed = slimHistory()
+        coEvery { messageRepo.recentSinceChronological("conv1", 1_000L, 1_200) } returns audioHistory
+        coEvery { coordinator.forceCompactNowForHardCap("conv1", HotSessionPolicy.HARD_CAP_WAIT_TIMEOUT_MS) } returns CompactionOutcome.COMPLETED
+        coEvery { messageRepo.recentChronological("conv1", 500) } returns refreshed
+
+        val loaded = loader.loadForTurn(
+            conversation = pinnedConvo,
+            settings = settings,
+            chatConfig = chatConfig.copy(modelName = "qwen2.5-32k", audioInputEnabled = true),
+            knownContextLength = 32_768,
+            overheadTokens = ModelContextWindowResolver.BASE_SYSTEM_OVERHEAD_TOKENS,
+        )
+        assertTrue(loaded.stateRefreshed)
+        coVerify(exactly = 1) { coordinator.forceCompactNowForHardCap("conv1", HotSessionPolicy.HARD_CAP_WAIT_TIMEOUT_MS) }
     }
 }

@@ -7,12 +7,14 @@ import com.situ.aichat.data.local.AppDatabase
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.WorldStateEntity
 import com.situ.aichat.data.local.entity.WorldTravelEntity
+import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.notification.NotificationAlarmScheduler
 import com.situ.aichat.notification.NotifierWorld
 import com.situ.aichat.work.NotificationRescheduleWorker
 import com.situ.aichat.world.WorldIds
 import com.situ.aichat.world.bulletin.WorldLlmBudget
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.verify
@@ -36,6 +38,7 @@ class WorldNotifyRescheduleTest {
 
     private lateinit var db: AppDatabase
     private lateinit var alarmScheduler: NotificationAlarmScheduler
+    private lateinit var settingsRepo: SettingsRepository
     private lateinit var service: WorldNotifyService
     private val context = RuntimeEnvironment.getApplication()
     private val near = "city_g_yunze_2"
@@ -47,10 +50,12 @@ class WorldNotifyRescheduleTest {
         db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
             .allowMainThreadQueries().build()
         alarmScheduler = mockk(relaxed = true)
-        // rescheduleArrivals → onUserDeparted/onVisitInvited 只读 state/角色/行 + 排闹钟，不触 budget/settings/stateStore。
+        settingsRepo = mockk(relaxed = true) {
+            coEvery { getAppSettings() } returns AppSettings(worldSystemEnabled = true)
+        }
         service = WorldNotifyService(
             context, db.worldDao(), db.characterDao(), alarmScheduler,
-            mockk<WorldLlmBudget>(relaxed = true), mockk<SettingsRepository>(relaxed = true),
+            mockk<WorldLlmBudget>(relaxed = true), settingsRepo,
             mockk<WorldNotifyStateStore>(relaxed = true),
             db.conversationDao(),
         )
@@ -121,5 +126,19 @@ class WorldNotifyRescheduleTest {
 
         coVerify(exactly = 1) { worldNotify.rescheduleArrivals(any()) }
         assertTrue("重排成功", result is ListenableWorker.Result.Success)
+    }
+
+    @Test
+    fun `卷四 世界总开关关闭_rescheduleArrivals零排且清理旧闹钟`() = runBlocking {
+        coEvery { settingsRepo.getAppSettings() } returns AppSettings(worldSystemEnabled = false)
+        seedChar("cFuture")
+        seedTravel(WorldIds.USER_ID, now + 3_600_000L)
+        seedTravel("cFuture", now + 7_200_000L)
+
+        service.rescheduleArrivals(now)
+
+        verify(exactly = 0) { alarmScheduler.scheduleExact(any(), any(), any()) }
+        verify(exactly = 1) { alarmScheduler.cancel(NotifierWorld.REQUEST_KEY_USER_ARRIVAL) }
+        verify(exactly = 1) { alarmScheduler.cancel(NotifierWorld.REQUEST_KEY_VISIT_PREFIX + "cFuture") }
     }
 }

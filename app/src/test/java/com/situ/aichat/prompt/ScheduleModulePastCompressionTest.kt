@@ -50,7 +50,7 @@ class ScheduleModulePastCompressionTest {
             userProfile = null, appSettings = AppSettings(), strings = PromptStrings(RuntimeEnvironment.getApplication()),
             todaySchedule = sched, todayScheduleEvents = events, now = now,
         )
-        val system = msgs.first().content.orEmpty()
+        val system = msgs.filter { it.role == "system" }.joinToString("\n\n") { it.content.orEmpty() }
         return system.substringAfter("【你今天完整的日程】").substringBefore("【状态标签说明")
     }
 

@@ -120,7 +120,7 @@ internal fun ApiModelCatalogSheetBody(
             }
         }
 
-        catalogState.error?.let { err ->
+        resolveCatalogErrorText(catalogState)?.let { err ->
             Text(
                 text = err,
                 style = AppTypography.secondary,

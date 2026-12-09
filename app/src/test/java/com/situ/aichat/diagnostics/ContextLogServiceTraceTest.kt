@@ -77,7 +77,7 @@ class ContextLogServiceTraceTest {
         assertEquals("msg-1", e.anchorMessageUuid)
         assertEquals("deepseek", e.providerType)
         assertEquals("白名单原样（E4）", "{\"asIs\":true}", e.sendAdaptationJson)
-        assertEquals(LogRequestShape.of(messages), LogRequestShape.decode(json, e.shapeJson))
+        assertEquals(LogRequestShape.of(messages).copy(toolsFingerprint = "none"), LogRequestShape.decode(json, e.shapeJson))
         assertEquals("detail 关不存请求体（E1·K3）", "", e.requestJson)
         assertEquals("", e.fullContext)
         assertNull(e.failureKind)

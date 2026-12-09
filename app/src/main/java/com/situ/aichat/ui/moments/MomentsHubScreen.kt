@@ -86,6 +86,7 @@ fun MomentsHubScreen(
     viewModel: MomentsHubViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val worldSystemEnabled by viewModel.worldSystemEnabled.collectAsStateWithLifecycle()
     val worldCard by viewModel.worldCard.collectAsStateWithLifecycle()
     val apiMissing by viewModel.apiMissing.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refreshApiMissing() }
@@ -107,7 +108,9 @@ fun MomentsHubScreen(
         ) {
             if (apiMissing) ApiMissingBanner()
 
-            WorldHeroCard(worldCard = worldCard, onOpenWorld = onOpenWorld, onOpenPet = onOpenPet)
+            if (worldSystemEnabled) {
+                WorldHeroCard(worldCard = worldCard, onOpenWorld = onOpenWorld, onOpenPet = onOpenPet)
+            }
 
             CircleStrip(state = state, onClick = onOpenFeed)
 

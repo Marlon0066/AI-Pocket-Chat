@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.data.calendar.CalendarAction
+import com.situ.aichat.data.calendar.PendingCalendarItem
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.designsystem.Palette
@@ -38,13 +39,18 @@ import com.situ.aichat.ui.theme.LocalIsDarkTheme
  * ——它随动作类型变（添加 / 修改 / 删除），写死一个词对另两种就不对（图纸 A-4）。
  */
 @Composable
+internal fun LiuliCalendarCard(characterName: String, action: CalendarAction, onConfirm: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) =
+    LiuliCalendarCard(characterName, PendingCalendarItem(action = action), onConfirm, onCancel, modifier)
+
+@Composable
 internal fun LiuliCalendarCard(
     characterName: String,
-    action: CalendarAction,
+    item: PendingCalendarItem,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val action = item.action
     val colors = AppTheme.colors
     val dark = LocalIsDarkTheme.current
     val shadow = if (dark) {
@@ -73,15 +79,16 @@ internal fun LiuliCalendarCard(
             style = AppTypography.bodyEmphasis,
             color = colors.text.primary,
         )
-        if (action.title.isNotEmpty()) {
+        val displayTitle = item.displayTitle
+        if (displayTitle.isNotEmpty()) {
             Text(
-                action.title,
+                displayTitle,
                 style = AppTypography.secondary,
                 color = colors.text.secondary,
                 modifier = Modifier.padding(top = ROW_GAP),
             )
         }
-        val dateDesc = action.displayDateDescription()
+        val dateDesc = item.displayDateDescription()
         if (dateDesc.isNotEmpty()) {
             Text(
                 dateDesc,

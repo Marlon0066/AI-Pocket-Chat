@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +44,10 @@ fun LiuliWorldSettingsScreen(
     modifier: Modifier = Modifier,
     viewModel: WorldSettingsViewModel = hiltViewModel(),
 ) {
+    val worldAccessState by viewModel.worldAccessState.collectAsStateWithLifecycle()
+    LaunchedEffect(worldAccessState) {
+        if (worldAccessState == false) onBack()
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     LiuliWorldSettingsContent(
         state = state,

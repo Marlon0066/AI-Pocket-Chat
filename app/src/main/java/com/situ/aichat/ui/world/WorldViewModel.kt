@@ -6,12 +6,16 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.situ.aichat.BuildConfig
 import com.situ.aichat.R
 import com.situ.aichat.data.local.dao.WorldDao
 import com.situ.aichat.data.repository.ConversationRepository
+import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.ui.world.continent.ContinentCamSnapshot
 import com.situ.aichat.ui.world.continent.ContinentSceneData
 import com.situ.aichat.ui.world.interior.InteriorData
@@ -39,19 +43,27 @@ import com.situ.aichat.world.travel.DepartResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 /** 世界屏当前场景（星球 / 大陆-某大区 / 小镇-某城·转场瞬时态不进此·恒回星球=进程死亡后回星球静止态·E15）。 */
@@ -98,8 +110,15 @@ class WorldViewModel @Inject constructor(
     private val eavesdropService: com.situ.aichat.world.live.WorldEavesdropService,
     private val loreService: com.situ.aichat.world.live.WorldLoreService,
     private val residentService: WorldResidentService,
+    private val settingsRepository: SettingsRepository,
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
+
+    /** 世界屏访问准入三态（卷四 §3.4：null=读取中；false=确认关闭自动退栈；true=确认开启才建世与轮询）。声明于 init 之前防 NPE。 */
+    val worldAccessState: StateFlow<Boolean?> = settingsRepository.appSettings
+        .map { it.worldSystemEnabled }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _ui = MutableStateFlow(WorldUiState())
     val ui: StateFlow<WorldUiState> = _ui.asStateFlow()
@@ -138,10 +157,22 @@ class WorldViewModel @Inject constructor(
     private val _dismissedToast = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val dismissedToast: SharedFlow<String> = _dismissedToast.asSharedFlow()
 
-    init {
-        // W8 挂账落地：每次进屏都调（语义=打开世界界面）→「回世界即恢复通知封顶曲线」闭环。
-        notifyStateStore.markWorldEntered(System.currentTimeMillis())
+    private data class CastPollTarget(val cityId: String, val token: Long)
 
+    // 退后台门控状态（声明在 init 之前防构造竞态 NPE）：初值 true 保进屏首刷与无 Activity 单测无缝兼容。
+    private val _appForeground = MutableStateFlow(true)
+    private val castToken = AtomicLong(0L)
+    private val _activeCastRequest = MutableStateFlow<CastPollTarget?>(null)
+    private val processLifecycleObserver = object : DefaultLifecycleObserver {
+        override fun onStart(owner: LifecycleOwner) = onProcessForegroundChanged(true)
+        override fun onStop(owner: LifecycleOwner) = onProcessForegroundChanged(false)
+    }
+
+    internal fun onProcessForegroundChanged(foreground: Boolean) {
+        _appForeground.value = foreground
+    }
+
+    init {
         ContextCompat.registerReceiver(
             appContext,
             powerSaveReceiver,
@@ -155,38 +186,64 @@ class WorldViewModel @Inject constructor(
         }
         refreshStaticMode()
 
+        var bootstrapped = false
         viewModelScope.launch(Dispatchers.IO) {
-            val state = bootstrap.ensureCreated(System.currentTimeMillis())
-            val atlas = WorldAtlas.of(state.seed)
-            val home = atlas.cityById(state.userHomeCityId)
-            val hx = home?.x ?: 0
-            val hy = home?.y ?: 0
-            val seedOff = PlanetMath.deriveSeedOff(state.seed, PlanetMath.homeUnitVector(hx, hy))
-            val chips = WorldRegions.ALL.map { WorldRegionChip(it.id, it.name, it.id == "yunze", it.flavor) }
-            _ui.update {
-                it.copy(
-                    ready = true,
-                    seed = state.seed,
-                    seedOff = seedOff,
-                    homeCityName = home?.name.orEmpty(),
-                    homeX = hx,
-                    homeY = hy,
-                    regionChips = chips,
-                    userTimezoneId = state.userTimezoneId,
-                )
+            worldAccessState.filterNotNull().distinctUntilChanged().collect { enabled ->
+                if (!enabled || bootstrapped) return@collect
+                bootstrapped = true
+                // W8 挂账落地：仅在确认世界开启时调（语义=打开世界界面）→「回世界即恢复通知封顶曲线」闭环。
+                notifyStateStore.markWorldEntered(System.currentTimeMillis())
+                val state = bootstrap.ensureCreated(System.currentTimeMillis())
+                val atlas = WorldAtlas.of(state.seed)
+                val home = atlas.cityById(state.userHomeCityId)
+                val hx = home?.x ?: 0
+                val hy = home?.y ?: 0
+                val seedOff = PlanetMath.deriveSeedOff(state.seed, PlanetMath.homeUnitVector(hx, hy))
+                val chips = WorldRegions.ALL.map { WorldRegionChip(it.id, it.name, it.id == "yunze", it.flavor) }
+                _ui.update {
+                    it.copy(
+                        ready = true,
+                        seed = state.seed,
+                        seedOff = seedOff,
+                        homeCityName = home?.name.orEmpty(),
+                        homeX = hx,
+                        homeY = hy,
+                        regionChips = chips,
+                        userTimezoneId = state.userTimezoneId,
+                    )
+                }
+                refreshPresence() // 🔴-1：bootstrap 完成即刷位置/在途 chip（大陆城卡「出发」钮/常驻 chip 不再等进小镇）。
+                // W10 debug 直达（效率契约·仅 DEBUG·ready 就绪后消费一次·非法/查无 → 忽略留 Planet）。
+                if (BuildConfig.DEBUG) WorldDebugEntry.take()?.let(::applyDebugScene)
+                // W13 聊天状态行跳转（生产·非 DEBUG 门·复用 parseDebugScene 验真·非法 spec 安全落空·图纸 §3.6）。
+                WorldFocusEntry.take()?.let(::applyDebugScene)
             }
-            refreshPresence() // 🔴-1：bootstrap 完成即刷位置/在途 chip（大陆城卡「出发」钮/常驻 chip 不再等进小镇）。
-            // W10 debug 直达（效率契约·仅 DEBUG·ready 就绪后消费一次·非法/查无 → 忽略留 Planet）。
-            if (BuildConfig.DEBUG) WorldDebugEntry.take()?.let(::applyDebugScene)
-            // W13 聊天状态行跳转（生产·非 DEBUG 门·复用 parseDebugScene 验真·非法 spec 安全落空·图纸 §3.6）。
-            WorldFocusEntry.take()?.let(::applyDebugScene)
         }
 
-        // 🔴-1：位置/在途 chip 场景无关轮询（VM 存活期恒跑·与 cast 循环解耦·§4.8「chip 所有场景常驻至 arriveAt」）。
+        runCatching { ProcessLifecycleOwner.get().lifecycle.addObserver(processLifecycleObserver) }
+
+        // 🔴-1：位置/在途 chip 场景无关轮询（挂前台 + 世界开关双门控：关开关或退后台即停，开启回前台立刷一次继续 60s 周期）。
         viewModelScope.launch(Dispatchers.IO) {
-            while (true) {
-                refreshPresence()
-                delay(60_000L)
+            combine(_appForeground, worldAccessState) { fg, enabled -> fg && enabled == true }
+                .distinctUntilChanged()
+                .collectLatest { active ->
+                    if (!active) return@collectLatest
+                    while (isActive) {
+                        refreshPresence()
+                        delay(POLL_INTERVAL_MS)
+                    }
+                }
+        }
+        // 小镇/室内演员表 60s 轮询（挂前台 + 世界开关双门控：关开关或退后台即停；同城再次 startCastRefresh 经 token 强制刷新）。
+        viewModelScope.launch(Dispatchers.IO) {
+            combine(_activeCastRequest, _appForeground, worldAccessState) { target, fg, enabled ->
+                if (fg && enabled == true) target else null
+            }.collectLatest { target ->
+                if (target == null) return@collectLatest
+                while (isActive) {
+                    refreshOnce(target.cityId)
+                    delay(POLL_INTERVAL_MS)
+                }
             }
         }
     }
@@ -307,8 +364,6 @@ class WorldViewModel @Inject constructor(
     internal var savedTownCamera: Pair<TownCamSnapshot, Float>? = null
         private set
 
-    private var refreshJob: Job? = null
-
     fun enterInterior(cityId: String, placeId: String) = _ui.update { it.copy(scene = WorldScene.Interior(cityId, placeId)) }
 
     /** 回小镇（Interior → Town·§3.1）。 */
@@ -340,18 +395,15 @@ class WorldViewModel @Inject constructor(
         else -> "city_yunye"
     }
 
-    /** 演员表/在途/位置刷新（进 Town/Interior 装载 + 60s 轮询·离场即停·§3.2）。 */
+    /** 演员表/在途/位置刷新（进 Town/Interior 装载 + 前台 60s 轮询·离场/退后台即停·§3.2）。 */
     fun startCastRefresh(cityId: String) {
-        refreshJob?.cancel()
-        refreshJob = viewModelScope.launch(Dispatchers.IO) {
-            while (true) {
-                refreshOnce(cityId)
-                delay(60_000L)
-            }
-        }
+        _activeCastRequest.value = CastPollTarget(cityId, castToken.incrementAndGet())
     }
 
-    fun stopCastRefresh() { refreshJob?.cancel(); refreshJob = null; _cast.value = null } // 只清 cast·不碰 presence 轮询（🔴-1）
+    fun stopCastRefresh() {
+        _activeCastRequest.value = null
+        _cast.value = null
+    } // 只清 cast·不碰 presence 轮询（🔴-1）
 
     private suspend fun refreshOnce(cityId: String) {
         _cast.value = stageService.castOf(cityId, System.currentTimeMillis())
@@ -454,7 +506,12 @@ class WorldViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        runCatching { ProcessLifecycleOwner.get().lifecycle.removeObserver(processLifecycleObserver) }
         runCatching { powerManager.removeThermalStatusListener(thermalListener) }
         runCatching { appContext.unregisterReceiver(powerSaveReceiver) }
+    }
+
+    private companion object {
+        private const val POLL_INTERVAL_MS = 60_000L
     }
 }

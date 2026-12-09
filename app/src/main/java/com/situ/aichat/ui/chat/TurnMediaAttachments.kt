@@ -2,6 +2,7 @@ package com.situ.aichat.ui.chat
 
 import android.util.LruCache
 import androidx.annotation.VisibleForTesting
+import com.situ.aichat.chat.image.ImageTokenEstimator
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.remote.llm.ApiConfigValues
 import com.situ.aichat.prompt.PromptBuilder
@@ -12,35 +13,27 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * 一回合的多模态附件预取（自 [AssistantTurnEngine] 抽出·只搬不改——引擎已在拆分账本挂红号，
- * 新功能只许加接线不许加逻辑体）。
- *
- * 两件事共用同一条纪律：**读盘 + base64 全在 [Dispatchers.Default] 上**。回合编排跑在
- * viewModelScope(Main)，一条语音几十 KB 尚可忍，一张 1568px 图 base64 后约 270KB，
- * 多张叠加足以在中低端机上掉帧。
+ * 一回合的多模态附件预取与 10MB 整包安全阀（图纸 §3.4）：
+ * - 当轮多图（≤9）与往轮历史图（≤2，总计 ≤9）分池选取；
+ * - 附挂前检查极端长宽比护栏（短边 < 28px 或长宽比 > 20:1 跳过直挂防供应商 400）；
+ * - 整包 base64 超 10MB 时阶梯降载：① 退旧语音 → ② 退历史旧图 → ③ 当轮图临时按 1024px 复压（不动原图）→ ④ 保留最新当轮图。
  */
 internal object TurnMediaAttachments {
 
-    /**
-     * 一次请求最多随图重发的**用户图片张数**（拍板①）。更早的图退化为
-     * 「发送了一张图片：{摘要}」语义占位。
-     *
-     * 取 3 的理由：足够覆盖「刚发的一组照片」这种真实对话单元，又把每轮图片开销钉死在常数上——
-     * 一张图各家计费约 1k–2.4k token，500 条窗口里全量重发会随聊天时长线性烧钱。
-     * （RikkaHub / Cherry Studio / LobeChat 都是全量重发；我们敢不这么做，是因为有它们没有的
-     * `mediaMemorySummary`，旧图退场后语义并不断链。）
-     */
+    /** 兼容既有单池常量；分池路径以 [MAX_CURRENT_TURN_IMAGES] / [MAX_HISTORY_IMAGES] 为准。 */
     const val MAX_ATTACHED_IMAGES = 3
-
-    /**
-     * 一次请求最多随音频重发的**用户语音条数**（2026-08-31 用户拍板 N=3 对齐图片）。更早的语音
-     * 落回既有转写降级路（PromptBuilderHistory gate-2：转写文字进桶），语义不断链——语音消息的
-     * content 本就是端侧 sherpa-onnx 转写。理由与 [MAX_ATTACHED_IMAGES] 同款：把每轮音频开销
-     * 钉死在常数上（一条 WAV 几十 KB×全窗口全量重发 = 白烧流量与 token）。
-     */
+    const val MAX_CURRENT_TURN_IMAGES = 9
+    const val MAX_HISTORY_IMAGES = 2
     const val MAX_ATTACHED_AUDIO = 3
+    const val MAX_TOTAL_MEDIA_BASE64_BYTES = 10 * 1024 * 1024
+    const val FALLBACK_MEDIA_EDGE = ContentImageStore.FALLBACK_MEDIA_EDGE
 
-    private const val MEDIA_ENCODE_CACHE_SLOTS = 6
+    data class TurnMediaBundle(
+        val audioAttachments: Map<String, String>,
+        val imageAttachments: Map<String, String>,
+    )
+
+    private const val MEDIA_ENCODE_CACHE_SLOTS = 12
     private val imageCache = LruCache<String, String>(MEDIA_ENCODE_CACHE_SLOTS)
     private val audioCache = LruCache<String, String>(MEDIA_ENCODE_CACHE_SLOTS)
 
@@ -56,14 +49,71 @@ internal object TurnMediaAttachments {
         return if (mtime > 0L) "$path@$mtime" else null
     }
 
-    /**
-     * **最近 [MAX_ATTACHED_AUDIO] 条**「用户语音消息」的音频（messageUUID → 裸 base64 WAV）。
-     * 仅 user 语音；助手 TTS 语音不喂回模型（1:1 iOS preEncodedMedia 只 pre-encode role==.user）。
-     * 配置不支持音频输入 → 空表，语音消息走端侧转写的纯文本。
-     *
-     * 上限与窗口口径纪律同图片侧（2026-08-31 图纸 C）：候选与提示词窗口同口径 [promptEligible]、
-     * 从新到旧、读不到的文件不占名额（三条理由逐条见 [images] 的 KDoc）。
-     */
+    /** 合并收集本回合语音与图片附件并执行 10MB 整包阶梯安全阀。 */
+    suspend fun collectForTurn(
+        history: List<MessageEntity>,
+        turnUserMessageUuids: Set<String>,
+        config: ApiConfigValues,
+        inOfflineMode: Boolean,
+        currentOfflineSessionId: String?,
+        maxTotalBytes: Int = MAX_TOTAL_MEDIA_BASE64_BYTES,
+    ): TurnMediaBundle = withContext(Dispatchers.Default) {
+        val audioCandidates = if (config.audioInputEnabled) {
+            selectAudioCandidates(history, inOfflineMode, currentOfflineSessionId)
+        } else {
+            emptyList()
+        }
+        val audioOldToNew = mutableListOf<Pair<String, String>>()
+        val pickedAudio = mutableListOf<Pair<String, String>>()
+        for (msg in audioCandidates) {
+            if (pickedAudio.size >= MAX_ATTACHED_AUDIO) break
+            val encoded = loadAudioBase64(msg.audioRelativePath) ?: continue
+            pickedAudio += msg.messageUUID to encoded
+        }
+        // 反转为旧→新，方便安全阀从最旧开始退化
+        audioOldToNew.addAll(pickedAudio.asReversed())
+
+        val currentImgOldToNew = mutableListOf<Triple<String, String, String>>() // uuid, path, dataUri
+        val historyImgOldToNew = mutableListOf<Pair<String, String>>() // uuid, dataUri
+        if (config.visionEnabled) {
+            val (currentPool, historyPool) = selectPooledImageCandidates(
+                history = history,
+                turnUserMessageUuids = turnUserMessageUuids,
+                inOfflineMode = inOfflineMode,
+                currentOfflineSessionId = currentOfflineSessionId,
+            )
+            val loadedCurrent = mutableListOf<Triple<String, String, String>>()
+            for (msg in currentPool) {
+                val path = msg.imageRelativePath ?: continue
+                if (!passesAspectGuard(path)) continue
+                val uri = loadImageDataUri(path) ?: continue
+                loadedCurrent += Triple(msg.messageUUID, path, uri)
+            }
+            currentImgOldToNew.addAll(loadedCurrent.asReversed())
+
+            val loadedHistory = mutableListOf<Pair<String, String>>()
+            for (msg in historyPool) {
+                val path = msg.imageRelativePath ?: continue
+                if (!passesAspectGuard(path)) continue
+                val uri = loadImageDataUri(path) ?: continue
+                loadedHistory += msg.messageUUID to uri
+            }
+            historyImgOldToNew.addAll(loadedHistory.asReversed())
+        }
+
+        applyMediaBudget(
+            audioOldToNew = audioOldToNew,
+            historyImagesOldToNew = historyImgOldToNew,
+            currentImagesOldToNew = currentImgOldToNew,
+            turnUserMessageUuids = turnUserMessageUuids,
+            maxTotalBytes = maxTotalBytes,
+            recompressCurrentImage = { _, path ->
+                ContentImageStore.loadAsDataUriClamped(path, FALLBACK_MEDIA_EDGE)
+            },
+        )
+    }
+
+    /** 兼容既有单呼入口（默认全归历史池取最近 3 张）。 */
     suspend fun audio(
         history: List<MessageEntity>,
         config: ApiConfigValues,
@@ -75,47 +125,12 @@ internal object TurnMediaAttachments {
             val picked = LinkedHashMap<String, String>()
             for (msg in selectAudioCandidates(history, inOfflineMode, currentOfflineSessionId)) {
                 if (picked.size >= MAX_ATTACHED_AUDIO) break
-                val key = cacheKey(msg.audioRelativePath)
-                val cached = key?.let { audioCache.get(it) }
-                if (cached != null) {
-                    picked[msg.messageUUID] = cached
-                } else {
-                    AudioStore.load(msg.audioRelativePath)?.let { bytes ->
-                        val encoded = PromptBuilder.encodeWavBase64(bytes)
-                        if (key != null) audioCache.put(key, encoded)
-                        picked[msg.messageUUID] = encoded
-                    }
-                }
+                loadAudioBase64(msg.audioRelativePath)?.let { picked[msg.messageUUID] = it }
             }
             picked
         }
     }
 
-    /** 候选语音消息，**从新到旧**（纯函数·与图片侧 [selectImageCandidates] 同构同纪律）。 */
-    internal fun selectAudioCandidates(
-        history: List<MessageEntity>,
-        inOfflineMode: Boolean,
-        currentOfflineSessionId: String?,
-    ): List<MessageEntity> = history.asReversed().filter { msg ->
-        msg.roleRaw == "user" &&
-            msg.isVoiceMessage &&
-            msg.audioRelativePath != null &&
-            promptEligible(msg, inOfflineMode, currentOfflineSessionId)
-    }
-
-    /**
-     * **最近 [MAX_ATTACHED_IMAGES] 张**「会真的进本轮提示词」的用户图片（messageUUID → data URI）。
-     * 配置不支持视觉 → 空表；没被选中的历史图由 PromptBuilderHistory 退化为语义占位。
-     *
-     * 两条与朴素写法不同、但必要的纪律：
-     * 1. **候选集要与提示词窗口口径一致**（[promptEligible]）。装配侧 `PromptBuilderWindow` 在线上模式
-     *    会整片剔除见面消息，而这里拿到的是未过滤的 500 条全量历史——照直取「最近 3 张」会让见面里发的
-     *    照片吃掉全部名额，结果是：那 3 张压根不进提示词，而窗口内本可挂的线上照片却退成了占位，
-     *    还白编码几百 KB。
-     * 2. **读不到的文件不占名额**：先 take 后 mapNotNull 的写法下，最近 3 张里若有 2 张文件已丢失
-     *    （备份未带图 / 用户清理），实际只挂 1 张且更早的可用图不补位——与「最近 3 张」的承诺不符。
-     *    这里改成逐张尝试、凑满为止。
-     */
     suspend fun images(
         history: List<MessageEntity>,
         config: ApiConfigValues,
@@ -127,25 +142,113 @@ internal object TurnMediaAttachments {
             val picked = LinkedHashMap<String, String>()
             for (msg in selectImageCandidates(history, inOfflineMode, currentOfflineSessionId)) {
                 if (picked.size >= MAX_ATTACHED_IMAGES) break
-                val key = cacheKey(msg.imageRelativePath)
-                val cached = key?.let { imageCache.get(it) }
-                if (cached != null) {
-                    picked[msg.messageUUID] = cached
-                } else {
-                    ContentImageStore.loadAsDataUri(msg.imageRelativePath)?.let { uri ->
-                        if (key != null) imageCache.put(key, uri)
-                        picked[msg.messageUUID] = uri
-                    }
-                }
+                val path = msg.imageRelativePath ?: continue
+                if (!passesAspectGuard(path)) continue
+                loadImageDataUri(path)?.let { picked[msg.messageUUID] = it }
             }
             picked
         }
     }
 
     /**
-     * 候选图片消息，**从新到旧**（纯函数·便于单测，与产线共用同一份谓词——不许在测试里复制一份）。
-     * 只含用户侧、有图、且会进本轮提示词窗口的消息。
+     * 分池选图（纯函数·按从新到旧返回 `(当轮池, 历史池)`）：
+     * 当轮优先最多 [MAX_CURRENT_TURN_IMAGES]（9）张；剩余名额给历史池，历史池最多 [MAX_HISTORY_IMAGES]（2）张，总计 ≤ 9。
      */
+    internal fun selectPooledImageCandidates(
+        history: List<MessageEntity>,
+        turnUserMessageUuids: Set<String>,
+        inOfflineMode: Boolean,
+        currentOfflineSessionId: String?,
+    ): Pair<List<MessageEntity>, List<MessageEntity>> {
+        val all = selectImageCandidates(history, inOfflineMode, currentOfflineSessionId)
+        val current = all.filter { it.messageUUID in turnUserMessageUuids }.take(MAX_CURRENT_TURN_IMAGES)
+        val remaining = (MAX_CURRENT_TURN_IMAGES - current.size).coerceAtLeast(0)
+        val histLimit = minOf(MAX_HISTORY_IMAGES, remaining)
+        val hist = if (histLimit > 0) {
+            all.filter { it.messageUUID !in turnUserMessageUuids }.take(histLimit)
+        } else {
+            emptyList()
+        }
+        return current to hist
+    }
+
+    /**
+     * 10MB 整包阶梯安全阀（可注入复压函数单测，顺序严格按图纸 §3.4 锁定）：
+     * ① 从旧到新剔除历史语音（若仍超再剔当轮最旧语音）→
+     * ② 从旧到新剔除历史图片 →
+     * ③ 对当轮图片临时按 1024px 复压 →
+     * ④ 仍超则保留最新的前 N 张当轮图。
+     */
+    internal suspend fun applyMediaBudget(
+        audioOldToNew: List<Pair<String, String>>,
+        historyImagesOldToNew: List<Pair<String, String>>,
+        currentImagesOldToNew: List<Triple<String, String, String>>,
+        turnUserMessageUuids: Set<String>,
+        maxTotalBytes: Int = MAX_TOTAL_MEDIA_BASE64_BYTES,
+        recompressCurrentImage: suspend (uuid: String, path: String) -> String?,
+    ): TurnMediaBundle {
+        val audio = audioOldToNew.toMutableList()
+        val historyImgs = historyImagesOldToNew.toMutableList()
+        val currentImgs = currentImagesOldToNew.toMutableList()
+
+        fun totalBytes(): Int =
+            audio.sumOf { it.second.length } +
+                historyImgs.sumOf { it.second.length } +
+                currentImgs.sumOf { it.third.length }
+
+        // ① 先从旧到新剔除历史语音
+        while (totalBytes() > maxTotalBytes) {
+            val histIdx = audio.indexOfFirst { it.first !in turnUserMessageUuids }
+            if (histIdx >= 0) {
+                audio.removeAt(histIdx)
+            } else {
+                break
+            }
+        }
+        // ② 从旧到新剔除历史图片
+        while (totalBytes() > maxTotalBytes && historyImgs.isNotEmpty()) {
+            historyImgs.removeAt(0)
+        }
+        // 若仍超且有当轮语音，优先保当轮图片，先退旧语音
+        while (totalBytes() > maxTotalBytes && audio.isNotEmpty()) {
+            audio.removeAt(0)
+        }
+        // ③ 对当轮图片临时按 1024px 复压（只取更小副本，绝不改动磁盘原图）
+        if (totalBytes() > maxTotalBytes && currentImgs.isNotEmpty()) {
+            for (i in currentImgs.indices) {
+                val (uuid, path, originalUri) = currentImgs[i]
+                val clamped = recompressCurrentImage(uuid, path)
+                if (clamped != null && clamped.length < originalUri.length) {
+                    currentImgs[i] = Triple(uuid, path, clamped)
+                }
+            }
+        }
+        // ④ 仍超则从最旧开始丢弃当轮图，保留最新的前 N 张
+        while (totalBytes() > maxTotalBytes && currentImgs.isNotEmpty()) {
+            currentImgs.removeAt(0)
+        }
+
+        val audioMap = LinkedHashMap<String, String>(audio.size).apply {
+            for ((uuid, b64) in audio) put(uuid, b64)
+        }
+        val imageMap = LinkedHashMap<String, String>(historyImgs.size + currentImgs.size).apply {
+            for ((uuid, uri) in historyImgs) put(uuid, uri)
+            for ((uuid, _, uri) in currentImgs) put(uuid, uri)
+        }
+        return TurnMediaBundle(audioAttachments = audioMap, imageAttachments = imageMap)
+    }
+
+    internal fun selectAudioCandidates(
+        history: List<MessageEntity>,
+        inOfflineMode: Boolean,
+        currentOfflineSessionId: String?,
+    ): List<MessageEntity> = history.asReversed().filter { msg ->
+        msg.roleRaw == "user" &&
+            msg.isVoiceMessage &&
+            msg.audioRelativePath != null &&
+            promptEligible(msg, inOfflineMode, currentOfflineSessionId)
+    }
+
     internal fun selectImageCandidates(
         history: List<MessageEntity>,
         inOfflineMode: Boolean,
@@ -156,18 +259,6 @@ internal object TurnMediaAttachments {
             promptEligible(msg, inOfflineMode, currentOfflineSessionId)
     }
 
-    /**
-     * 本轮合并等待窗覆盖的用户消息 uuid（= **上一条 assistant 之后**的全部 user 消息·纯函数）。
-     *
-     * 媒体降级重试的提示文案据此判断「被剥掉的图是不是这一轮发的」，而不是拿窗口里任意一张历史图说事：
-     * 合并等待窗会把「先发一张图、再补一句话」并成一轮，此时若照直找「最后一条带图的 user 消息」，
-     * 会挑到上一轮甚至更早的那张，提示语就指错了对象。
-     *
-     * 边界（从规格反推，非实现描述）：上一条就是 assistant → 空集（本轮本就无图可剥，该退回语音文案）；
-     * 历史为空 → 空集；线下模式下 `roleRaw` 语义不变，故同样成立。
-     *
-     * 放这里而不是留在 [AssistantTurnEngine]：引擎是 REDLINES §8 点名的三大户之一，**只许 +接线不许 +逻辑体**。
-     */
     internal fun turnUserMessageUuids(history: List<MessageEntity>): Set<String> =
         history.asReversed()
             .takeWhile { it.roleRaw != "assistant" }
@@ -175,14 +266,29 @@ internal object TurnMediaAttachments {
             .map { it.messageUUID }
             .toSet()
 
-    /**
-     * 该消息会不会进本轮提示词窗口——镜像 `PromptBuilderWindow` 的线上/线下分流谓词。
-     *
-     * 只镜像「见面消息分流」这一层；装配侧还会按短期记忆长度做轮数截断，那部分依赖本函数拿不到的设置，
-     * 故仍可能出现「候选在窗口外」的残差（后果仅是白编码一张图，不会错挂）。见面分流是量级最大的一层，
-     * 也是唯一会**整片**吃掉名额的一层。
-     */
-    private fun promptEligible(
+    private suspend fun passesAspectGuard(path: String): Boolean {
+        val dims = ContentImageStore.readDimensions(path) ?: return true
+        return ImageTokenEstimator.isWithinVisionAspectGuard(dims.first, dims.second)
+    }
+
+    private suspend fun loadAudioBase64(path: String?): String? {
+        val key = cacheKey(path)
+        key?.let { audioCache.get(it) }?.let { return it }
+        val bytes = AudioStore.load(path) ?: return null
+        val encoded = PromptBuilder.encodeWavBase64(bytes)
+        if (key != null) audioCache.put(key, encoded)
+        return encoded
+    }
+
+    private suspend fun loadImageDataUri(path: String?): String? {
+        val key = cacheKey(path)
+        key?.let { imageCache.get(it) }?.let { return it }
+        val uri = ContentImageStore.loadAsDataUri(path) ?: return null
+        if (key != null) imageCache.put(key, uri)
+        return uri
+    }
+
+    internal fun promptEligible(
         msg: MessageEntity,
         inOfflineMode: Boolean,
         currentOfflineSessionId: String?,

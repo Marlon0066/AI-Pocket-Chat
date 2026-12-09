@@ -3,8 +3,8 @@ package com.situ.aichat.ui.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.situ.aichat.data.local.SettingsPreferences
+import com.situ.aichat.data.local.dao.CharacterListItem
 import com.situ.aichat.data.local.dao.ScheduleDao
-import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.ConversationEntity
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.model.AppSkin
@@ -62,17 +62,17 @@ class ChatListViewModel @Inject constructor(
     settingsPreferences: SettingsPreferences,
 ) : ViewModel() {
 
-    /** 一行 = 会话 + 其角色（可能为空，理论上 FK 保证非空，防御回退到 title）。 */
+    /** 一行 = 会话 + 其角色瘦投影（可能为空，理论上 FK 保证非空，防御回退到 title）。 */
     data class Row(
         val conversation: ConversationEntity,
-        val character: CharacterEntity?,
+        val character: CharacterListItem?,
     ) {
         val displayName: String
             get() = character?.name?.takeIf { it.isNotBlank() } ?: conversation.title
     }
 
-    private val charactersByUuid: StateFlow<Map<String, CharacterEntity>> =
-        characterRepo.observeAll()
+    private val charactersByUuid: StateFlow<Map<String, CharacterListItem>> =
+        characterRepo.observeListItems()
             .map { list -> list.associateBy { it.uuid } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
@@ -113,7 +113,7 @@ class ChatListViewModel @Inject constructor(
      * 选择器（聊天「+」发起聊天）用：全部角色按「最近聊天活跃度」排序（D4）——有活跃会话者按最近消息时间倒序在前，
      * 无会话者保持 [charactersByUuid]（= observeAll 的 newest-first）次序排后。本应用每角色仅一会话，故 associate 去重无碍。
      */
-    val pickerCharacters: StateFlow<List<CharacterEntity>> =
+    val pickerCharacters: StateFlow<List<CharacterListItem>> =
         combine(charactersByUuid, conversationRepo.observeActive()) { byUuid, convs ->
             val lastByCharacter = convs
                 .filter { it.lastMessageDate != null }
@@ -214,7 +214,7 @@ class ChatListViewModel @Inject constructor(
      * 选一个角色 → 解析（取或建）其唯一会话 → 回调进会话。与 [com.situ.aichat.ui.contacts.ContactsViewModel] 的
      * openChat 同源（逻辑事实源 = [ConversationRepository.getOrCreateForCharacter] 幂等）。
      */
-    fun startConversationWith(character: CharacterEntity, onReady: (conversationUuid: String) -> Unit) {
+    fun startConversationWith(character: CharacterListItem, onReady: (conversationUuid: String) -> Unit) {
         viewModelScope.launch {
             onReady(conversationRepo.getOrCreateForCharacter(character.uuid, character.name.trim()))
         }

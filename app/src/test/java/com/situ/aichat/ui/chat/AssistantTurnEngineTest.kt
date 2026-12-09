@@ -416,7 +416,7 @@ class AssistantTurnEngineTest {
             ),
             // 无 Content → text 空 → needsTextFollowUp 成立 → 进 fetchToolCallFollowUp。
         )
-        coEvery { llmClient.completion(any(), any(), any(), any(), any(), any(), sessionKey = any()) } throws RuntimeException("network down")
+        coEvery { llmClient.completion(any(), any(), any(), any(), any(), any(), any(), sessionKey = any(), tools = any(), toolChoice = any()) } throws RuntimeException("network down")
         val rawSlot = slot<String>()
         coEvery {
             replyDeliverer.deliverAssistantReply(capture(rawSlot), any(), any(), any(), any(), any(), any(), any(), any())
@@ -427,10 +427,11 @@ class AssistantTurnEngineTest {
             settings.copy(calendarIntegrationEnabled = true), userProfile = null, userMessageForEmbed = null,
         )
 
-        // 投递的正文 = 兜底资源串（证明真走了 follow-up 网络失败分支）；且该资源串本身绝不含「已执行」（钉死红线）。
+        // 卷二：续轮失败绝不把占位错误文案写进 Room 气泡，而是返回 "" + 发 infoToastFlow 轻提示。
         val fallback = RuntimeEnvironment.getApplication().getString(com.situ.aichat.R.string.tool_call_follow_up_failed)
         assertTrue(rawSlot.isCaptured)
-        assertEquals(fallback, rawSlot.captured)
+        assertEquals("", rawSlot.captured)
+        assertEquals(fallback, infoToastFlow.value)
         assertFalse("回喂网络失败兜底绝不谎报已完成", fallback.contains("已执行"))
     }
 
@@ -447,7 +448,7 @@ class AssistantTurnEngineTest {
                 argumentChunk = """{"when_text":"周末","activity":"爬山"}""")),
         )
         val followUpSlot = slot<List<ChatMessageDto>>()
-        coEvery { llmClient.completion(capture(followUpSlot), any(), any(), any(), any(), any(), sessionKey = any()) } returns "嗯，安排好啦~"
+        coEvery { llmClient.completion(capture(followUpSlot), any(), any(), any(), any(), any(), any(), sessionKey = any(), tools = any(), toolChoice = any()) } returns "嗯，安排好啦~"
         coEvery {
             replyDeliverer.deliverAssistantReply(any(), any(), any(), any(), any(), any(), any(), any(), any())
         } returns deliveredTurn(empty = false)
@@ -467,64 +468,60 @@ class AssistantTurnEngineTest {
         assertTrue("坏日历=据实没能执行: $joined", toolContents.any { it.contains("没能执行") })
         assertTrue("约见面=待定提案: $joined", toolContents.any { it.contains("提案") || it.contains("尚未落定") })
         // 复核 R1（四期·图纸一 §3.2b）：工具回喂那次非流式调用也带会话标识 = 本会话 uuid。
-        coVerify(exactly = 1) { llmClient.completion(any(), any(), any(), any(), any(), any(), any(), sessionKey = "conv-1") }
+        coVerify(exactly = 1) { llmClient.completion(any(), any(), any(), any(), any(), any(), any(), sessionKey = "conv-1", tools = any(), toolChoice = "none") }
     }
 
     // ── 约定记账双轨端到端（图纸 2026-09-06 约定工具调用化·T2-5/6） ──
 
     @Test
     fun 工具路_约定记账调用_合并两来源交给handler() = runBlocking {
-        // 工具路一条 record_promise + 正文 → 引擎回合尾把动作交 handler（落库与闸门在 handler 自己的测试里）。
+        // Agent 卷二：工具路 record_promise 循环内经 executeSingleInLoop 即刻落库，回合尾由 applyDeferredAndShowMerged 合并出提示。
+        val saved = com.situ.aichat.data.local.entity.PromiseEntity(
+            uuid = "p-saved", characterUuid = "c1", content = "周六一起去看展",
+            statusRaw = com.situ.aichat.data.local.entity.PromiseStatus.OPEN, dueAtMillis = null,
+            sourceRaw = com.situ.aichat.data.local.entity.PromiseSource.CHAT, createdAtMillis = 0L, updatedAtMillis = 0L,
+        )
+        coEvery { promiseToolHandler.executeSingleInLoop(any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            PromiseExecResult(PromiseExecStatus.RECORDED, entity = saved)
         every { llmClient.streamChat(any(), any(), any(), any(), any(), any(), any(), any(), sessionKey = any()) } returns flowOf<StreamToken>(
-            StreamToken.ToolCallDelta(
-                ToolCallChunk(
-                    index = 0, id = "p1", functionName = "record_promise",
-                    argumentChunk = """{"content":"周六一起去看展","evidence":"那就周六一起去看展吧"}""",
-                ),
-            ),
+            StreamToken.ToolCallDelta(ToolCallChunk(0, "p1", "record_promise", """{"content":"周六一起去看展","evidence":"那就周六一起去看展吧"}""")),
             StreamToken.Content("好呀，说定啦~"),
         )
-        coEvery {
-            replyDeliverer.deliverAssistantReply(any(), any(), any(), any(), any(), any(), any(), any(), any())
-        } returns deliveredTurn(empty = false)
+        coEvery { replyDeliverer.deliverAssistantReply(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns deliveredTurn(empty = false)
 
-        engine.runAssistantTurn(
-            config.copy(toolCallingEnabled = true), character, settings, userProfile = null, userMessageForEmbed = null,
-        )
+        engine.runAssistantTurn(config.copy(toolCallingEnabled = true), character, settings, userProfile = null, userMessageForEmbed = null)
 
         coVerify(exactly = 1) {
-            promiseToolHandler.applyAndShow(
-                match { it.size == 1 && (it[0] as? PromiseToolAction.Record)?.content == "周六一起去看展" },
-                any(), "c1", any(), any(),
-            )
+            promiseToolHandler.executeSingleInLoop(match { (it as? PromiseToolAction.Record)?.content == "周六一起去看展" }, any(), any(), "c1", any(), 0, 0, any())
+        }
+        coVerify(exactly = 1) {
+            promiseToolHandler.applyDeferredAndShowMerged(match { it.recorded.map { p -> p.content } == listOf("周六一起去看展") }, any(), any(), "c1", any(), any())
         }
     }
 
     @Test
     fun 工具路_只回约定工具无正文_触发回喂且文案不谎报已记() = runBlocking {
-        // needsTextFollowUp 扩展：只调了约定工具、正文空 → 去取一段正文（否则回合没有气泡）；回喂据实「尚未写入」。
-        every { llmClient.streamChat(any(), any(), any(), any(), any(), any(), any(), any(), sessionKey = any()) } returns flowOf<StreamToken>(
-            StreamToken.ToolCallDelta(
-                ToolCallChunk(
-                    index = 0, id = "p1", functionName = "record_promise",
-                    argumentChunk = """{"content":"周六一起去看展","evidence":"那就周六一起去看展吧"}""",
-                ),
-            ),
-        )
-        val followUpSlot = slot<List<ChatMessageDto>>()
-        coEvery { llmClient.completion(capture(followUpSlot), any(), any(), any(), any(), any(), sessionKey = any()) } returns "嗯，记住啦~"
-        coEvery {
-            replyDeliverer.deliverAssistantReply(any(), any(), any(), any(), any(), any(), any(), any(), any())
-        } returns deliveredTurn(empty = false)
+        // Agent 卷二：空正文 record_promise 走 Step 0 → Step 1 续写，证据未入历史时回喂 DEFERRED_EVIDENCE 并在终步二次过闸。
+        coEvery { promiseToolHandler.executeSingleInLoop(any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            PromiseExecResult(PromiseExecStatus.DEFERRED_EVIDENCE, deferredAction = PromiseToolAction.Record("周六一起去看展", null, "那就周六一起去看展吧"))
+        val capturedStepMsgs = mutableListOf<List<ChatMessageDto>>()
+        var callCount = 0
+        every { llmClient.streamChat(any(), any(), any(), any(), any(), any(), any(), any(), sessionKey = any()) } answers {
+            capturedStepMsgs.add(firstArg())
+            if (callCount++ == 0) flowOf(StreamToken.ToolCallDelta(ToolCallChunk(0, "p1", "record_promise", """{"content":"周六一起去看展","evidence":"那就周六一起去看展吧"}""")))
+            else flowOf(StreamToken.Content("那就周六一起去看展吧，说定啦~"))
+        }
+        coEvery { replyDeliverer.deliverAssistantReply(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns deliveredTurn(empty = false)
 
-        engine.runAssistantTurn(
-            config.copy(toolCallingEnabled = true), character, settings, userProfile = null, userMessageForEmbed = null,
-        )
+        engine.runAssistantTurn(config.copy(toolCallingEnabled = true), character, settings, userProfile = null, userMessageForEmbed = null)
 
-        assertTrue("只回约定工具、正文空 → 必须发 follow-up", followUpSlot.isCaptured)
-        val toolContents = followUpSlot.captured.filter { it.role == "tool" }.mapNotNull { it.content }
-        assertEquals(listOf(PROMISE_FOLLOW_UP_TEXT), toolContents)
+        assertEquals("空正文约定调用应走 Step 0 → Step 1 续写", 2, capturedStepMsgs.size)
+        val toolContents = capturedStepMsgs[1].filter { it.role == "tool" }.mapNotNull { it.content }
+        assertEquals(listOf(DefaultAgentTurnActionBridge.PROMISE_DEFERRED_EVIDENCE_TEXT), toolContents)
         assertFalse("绝不预报已记下", toolContents.first().contains("已记下"))
+        coVerify(exactly = 1) {
+            promiseToolHandler.applyAndShow(match { it.size == 1 && (it[0] as? PromiseToolAction.Record)?.content == "周六一起去看展" }, any(), "c1", any(), any())
+        }
     }
 
     @Test
@@ -566,24 +563,25 @@ class AssistantTurnEngineTest {
 
     @Test
     fun 工具路_音频降级重试_强制不发工具() = runBlocking {
-        // §8.4 backlog：媒体降级(mediaStripped)重试 × 工具路 此前零覆盖。钉死跨特性不变量「去音频降级重试绝不重发工具」
-        // ——首发带音频的工具流连同其内部纯文本兜底都失败 → 触发 P13.4b 媒体降级 → 重试回合强制 useToolCalling=false（无 tools）。
-        // 历史塞一条用户语音消息 + 桩 AudioStore.load 出字节 → hasAttachedAudio 成立。
+        // §8.4 backlog：媒体降级(mediaStripped)重试 × 工具路。钉死跨特性不变量「去音频降级重试绝不重发工具」
+        // ——首发带音频的工具流遇媒体拒收 400 → 内层 ToolFallbackPolicy 直接重抛交卷一外层 MediaFallbackPolicy →
+        // 重试回合强制 withMedia=false 且 useToolCalling=false（无 tools）。
+        // 历史塞一条非空内容的用户语音消息 + 桩 AudioStore.load 出字节 → chatMessages 实际挂入 InputAudio。
         val voice = MessageEntity(
             messageUUID = "v1", conversationUuid = "conv-1", roleRaw = "user",
-            content = "", timestamp = 1L, isVoiceMessage = true, audioRelativePath = "a.wav",
+            content = "听听这个", timestamp = 1L, isVoiceMessage = true, audioRelativePath = "a.wav",
         )
         coEvery { messageRepo.recentChronological(any(), any()) } returns listOf(voice)
         mockkObject(AudioStore)
         try {
             coEvery { AudioStore.load(any()) } returns ByteArray(8)
-            // 逐次记录每个 streamChat 调用下发的 tools（param index 5）；前两次失败（工具流 + 其内部纯文本兜底）逼出降级。
+            // 逐次记录每个 streamChat 调用下发的 tools（param index 5）；首次抛媒体拒收 400 直达外层媒体降级重试。
             val toolsPerCall = mutableListOf<List<ToolDefinitionDto>?>()
             var n = 0
             every { llmClient.streamChat(any(), any(), any(), any(), any(), any(), any(), any(), sessionKey = any()) } answers {
                 n++
                 toolsPerCall.add(arg<List<ToolDefinitionDto>?>(5))
-                if (n <= 2) throw RuntimeException("audio rejected $n") else flowOf<StreamToken>(StreamToken.Content("好的~"))
+                if (n == 1) throw com.situ.aichat.data.remote.llm.LlmError.Http(400, "input_audio is not supported") else flowOf<StreamToken>(StreamToken.Content("好的~"))
             }
             coEvery {
                 replyDeliverer.deliverAssistantReply(any(), any(), any(), any(), any(), any(), any(), any(), any())

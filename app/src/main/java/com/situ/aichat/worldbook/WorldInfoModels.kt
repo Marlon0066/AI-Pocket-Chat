@@ -49,6 +49,8 @@ data class WorldInfoSettings(
     /** 递归轮数上限（0 = 不限，扫到干涸为止）。 */
     val maxRecursionSteps: Int = 0,
     val insertionStrategy: WorldInfoInsertionStrategy = WorldInfoInsertionStrategy.CHARACTER_FIRST,
+    /** 世界系统一键总开关（卷四 §9 锁定字段·默认 false；false 时世界书跳过 joinedWorld 互斥过滤）。 */
+    val worldSystemEnabled: Boolean = false,
 )
 
 /** 扫描输入的一条消息（升序传入；[senderName] 供 include_names 前缀）。 */

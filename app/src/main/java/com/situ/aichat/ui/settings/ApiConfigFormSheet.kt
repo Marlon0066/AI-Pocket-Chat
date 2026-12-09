@@ -112,7 +112,7 @@ internal fun WarmModelInputRow(
             },
         )
         WarmKnownCapabilityRow(model = model)
-        catalogState.error?.let { err ->
+        resolveCatalogErrorText(catalogState)?.let { err ->
             Text(err, style = AppTypography.caption, color = colors.status.onError, modifier = Modifier.padding(top = 4.dp))
         }
         if (catalogState is ModelCatalogUiState.Empty) {
@@ -139,6 +139,7 @@ internal fun ApiConfigFormBody(
     val colors = AppTheme.colors
     var providerMenuOpen by remember { mutableStateOf(false) }
     val urlInsecure = draft.isUrlInsecure()
+    val localPlainHttp = draft.isLocalPlainHttp()
     val missing = draft.missingFieldLabels(stringResource(R.string.api_model_name_label))
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -158,7 +159,11 @@ internal fun ApiConfigFormBody(
             onValueChange = onBaseUrlChange,
             label = stringResource(R.string.api_base_url_label),
             isError = urlInsecure,
-            supportingText = if (urlInsecure) stringResource(R.string.api_url_https_required) else null,
+            supportingText = when {
+                urlInsecure -> stringResource(R.string.api_url_https_required)
+                localPlainHttp -> stringResource(R.string.api_url_local_http_hint)
+                else -> null
+            },
             modifier = Modifier.fillMaxWidth(),
         )
         WarmModelInputRow(model = draft.model, onModelChange = onModelChange, catalogState = catalogState, onOpenCatalog = onOpenCatalog)
@@ -201,6 +206,7 @@ internal fun ApiConfigAddSheet(
     onFetchModels: () -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
+    onOpenCatalog: (() -> Unit)? = null,
 ) {
     val colors = AppTheme.colors
     val reduceMotion = rememberReduceMotion()
@@ -242,7 +248,7 @@ internal fun ApiConfigAddSheet(
                         onBaseUrlChange = onBaseUrlChange,
                         onModelChange = onModelChange,
                         onApiKeyChange = onApiKeyChange,
-                        onOpenCatalog = {
+                        onOpenCatalog = onOpenCatalog ?: {
                             if (catalogState is ModelCatalogUiState.Idle) onFetchModels()
                             onPageChange(ApiAddSheetPage.Catalog)
                         },

@@ -11,11 +11,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -90,8 +91,12 @@ fun VoiceCallBackground(
     }
 }
 
+/** 漂移光斑在给定动画进度 [progress]（0f..1f）下的像素位移，纯函数便于单测锁定轨迹。 */
+internal fun driftingBlobOffsetPx(fromPx: Float, toPx: Float, progress: Float): Float =
+    fromPx + (toPx - fromPx) * progress
+
 @Composable
-private fun DriftingBlob(
+internal fun DriftingBlob(
     color: Color,
     diameter: Dp,
     blurRadius: Dp,
@@ -101,14 +106,16 @@ private fun DriftingBlob(
     toY: Dp,
     durationMillis: Int,
     label: String,
+    onRecomposeForTest: (() -> Unit)? = null,
 ) {
-    // P1-23：reduceMotion 静止在 progress 0=（fromX, fromY）首帧位。
-    // 条件分支建 transition 安全：reduceMotion 在组合生命周期内恒定（remember 缓存）。
-    val progress = if (rememberReduceMotion()) {
-        0f
+    onRecomposeForTest?.invoke()
+    // P1-23 + 性能卷三：reduceMotion 静止在 progress 0=（fromX, fromY）首帧位；
+    // 动画态仅保留 State<Float> 引用并在 graphicsLayer 绘制阶段延迟读 .value，零重组、零重排、视觉逐像素等价。
+    val reduceMotion = rememberReduceMotion()
+    val progressState: State<Float>? = if (reduceMotion) {
+        null
     } else {
-        val transition = rememberInfiniteTransition(label = label)
-        transition.animateFloat(
+        rememberInfiniteTransition(label = label).animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -116,18 +123,18 @@ private fun DriftingBlob(
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "$label-progress",
-        ).value
+        )
     }
-    val x = fromX + (toX - fromX) * progress
-    val y = fromY + (toY - fromY) * progress
+    val brush = remember(color) { Brush.radialGradient(colors = listOf(color, Color.Transparent)) }
     Box(
         modifier = Modifier
-            .offset(x = x, y = y)
+            .graphicsLayer {
+                val p = progressState?.value ?: 0f
+                translationX = driftingBlobOffsetPx(fromX.toPx(), toX.toPx(), p)
+                translationY = driftingBlobOffsetPx(fromY.toPx(), toY.toPx(), p)
+            }
             .size(diameter)
             .blur(blurRadius)
-            .background(
-                brush = Brush.radialGradient(colors = listOf(color, Color.Transparent)),
-                shape = CircleShape,
-            ),
+            .background(brush = brush, shape = CircleShape),
     )
 }

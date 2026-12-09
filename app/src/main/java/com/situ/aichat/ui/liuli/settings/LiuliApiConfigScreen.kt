@@ -76,7 +76,9 @@ import com.situ.aichat.ui.settings.ApiModelPickerTarget
 import com.situ.aichat.ui.settings.ApiSaveFeedback
 import com.situ.aichat.ui.settings.FunctionVisionHint
 import com.situ.aichat.ui.settings.GroupAssignmentState
+import com.situ.aichat.ui.settings.LiuliLocalNetworkPermissionDialog
 import com.situ.aichat.ui.settings.ModelCatalogUiState
+import com.situ.aichat.ui.settings.rememberLocalNetworkPermissionGate
 import com.situ.aichat.ui.settings.resolveGroupSelection
 import com.situ.aichat.ui.settings.subtitleRes
 import com.situ.aichat.ui.settings.titleRes
@@ -180,6 +182,7 @@ internal fun LiuliApiConfigContent(
     var pickerTarget by remember { mutableStateOf<ApiModelPickerTarget.Group?>(null) }
     var pendingDeleteUuid by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
+    val localNetGate = rememberLocalNetworkPermissionGate()
 
     LaunchedEffect(configs.isEmpty()) { if (configs.isEmpty()) pickerTarget = null }
 
@@ -266,13 +269,24 @@ internal fun LiuliApiConfigContent(
                             onBaseUrlChange = { draft = draft.copy(baseUrl = it); onClearModels() },
                             onModelChange = { draft = draft.copy(model = it) },
                             onApiKeyChange = { draft = draft.copy(apiKey = it); onClearModels() },
-                            onFetchModels = { onFetchModels(draft.provider, draft.baseUrl, draft.apiKey) },
-                            onSave = { isSaving = true; onSaveConfig(draft.provider, draft.baseUrl, draft.model, draft.apiKey) },
+                            onFetchModels = { localNetGate.requestIfNeeded(draft.baseUrl) { onFetchModels(draft.provider, draft.baseUrl, draft.apiKey) } },
+                            onSave = {
+                                localNetGate.requestIfNeeded(draft.baseUrl, continueEvenIfDenied = true) {
+                                    isSaving = true
+                                    onSaveConfig(draft.provider, draft.baseUrl, draft.model, draft.apiKey)
+                                }
+                            },
                             saving = isSaving,
                             footer = stringResource(R.string.api_empty_add_footer),
                             onOpenCatalog = {
-                                if (modelCatalogState is ModelCatalogUiState.Idle) onFetchModels(draft.provider, draft.baseUrl, draft.apiKey)
-                                showInlineCatalogSheet = true
+                                if (modelCatalogState is ModelCatalogUiState.Idle) {
+                                    localNetGate.requestIfNeeded(draft.baseUrl) {
+                                        onFetchModels(draft.provider, draft.baseUrl, draft.apiKey)
+                                        showInlineCatalogSheet = true
+                                    }
+                                } else {
+                                    showInlineCatalogSheet = true
+                                }
                             },
                         )
                     }
@@ -293,7 +307,8 @@ internal fun LiuliApiConfigContent(
                         functionNames = ApiFunctionRouter.assignedFunctionDisplayNames(assignments, cfg.uuid, cfg.isActive),
                         onActivate = { onActivate(cfg.uuid) }, onEdit = { onEditConfig(cfg.uuid) },
                         onClone = { onClone(cfg.uuid) }, onExportQr = { onExportQr(cfg.uuid) },
-                        onRedetect = { onRedetect(cfg.uuid) }, onRefreshBalance = { onRefreshBalance(cfg.uuid) },
+                        onRedetect = { localNetGate.requestIfNeeded(cfg.baseURL) { onRedetect(cfg.uuid) } },
+                        onRefreshBalance = { localNetGate.requestIfNeeded(cfg.baseURL) { onRefreshBalance(cfg.uuid) } },
                         onDelete = { pendingDeleteUuid = cfg.uuid },
                         modifier = Modifier.padding(start = LiuliPageGeometry.gutter, end = LiuliPageGeometry.gutter, bottom = bottomGap),
                     )
@@ -344,15 +359,30 @@ internal fun LiuliApiConfigContent(
                 onBaseUrlChange = { draft = draft.copy(baseUrl = it); onClearModels() },
                 onModelChange = { draft = draft.copy(model = it) },
                 onApiKeyChange = { draft = draft.copy(apiKey = it); onClearModels() },
-                onFetchModels = { onFetchModels(draft.provider, draft.baseUrl, draft.apiKey) },
-                onSave = { isSaving = true; onSaveConfig(draft.provider, draft.baseUrl, draft.model, draft.apiKey) },
+                onFetchModels = { localNetGate.requestIfNeeded(draft.baseUrl) { onFetchModels(draft.provider, draft.baseUrl, draft.apiKey) } },
+                onOpenCatalog = {
+                    if (modelCatalogState is ModelCatalogUiState.Idle) {
+                        localNetGate.requestIfNeeded(draft.baseUrl) {
+                            onFetchModels(draft.provider, draft.baseUrl, draft.apiKey)
+                            addSheetPage = ApiAddSheetPage.Catalog
+                        }
+                    } else {
+                        addSheetPage = ApiAddSheetPage.Catalog
+                    }
+                },
+                onSave = {
+                    localNetGate.requestIfNeeded(draft.baseUrl, continueEvenIfDenied = true) {
+                        isSaving = true
+                        onSaveConfig(draft.provider, draft.baseUrl, draft.model, draft.apiKey)
+                    }
+                },
                 onDismiss = { showAddSheet = false; addSheetPage = ApiAddSheetPage.Form },
             )
         }
         if (showInlineCatalogSheet) {
             LiuliModelCatalogSheet(
                 catalogState = modelCatalogState, selectedModelId = draft.model,
-                onRefresh = { onFetchModels(draft.provider, draft.baseUrl, draft.apiKey) },
+                onRefresh = { localNetGate.requestIfNeeded(draft.baseUrl) { onFetchModels(draft.provider, draft.baseUrl, draft.apiKey) } },
                 onPickModel = { draft = draft.copy(model = it) },
                 onDismiss = { showInlineCatalogSheet = false },
             )
@@ -370,6 +400,7 @@ internal fun LiuliApiConfigContent(
             )
         }
         exportPayload?.let { LiuliExportQrDialog(payload = it, onDismiss = onDismissExportQr) }
+        LiuliLocalNetworkPermissionDialog(localNetGate)
     }
 }
 

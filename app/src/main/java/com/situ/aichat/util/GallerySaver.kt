@@ -7,6 +7,7 @@ import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.UUID
 
 /**
  * 把 App 私有目录里的一张图片存进系统相册（聊天图片长按菜单「保存到相册」）。
@@ -26,7 +27,8 @@ object GallerySaver {
         runCatching {
             val resolver = context.contentResolver
             val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, "IMG_${System.currentTimeMillis()}.jpg")
+                val randomHex4 = UUID.randomUUID().toString().replace("-", "").take(4)
+                put(MediaStore.Images.Media.DISPLAY_NAME, "IMG_${System.currentTimeMillis()}_$randomHex4.jpg")
                 put(MediaStore.Images.Media.MIME_TYPE, MIME_JPEG)
                 put(
                     MediaStore.Images.Media.RELATIVE_PATH,

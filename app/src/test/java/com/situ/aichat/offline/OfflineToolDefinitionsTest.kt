@@ -102,18 +102,27 @@ class OfflineToolDefinitionsTest {
 
     // ── CalendarAction.toolDefinitions ──
 
-    @Test fun calendar_exposes_single_action_tool_with_full_enum() {
+    @Test fun calendar_exposes_single_action_tool_with_three_event_actions_only() {
         val defs = CalendarAction.toolDefinitions
         assertEquals(1, defs.size)
         val t = defs[0]
         assertEquals("function", t.type)
         assertEquals("calendar_action", t.function.name)
-        assertEquals(listOf("action", "title"), t.function.parameters.required)
-        // action 枚举 = 全部 CalendarActionType raw
+        assertEquals(listOf("action"), t.function.parameters.required)
         assertEquals(
-            CalendarActionType.entries.map { it.raw },
+            listOf(
+                CalendarActionType.LIST_EVENTS.raw,
+                CalendarActionType.CREATE_EVENT.raw,
+                CalendarActionType.UPDATE_EVENT.raw,
+                CalendarActionType.DELETE_EVENT.raw,
+            ),
             t.function.parameters.properties["action"]?.enumValues,
         )
+        assertEquals("string", t.function.parameters.properties["date_from"]?.type)
+        assertEquals("string", t.function.parameters.properties["date_to"]?.type)
+        assertNull("安卓不支持提醒事项，schema 移除 dueDate", t.function.parameters.properties["dueDate"])
+        assertFalse(t.function.description.contains("reminder", ignoreCase = true))
+        assertFalse(t.function.parameters.properties["ref"]?.description.orEmpty().contains("#R1"))
     }
 
     // ── wire serialization (null omission / enum key / type present) ──

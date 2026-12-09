@@ -23,11 +23,27 @@ data class CacheBreak(val kind: CacheBreakKind, val messageIndex: Int? = null, v
  */
 object CacheBreakAnalyzer {
 
+    const val TOOLS_MODULE_NAME = "工具定义"
+    const val ADAPTED_PREFIX_MODULE_NAME = "发送改写"
+
     fun analyze(current: LogRequestShape, currentSegments: List<ContextSegment>, previous: LogRequestShape, previousSegments: List<ContextSegment>): CacheBreak {
         val p = previous.roles
         val firstNon = p.indexOfFirst { it != 's' }
         val lastNon = p.indexOfLast { it != 's' }
         val total = current.tokens.sum()
+
+        // 0. 请求体 tools 数组指纹变了 → Token 0 全灭缓存，直接归因为「工具定义」
+        if (current.toolsFingerprint != null && previous.toolsFingerprint != null &&
+            current.toolsFingerprint != previous.toolsFingerprint
+        ) {
+            return CacheBreak(
+                kind = CacheBreakKind.SYSTEM_PROMPT,
+                messageIndex = 0,
+                moduleName = TOOLS_MODULE_NAME,
+                cachedTokensEstimate = 0,
+                totalTokensEstimate = total,
+            )
+        }
 
         // 1. 第一处不同
         val n = min(current.fingerprints.size, previous.fingerprints.size)
@@ -70,6 +86,19 @@ object CacheBreakAnalyzer {
             i == firstNon -> CacheBreakKind.HISTORY_WINDOW_SLID
             // 9. 其余
             else -> CacheBreakKind.HISTORY_CHANGED
+        }
+        // 非白名单服务商改写后首条前缀指纹不同且改写前判为 TAIL/SAVED_BLOCK → 升级归因为「发送改写」
+        if ((kind == CacheBreakKind.TAIL || kind == CacheBreakKind.SAVED_BLOCK) &&
+            current.adaptedPrefixFingerprint != null && previous.adaptedPrefixFingerprint != null &&
+            current.adaptedPrefixFingerprint != previous.adaptedPrefixFingerprint
+        ) {
+            return CacheBreak(
+                kind = CacheBreakKind.SYSTEM_PROMPT,
+                messageIndex = 0,
+                moduleName = ADAPTED_PREFIX_MODULE_NAME,
+                cachedTokensEstimate = 0,
+                totalTokensEstimate = total,
+            )
         }
         return CacheBreak(kind, messageIndex = i, moduleName = moduleName, cachedTokensEstimate = cached, totalTokensEstimate = total)
     }

@@ -267,6 +267,7 @@ class SettingsContractRepositoryTest {
             notifMomentInteractionEnabled = false,
             petDiaryAutoGenerateEnabled = false,
             worldVividnessTier = AppSettings.WORLD_VIVIDNESS_LITE,
+            agentHistoryRecallEnabled = false,
         )
         repo.applyBackupSettings(custom)
         val restored = repo.appSettings.first()
@@ -283,5 +284,12 @@ class SettingsContractRepositoryTest {
         assertFalse(restored.notifMomentInteractionEnabled)
         assertFalse(restored.petDiaryAutoGenerateEnabled)
         assertEquals(AppSettings.WORLD_VIVIDNESS_LITE, restored.worldVividnessTier)
+        assertFalse(restored.agentHistoryRecallEnabled)
+
+        // 校验显式 setter 写入与老备份（无键）默认 true 兼容
+        repo.setAgentHistoryRecallEnabled(true)
+        assertTrue(repo.appSettings.first().agentHistoryRecallEnabled)
+        val legacyDecoded = kotlinx.serialization.json.Json.decodeFromString(AppSettings.serializer(), "{}")
+        assertTrue("老备份 JSON 缺 agentHistoryRecallEnabled 时自动默认 true", legacyDecoded.agentHistoryRecallEnabled)
     }
 }

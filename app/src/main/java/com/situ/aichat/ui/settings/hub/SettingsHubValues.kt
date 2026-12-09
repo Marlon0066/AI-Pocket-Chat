@@ -31,6 +31,7 @@ data class SettingsHubSnapshot(
     val memoryPreset: MemoryPreset? = MemoryPreset.BALANCED,
     val enabledWorldBookCount: Int = 0,
     val companionActiveCount: Int = 5,
+    val worldSystemEnabled: Boolean = false,
     val worldVividnessTier: String = AppSettings.WORLD_VIVIDNESS_STANDARD,
     val diaryAutoEnabled: Boolean = false,
     val diaryAutoTime: String = "21:00",

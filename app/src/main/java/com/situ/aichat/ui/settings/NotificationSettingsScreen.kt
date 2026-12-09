@@ -82,6 +82,7 @@ fun NotificationSettingsScreen(
     val characters by viewModel.characters.collectAsStateWithLifecycle()
     val disabledIds by viewModel.disabledCharacterIds.collectAsStateWithLifecycle()
     val calendarMode by viewModel.calendarReminderMode.collectAsStateWithLifecycle()
+    val worldSystemEnabled by viewModel.worldSystemEnabled.collectAsStateWithLifecycle()
     val worldTier by viewModel.worldNotificationTier.collectAsStateWithLifecycle()
     val economyTier by viewModel.economyTier.collectAsStateWithLifecycle()
     val milestoneEnabled by viewModel.milestoneEnabled.collectAsStateWithLifecycle()
@@ -116,6 +117,7 @@ fun NotificationSettingsScreen(
         quietHoursEnabled = quietHoursEnabled,
         quietHoursStart = quietHoursStart,
         quietHoursEnd = quietHoursEnd,
+        worldSystemEnabled = worldSystemEnabled,
         worldTier = worldTier,
         calendarMode = calendarMode,
         economyTier = economyTier,
@@ -183,6 +185,7 @@ internal fun NotificationSettingsContent(
     onSetRedPacketExpiringEnabled: (Boolean) -> Unit,
     onSetCharacterEnabled: (String, Boolean) -> Unit,
     onBack: () -> Unit,
+    worldSystemEnabled: Boolean = false,
 ) {
     var showQuietSheet by remember { mutableStateOf(false) }
     val disabledReason = if (!globalEnabled) stringResource(R.string.notif_disabled_reason) else null
@@ -247,6 +250,7 @@ internal fun NotificationSettingsContent(
             NotificationTierSegments(
                 globalEnabled = globalEnabled,
                 disabledReason = disabledReason,
+                worldSystemEnabled = worldSystemEnabled,
                 worldTier = worldTier,
                 calendarMode = calendarMode,
                 economyTier = economyTier,
@@ -388,6 +392,7 @@ private fun NotificationReliabilityCard(
 private fun NotificationTierSegments(
     globalEnabled: Boolean,
     disabledReason: String?,
+    worldSystemEnabled: Boolean,
     worldTier: String,
     calendarMode: CalendarReminderMode,
     economyTier: EconomyNotificationTier,
@@ -395,26 +400,28 @@ private fun NotificationTierSegments(
     onSetCalendarMode: (CalendarReminderMode) -> Unit,
     onSetEconomyTier: (EconomyNotificationTier) -> Unit,
 ) {
-    val worldDesc = when (worldTier) {
-        AppSettings.WORLD_NOTIFICATION_SILENT -> stringResource(R.string.world_notification_silent_desc)
-        AppSettings.WORLD_NOTIFICATION_ALL -> stringResource(R.string.world_notification_all_desc)
-        else -> stringResource(R.string.world_notification_gentle_desc)
-    }
-    SettingsSection(
-        title = stringResource(R.string.world_notification_section),
-        footer = disabledReason ?: worldDesc,
-    ) {
-        AppSegmentedControl(
-            options = listOf(AppSettings.WORLD_NOTIFICATION_SILENT, AppSettings.WORLD_NOTIFICATION_GENTLE, AppSettings.WORLD_NOTIFICATION_ALL),
-            selected = worldTier,
-            onSelect = onSetWorldTier,
-            enabled = globalEnabled,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-        ) { tier ->
-            when (tier) {
-                AppSettings.WORLD_NOTIFICATION_SILENT -> stringResource(R.string.world_notification_silent_name)
-                AppSettings.WORLD_NOTIFICATION_ALL -> stringResource(R.string.world_notification_all_name)
-                else -> stringResource(R.string.world_notification_gentle_name)
+    if (worldSystemEnabled) {
+        val worldDesc = when (worldTier) {
+            AppSettings.WORLD_NOTIFICATION_SILENT -> stringResource(R.string.world_notification_silent_desc)
+            AppSettings.WORLD_NOTIFICATION_ALL -> stringResource(R.string.world_notification_all_desc)
+            else -> stringResource(R.string.world_notification_gentle_desc)
+        }
+        SettingsSection(
+            title = stringResource(R.string.world_notification_section),
+            footer = disabledReason ?: worldDesc,
+        ) {
+            AppSegmentedControl(
+                options = listOf(AppSettings.WORLD_NOTIFICATION_SILENT, AppSettings.WORLD_NOTIFICATION_GENTLE, AppSettings.WORLD_NOTIFICATION_ALL),
+                selected = worldTier,
+                onSelect = onSetWorldTier,
+                enabled = globalEnabled,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            ) { tier ->
+                when (tier) {
+                    AppSettings.WORLD_NOTIFICATION_SILENT -> stringResource(R.string.world_notification_silent_name)
+                    AppSettings.WORLD_NOTIFICATION_ALL -> stringResource(R.string.world_notification_all_name)
+                    else -> stringResource(R.string.world_notification_gentle_name)
+                }
             }
         }
     }

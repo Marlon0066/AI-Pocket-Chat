@@ -189,7 +189,7 @@ internal class LiuliApiConfigFormTest : LiuliScreenTestBase() {
 
     @Test fun 明文http时红字在场且保存禁用() {
         form("http://api.deepseek.com", "deepseek-chat", "sk-x")
-        assertEquals(1, countText("出于密钥安全，仅支持 https:// 地址（不接受 http://）"))
+        assertEquals(1, countText("公网地址仅支持 https://（仅局域网或本机地址允许 http://）"))
         compose.onNodeWithText("保存并启用").assertIsNotEnabled()
     }
 
@@ -206,7 +206,7 @@ internal class LiuliApiConfigFormTest : LiuliScreenTestBase() {
     @Test fun baseUrl为空时不显红但保存仍禁用() {
         form("", "deepseek-chat", "sk-x")
         // 空 baseUrl 不是「错」（不显红），但四条件不齐 ⇒ 仍不可保存（逐字照暖陶的 urlInsecure 判据）。
-        assertEquals(0, countText("出于密钥安全，仅支持 https:// 地址（不接受 http://）"))
+        assertEquals(0, countText("公网地址仅支持 https://（仅局域网或本机地址允许 http://）"))
         compose.onNodeWithText("保存并启用").assertIsNotEnabled()
     }
 }

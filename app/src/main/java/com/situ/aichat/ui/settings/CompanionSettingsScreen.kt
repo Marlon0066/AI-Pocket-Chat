@@ -113,6 +113,7 @@ fun CompanionSettingsScreen(
             }
         },
         onSetCalendarActionConfirmation = calendarViewModel::setActionConfirmation,
+        onSetWorldEnabled = systemViewModel::setWorldSystemEnabled,
         onRequestCalendarPermission = {
             calLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
         },
@@ -144,6 +145,7 @@ internal fun CompanionSettingsContent(
     onOpenSystemSettings: () -> Unit,
     onOpenObservatory: () -> Unit,
     onBack: () -> Unit,
+    onSetWorldEnabled: (Boolean) -> Unit = {},
 ) {
     val scrollState = rememberScrollState()
     val lifted by remember { derivedStateOf { scrollState.value > 0 } }
@@ -274,6 +276,19 @@ internal fun CompanionSettingsContent(
                     granted = calendarGranted,
                     onGrant = onRequestCalendarPermission,
                     onOpenSettings = onOpenSystemSettings,
+                )
+            }
+
+            // ⑥ 世界系统
+            SettingsSection(
+                title = stringResource(R.string.companion_world_section),
+                footer = stringResource(R.string.settings_world_master_footer),
+            ) {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_world_master_title),
+                    subtitle = stringResource(R.string.settings_world_master_sub),
+                    checked = settings.worldSystemEnabled,
+                    onCheckedChange = onSetWorldEnabled,
                 )
             }
 

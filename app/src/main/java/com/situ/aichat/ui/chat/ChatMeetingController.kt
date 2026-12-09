@@ -44,6 +44,7 @@ internal class ChatMeetingController(
     private val notificationNavigator: NotificationNavigator,
     private val contextLog: ContextLogService,
     private val arriveOffline: (String) -> Unit,
+    private val writeScope: CoroutineScope = scope,
 ) {
 
     /**
@@ -51,7 +52,7 @@ internal class ChatMeetingController(
      * 经此公开给 AssistantTurnEngine（回合完成后 ingestFastPath / checkAndTrigger）——把识别也收进见面域单一协作者。
      */
     val detectionTrigger: MeetingDetectionTrigger = MeetingDetectionTrigger(
-        scope = scope,
+        scope = writeScope,
         conversationUuid = conversationUuid,
         conversationRepo = conversationRepo,
         messageRepo = messageRepo,
@@ -104,7 +105,7 @@ internal class ChatMeetingController(
      * [MeetupNotificationService.rescheduleAll] 全量对账（确认→排·取消/赴约/过点→撤·改期→挪闹钟）。串行进 scope。
      */
     private fun launchMeetingMutation(mutate: suspend () -> Unit) {
-        scope.launch {
+        writeScope.launch {
             mutate()
             meetupNotificationService.rescheduleAll()
         }
@@ -118,7 +119,7 @@ internal class ChatMeetingController(
 
     /** 「+」菜单「约见面」：用户自填将来见面，跳过确认闸门直接 confirmed（落「已约定」回执卡）+ 排到点通知。 */
     fun startFutureMeeting(scheduledAtMillis: Long, granularity: MeetingTimeGranularity, location: String, activity: String) {
-        scope.launch {
+        writeScope.launch {
             val convo = conversationRepo.get(conversationUuid) ?: return@launch
             meetingProposalCoordinator.startManual(
                 characterUuid = convo.characterUuid,
@@ -143,7 +144,7 @@ internal class ChatMeetingController(
 
     /** 变更确认卡「保留 / 还是原来的」：保留原约定，仅收回执（真理源不变·无需动到点通知）。 */
     fun keepMeetingChange(messageUuid: String) {
-        scope.launch { meetingProposalCoordinator.keepChangeFromCard(messageUuid) }
+        writeScope.launch { meetingProposalCoordinator.keepChangeFromCard(messageUuid) }
     }
 
     /** 倒数小条「取消约定」：取消该约定（confirmed 也可取消·store.cancel 守 isActive）+ 撤到点通知。 */

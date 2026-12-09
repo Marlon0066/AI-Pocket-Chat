@@ -3,7 +3,9 @@ package com.situ.aichat.data.repository
 import com.situ.aichat.data.local.dao.PromiseDao
 import com.situ.aichat.data.local.entity.PromiseEntity
 import com.situ.aichat.promise.PromiseInjectionRenderer
+import com.situ.aichat.prompt.saver.CacheDayWindow
 import kotlinx.coroutines.flow.Flow
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,9 +28,14 @@ class PromiseRepository @Inject constructor(
      * 取数窗与渲染器过滤窗须永远同值，故 7 天窗常量单源引用 [PromiseInjectionRenderer.RESOLVED_WINDOW_MS]
      *（data/repository 引用领域纯函数 object 常量先例：`OpenLoopRepository.revisitCandidates`）。
      */
-    suspend fun injectableForCharacter(characterUuid: String, nowMillis: Long): List<PromiseEntity> {
+    suspend fun injectableForCharacter(
+        characterUuid: String,
+        nowMillis: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<PromiseEntity> {
         val open = dao.openByCharacter(characterUuid)
-        val resolved = dao.resolvedSince(characterUuid, nowMillis - PromiseInjectionRenderer.RESOLVED_WINDOW_MS)
+        val cutoff = CacheDayWindow.startOfCalendarDaysAgo(nowMillis, PromiseInjectionRenderer.RESOLVED_WINDOW_DAYS, zone)
+        val resolved = dao.resolvedSince(characterUuid, cutoff)
         return open + resolved
     }
 

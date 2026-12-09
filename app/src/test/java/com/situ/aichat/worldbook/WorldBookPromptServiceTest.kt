@@ -2,8 +2,10 @@ package com.situ.aichat.worldbook
 
 import com.situ.aichat.data.local.dao.MessageDao
 import com.situ.aichat.data.local.dao.WorldBookDao
+import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.local.entity.WorldBookTimedStateEntity
+import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.model.MessageKind
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -39,13 +41,19 @@ class WorldBookPromptServiceTest {
             MessageEntity(messageUUID = uuid, conversationUuid = "conv1", roleRaw = role, content = content, timestamp = 0L)
         }
 
-    private fun run(messages: List<MessageEntity>) = runBlocking {
+    private fun run(
+        messages: List<MessageEntity>,
+        settings: WorldInfoSettings = WorldInfoSettings(worldSystemEnabled = true),
+        character: CharacterEntity? = null,
+    ) = runBlocking {
         service.activateForTurn(
             characterUuid = "c1",
             conversationUuid = "conv1",
             sortedMessages = messages,
             characterName = "小雨",
             userName = "阿檀",
+            settings = settings,
+            character = character,
         )
     }
 
@@ -178,11 +186,43 @@ class WorldBookPromptServiceTest {
             sortedMessages = messages,
             characterName = "小雨",
             userName = "阿檀",
+            settings = WorldInfoSettings(worldSystemEnabled = true),
         )
         val after = result?.after.orEmpty()
         assertEquals(false, after.contains("不该被耳语触发"))
         assertEquals(false, after.contains("不该被延迟未送达消息触发"))
         assertEquals(true, after.contains("引用文本触发成功"))
         assertEquals(true, after.contains("图片摘要触发成功"))
+    }
+
+    @Test
+    fun 世界系统关闭期_已入世角色走旁路查询并正常激活_开启期恢复隔离() {
+        val joinedChar = CharacterEntity(uuid = "c1", name = "小雨", creationDate = 0L, joinedWorld = true)
+        coEvery { dao.activeBooksForCharacterIgnoringWorld("c1") } returns listOf(wbBook("b1"))
+        coEvery { dao.entriesForBooks(listOf("b1")) } returns
+            listOf(wbEntry("e1", keys = listOf("青云宗"), content = "门派设定"))
+        coEvery { dao.timedStatesForConversation("conv1") } returns emptyList()
+
+        val closedSettings = AppSettings(worldSystemEnabled = false).toWorldInfoSettings()
+        assertEquals(false, closedSettings.worldSystemEnabled)
+        val closedResult = run(
+            messages = listOf(msg("u1", "user", "聊聊青云宗")),
+            settings = closedSettings,
+            character = joinedChar,
+        )
+        assertEquals("门派设定", closedResult?.after)
+        coVerify(exactly = 1) { dao.activeBooksForCharacterIgnoringWorld("c1") }
+        coVerify(exactly = 0) { dao.activeBooksForCharacter("c1") }
+
+        val openSettings = AppSettings(worldSystemEnabled = true).toWorldInfoSettings()
+        assertEquals(true, openSettings.worldSystemEnabled)
+        assertNull(
+            run(
+                messages = listOf(msg("u1", "user", "聊聊青云宗")),
+                settings = openSettings,
+                character = joinedChar,
+            ),
+        )
+        coVerify(exactly = 0) { dao.activeBooksForCharacter("c1") }
     }
 }

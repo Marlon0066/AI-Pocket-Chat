@@ -15,6 +15,7 @@ import com.situ.aichat.data.repository.MessageRepository
 import com.situ.aichat.network.NetworkMonitor
 import com.situ.aichat.tts.TtsService
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -58,7 +59,7 @@ class AssistantTurnToolFollowUpReasoningTest {
     private val settings = AppSettings(calendarIntegrationEnabled = false, petSystemEnabled = false, vectorSearchThreshold = 0)
 
     private val promiseCall = StreamToken.ToolCallDelta(
-        ToolCallChunk(index = 0, id = "call_1", functionName = "record_promise", argumentChunk = """{"content":"明天下午三点阿远来店里","evidence":"明天下午三点我去店里找你"}"""),
+        ToolCallChunk(index = 0, id = "call_1", functionName = "propose_future_meeting", argumentChunk = """{"when_text":"明天下午三点","activity":"去店里喝咖啡","proposed_by":"user"}"""),
     )
 
     @Before
@@ -104,14 +105,14 @@ class AssistantTurnToolFollowUpReasoningTest {
         unmockkObject(TtsService) // 只清自己 mock 的 object，绝不 unmockkAll 污染同 JVM 后续测试类。
     }
 
-    /** 非 DeepSeek 官方地址（补空串门控不过）→ 回喂请求字节与上一卷一致。 */
-    private val openRouter = config.copy(providerType = ApiProviderType.OPENROUTER, baseUrl = "https://openrouter.ai/api/v1", modelName = "deepseek/deepseek-v4-flash")
+    /** 非 DeepSeek/Kimi 模型（补空串门控不过）→ 回喂请求不补空 reasoning_content。 */
+    private val openRouter = config.copy(providerType = ApiProviderType.OPENROUTER, baseUrl = "https://openrouter.ai/api/v1", modelName = "anthropic/claude-sonnet-4-5")
 
     /** 跑一回合，返回回喂 completion 收到的消息表 + 投递出去的正文。 */
     private fun runTurnWith(vararg tokens: StreamToken, turnConfig: ApiConfigValues = config): Pair<List<ChatMessageDto>, String> {
         every { llmClient.streamChat(any(), any(), any(), any(), any(), any(), any(), any(), sessionKey = any()) } returns flowOf(*tokens)
         val followUp = slot<List<ChatMessageDto>>()
-        coEvery { llmClient.completion(capture(followUp), any(), any(), any(), any(), any(), sessionKey = any()) } returns "好呀，明天等你~"
+        coEvery { llmClient.completion(capture(followUp), any(), any(), any(), any(), any(), any(), sessionKey = any(), tools = any(), toolChoice = any()) } returns "好呀，明天等你~"
         val delivered = slot<String>()
         coEvery { replyDeliverer.deliverAssistantReply(capture(delivered), any(), any(), any(), any(), any(), any(), any(), any()) } returns
             DeliveredTurn(listOf(MessageEntity(messageUUID = "m1", conversationUuid = "conv-1", roleRaw = "assistant", content = "好", timestamp = 1L)), false)
@@ -152,5 +153,56 @@ class AssistantTurnToolFollowUpReasoningTest {
         val (followUp, delivered) = runTurnWith(StreamToken.Reasoning("<think>里的想法"), promiseCall)
         assertEquals("", followUp.single { it.role == "assistant" && it.toolCalls != null }.reasoningContent)
         assertEquals("回喂成功 → 投递真回复（不是假网络道歉）", "好呀，明天等你~", delivered)
+    }
+
+    @Test
+    fun 延迟写工具但最终步空正文且无toolCalls_绝不发非法空toolCalls回喂() {
+        val searchSvc = mockk<com.situ.aichat.tooling.agent.AgentChatSearchService>()
+        val imageSvc = mockk<com.situ.aichat.tooling.agent.AgentImageViewService>()
+        coEvery { searchSvc.search(any(), any(), any(), any(), any(), any()) } returns "[聊天片段]\n昨天聊到三点去店里"
+
+        val convRepo = mockk<ConversationRepository>(relaxed = true)
+        coEvery { convRepo.get("conv-1") } returns ConversationEntity(uuid = "conv-1", title = "t", characterUuid = "c1", creationDate = 0L)
+        val loop = AgentTurnLoop(llmClient, searchSvc, imageSvc, com.situ.aichat.data.remote.llm.ToolRejectionMemory())
+        val agentEngine = AssistantTurnEngine(
+            scope = CoroutineScope(Dispatchers.Unconfined), appContext = RuntimeEnvironment.getApplication(), conversationUuid = "conv-1",
+            messageRepo = mockk<MessageRepository>(relaxed = true) { coEvery { recentChronological(any(), any()) } returns emptyList() },
+            conversationRepo = convRepo,
+            characterRepo = mockk(relaxed = true) { coEvery { getMilestones(any()) } returns emptyList() },
+            offlineMeetingMemoryRepository = mockk(relaxed = true), scheduleDao = mockk(relaxed = true), giftDao = mockk(relaxed = true),
+            apiConfigRepo = mockk(relaxed = true), stickerRepo = mockk(relaxed = true), petRepo = mockk(relaxed = true),
+            petWriteLock = mockk(relaxed = true), petInventoryPromptService = mockk(relaxed = true), calendarReader = mockk(relaxed = true),
+            llmClient = llmClient, vectorMemory = mockk(relaxed = true), memoryService = mockk(relaxed = true),
+            momentChatContextService = mockk(relaxed = true), economicStateService = mockk(relaxed = true), ttsConfigRepo = mockk(relaxed = true),
+            llmForegroundController = mockk(relaxed = true),
+            networkMonitor = mockk { every { isConnected } returns MutableStateFlow(true) },
+            contextLog = mockk(relaxed = true), notificationScheduler = mockk(relaxed = true), momentGenerationService = mockk(relaxed = true),
+            replyDeliverer = replyDeliverer, calendarHandler = mockk(relaxed = true), memoryAnalysisTrigger = mockk(relaxed = true),
+            inSceneRecapCoordinator = mockk(relaxed = true), relationshipAnalysisTrigger = mockk(relaxed = true),
+            meetingDetectionTrigger = mockk(relaxed = true), openLoopDetectionTrigger = mockk(relaxed = true),
+            openLoopRepository = mockk(relaxed = true), promiseRepository = mockk(relaxed = true), promiseToolHandler = mockk(relaxed = true),
+            ourDayRepository = mockk(relaxed = true) { coEvery { injectableForCharacter(any()) } returns emptyList() },
+            meetingAppointmentStore = mockk(relaxed = true),
+            worldBookPromptService = mockk { coEvery { activateForTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns null },
+            worldChatContextProvider = mockk(relaxed = true),
+            errorFlow = MutableStateFlow(null), infoToastFlow = MutableStateFlow(null), isDelivering = MutableStateFlow(false),
+            agentTurnLoop = loop,
+        )
+
+        var step = 0
+        every { llmClient.streamChat(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
+            if (step++ == 0) {
+                flowOf(
+                    StreamToken.ToolCallDelta(ToolCallChunk(0, "r1", "search_past_chat", """{"query":"三点"}""")),
+                    promiseCall,
+                )
+            } else {
+                // 最终步输出空正文且无任何 tool_calls（deferredWrites 来自 step 0）
+                flowOf()
+            }
+        }
+
+        runBlocking { agentEngine.runAssistantTurn(config, character, settings.copy(agentHistoryRecallEnabled = true), userProfile = null, userMessageForEmbed = null) }
+        coVerify(exactly = 0) { llmClient.completion(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 }

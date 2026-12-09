@@ -10,7 +10,7 @@
   html,body { width:100%; height:100%; overflow:hidden; background:#0D1220; touch-action:none;
     font-family:"PingFang SC","Noto Sans SC",-apple-system,sans-serif;
     -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
-  /* D-9 真机实锤修复（2026-08-29·小米14 三屏黑）：「恰好铺满视口」的 WebGL 画布在部分
+  /* D-9 真机实锤修复（2026-08-29·部分高密度真机三屏黑）：「恰好铺满视口」的 WebGL 画布在部分
      Android WebView 上既不被合成上屏、也收不到触摸（模拟器 20 行裸页最小复现同病同解）。
      四边内缩 4px 打破精确等于视口的触发条件；backing 尺寸不动（JS 零改·three 内联样式被
      !important 压住），视觉整体缩 0.4% 不可感、4px 底色边与深夜底同色。勿删勿改回铺满。 */

@@ -4,8 +4,12 @@ import com.situ.aichat.data.local.dao.ApiConfigDao
 import com.situ.aichat.data.local.entity.ApiConfigEntity
 import com.situ.aichat.data.model.ApiProviderType
 import com.situ.aichat.data.model.AudioInputMode
+import com.situ.aichat.data.model.CapabilitySupportState
 import com.situ.aichat.data.model.ThinkingModelMode
 import com.situ.aichat.data.model.ToolCallingMode
+import com.situ.aichat.data.model.ToolDetectionResult
+import com.situ.aichat.data.model.ToolProtocolFamily
+import com.situ.aichat.data.model.ToolSupportLevel
 import com.situ.aichat.data.model.VisionMode
 import com.situ.aichat.data.remote.llm.ApiBalanceService
 import com.situ.aichat.data.remote.llm.CapabilityDetector
@@ -133,5 +137,49 @@ class ApiConfigDetectionGuardTest {
 
         // 名字表 claude-opus-5 的 hasAudioInput=false → 护栏不干预 → 0 原样落库
         coVerify(exactly = 1) { dao.updateAudioDetection(uuid, 0) }
+    }
+
+    @Test
+    fun `思考工具探针429返回UNKNOWN时不覆盖已有thinking结果_基线UNKNOWN整体不覆盖`() = runBlocking {
+        val existingUnsupported = entity("deepseek-reasoner", provider = ApiProviderType.DEEPSEEK, vision = VisionMode.DISABLED)
+            .copy(
+                toolCallingModeRaw = ToolCallingMode.AUTO.raw,
+                thinkingModelModeRaw = ThinkingModelMode.THINKING.raw,
+                detectedToolSupportLevelRaw = ToolSupportLevel.FULL.raw,
+                detectedStreamingToolSupportRaw = CapabilitySupportState.SUPPORTED.raw,
+                detectedThinkingToolSupportRaw = CapabilitySupportState.UNSUPPORTED.raw,
+            )
+        coEvery { dao.getByUuid(uuid) } returns existingUnsupported
+        coEvery { detector.detectToolCallingSupport(any(), true) } returns ToolDetectionResult(
+            level = ToolSupportLevel.FULL,
+            protocolFamily = ToolProtocolFamily.DEEPSEEK,
+            streamingState = CapabilitySupportState.UNKNOWN,
+            thinkingState = CapabilitySupportState.UNKNOWN,
+            summary = "HTTP 429",
+            checkedAt = 123L,
+        )
+
+        repo().runCapabilityDetections(uuid)
+
+        // 已有 SUPPORTED streaming 与 UNSUPPORTED thinking 均须保留，绝不可被瞬时 429 覆盖成 UNKNOWN
+        coVerify(exactly = 1) {
+            dao.updateToolDetection(
+                uuid = uuid,
+                levelRaw = ToolSupportLevel.FULL.raw,
+                familyRaw = ToolProtocolFamily.DEEPSEEK.raw,
+                streamingRaw = CapabilitySupportState.SUPPORTED.raw,
+                thinkingRaw = CapabilitySupportState.UNSUPPORTED.raw,
+                summary = "HTTP 429",
+                checkedAt = 123L,
+            )
+        }
+
+        // 基线 429 返回 level=UNKNOWN 时整条跳过写回，不抹掉已有 FULL
+        coEvery { detector.detectToolCallingSupport(any(), true) } returns ToolDetectionResult.unknown(
+            protocolFamily = ToolProtocolFamily.DEEPSEEK,
+            summary = "baseline 429",
+        )
+        repo().runCapabilityDetections(uuid)
+        coVerify(exactly = 1) { dao.updateToolDetection(any(), any(), any(), any(), any(), any(), any()) }
     }
 }

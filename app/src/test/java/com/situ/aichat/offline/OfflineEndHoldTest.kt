@@ -90,7 +90,8 @@ class OfflineEndHoldTest {
         service(convoRepo, messageRepo).handleEndMeeting("conv1", endAction(), emotionTag = "😌")
 
         coVerify(exactly = 1) { messageRepo.upsert(any()) }
-        coVerify(exactly = 1) { convoRepo.recordLastMessage("conv1", any(), "assistant", any()) }
+        coVerify(exactly = 1) { convoRepo.touchLastMessageDate("conv1", any()) }
+        coVerify(exactly = 0) { convoRepo.recordLastMessage(any(), any(), any(), any()) }
         assertEquals(MessageKind.OFFLINE_END_CARD.raw, card.captured.messageKindRaw)
     }
 

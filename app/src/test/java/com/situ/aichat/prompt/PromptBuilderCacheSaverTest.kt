@@ -9,6 +9,9 @@ import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.local.entity.OpenLoopEntity
 import com.situ.aichat.data.local.entity.OpenLoopType
 import com.situ.aichat.data.local.entity.OurDayEntity
+import com.situ.aichat.data.local.entity.PromiseEntity
+import com.situ.aichat.data.local.entity.PromiseSource
+import com.situ.aichat.data.local.entity.PromiseStatus
 import com.situ.aichat.data.local.entity.ScheduleEventEntity
 import com.situ.aichat.data.local.entity.UserProfileEntity
 import com.situ.aichat.data.model.AppSettings
@@ -20,6 +23,7 @@ import com.situ.aichat.tts.TtsProviderType
 import com.situ.aichat.data.remote.llm.ChatMessageDto
 import com.situ.aichat.prompt.saver.CacheSaverLayout
 import com.situ.aichat.tts.provider.MiniMaxVoiceTagsCapability
+import com.situ.aichat.worldbook.AtDepthInjection
 import com.situ.aichat.worldbook.WorldInfoActivationResult
 import com.situ.aichat.worldbook.WorldInfoDiagnostics
 import org.junit.After
@@ -166,18 +170,21 @@ class PromptBuilderCacheSaverTest {
         worldInfo: WorldInfoActivationResult? = null,
         worldContext: String? = null,
         openLoops: List<OpenLoopEntity> = emptyList(),
+        promises: List<PromiseEntity> = emptyList(),
         todaySchedule: CharacterDailyScheduleEntity? = null,
         todayScheduleEvents: List<ScheduleEventEntity> = emptyList(),
         miniMaxVoiceTagsCapability: MiniMaxVoiceTagsCapability? = null,
         scene: PromptScene = PromptScene.ONLINE_CHAT,
         conversation: ConversationEntity? = null,
         offline: Boolean = false,
+        customHistory: List<MessageEntity>? = null,
+        buildNow: Instant = now,
     ): PromptBuilder.PromptBuildResult {
         val segments = mutableListOf<ContextSegment>()
         val messages = PromptBuilder.buildMessages(
             character = character,
             conversation = conversation,
-            sortedMessages = history(offline),
+            sortedMessages = customHistory ?: history(offline),
             userProfile = profile,
             appSettings = appSettings,
             strings = PromptStrings(RuntimeEnvironment.getApplication()),
@@ -187,11 +194,12 @@ class PromptBuilderCacheSaverTest {
             retrievedMemorySnippets = snippets,
             worldContext = worldContext,
             openLoops = openLoops,
+            promises = promises,
             ourDays = ourDays,
             worldInfo = worldInfo,
             miniMaxVoiceTagsCapability = miniMaxVoiceTagsCapability,
             scene = scene,
-            now = now,
+            now = buildNow,
             segmentSink = segments,
         )
         return PromptBuilder.PromptBuildResult(messages = messages, segments = segments)
@@ -313,21 +321,24 @@ class PromptBuilderCacheSaverTest {
         assertTrue("防重复前移进前缀", sys.contains("【防重复与质量】"))
         assertTrue("通用指令前移进前缀", sys.contains("App 语言"))
         assertTrue("完整反元守卫前移进前缀", sys.contains("绝对禁令"))
-        assertTrue("MiniMax 语气标签教学前移进前缀", result.segments.any { it.name == "语气标签教学" && it.position == ContextSegment.POSITION_PREFIX })
+        assertFalse("MiniMax 语气标签教学绝不前移进前缀", result.segments.any { it.name == "语气标签教学" && it.position == ContextSegment.POSITION_PREFIX })
+        assertTrue("MiniMax 语气标签教学恒留后置分段", result.segments.any { it.name == "语气标签教学" && it.position == ContextSegment.POSITION_SUFFIX })
         assertTrue("完整反元守卫记入前缀分段", result.segments.any { it.name == ANTI_META_SEGMENT_NAME && it.position == ContextSegment.POSITION_PREFIX })
         val prefixTypes = result.segments.filter { it.position == ContextSegment.POSITION_PREFIX }.mapNotNull { it.systemModuleType }.toSet()
         assertTrue(prefixTypes.containsAll(listOf("responseStyle", "chatFormat", "qualityControl", "generalInstructions")))
 
-        // 今日日程仍保留三个状态标签
-        assertTrue("今日日程保留已发生", sys.contains("[✓已发生]"))
-        assertTrue("今日日程保留正在", sys.contains("[▶️正在]"))
-        assertTrue("今日日程保留未来", sys.contains("[⏳未来·尚未发生]"))
+        // 今日日程已迁入 P4 挪位块，不在 messages[0]，且保留三个状态标签
+        assertFalse("今日日程已迁出前缀", sys.contains("[✓已发生]") || sys.contains("煮早餐"))
+        val movedText = result.messages.movedBlock().content.orEmpty()
+        assertTrue("今日日程保留已发生", movedText.contains("[✓已发生]"))
+        assertTrue("今日日程保留正在", movedText.contains("[▶️正在]"))
+        assertTrue("今日日程保留未来", movedText.contains("[⏳未来·尚未发生]"))
 
-        // 末尾守卫卡首段为锁定 2 行精简提醒（+ 活跃工具守卫），不含完整反元守卫和规则卡
+        // 末尾含 MiniMax 语气标签教学卡 + 精简守卫卡 + 现在卡 3 条，不含完整反元守卫和规则卡
         val tailAfterMoved = result.messages.drop(result.messages.lastUserIndex() + 2)
-        assertEquals("末尾仅剩精简守卫卡 + 现在卡两条", 2, tailAfterMoved.size)
-        assertEquals(compactTailExpected, tailAfterMoved[0].content.orEmpty().substringBefore("\n\n"))
-        assertTrue(tailAfterMoved[1].content.orEmpty().contains("<time_context>"))
+        assertEquals("含 MiniMax 教学时末尾为教学卡 + 精简守卫卡 + 现在卡 3 条", 3, tailAfterMoved.size)
+        assertEquals(compactTailExpected, tailAfterMoved[1].content.orEmpty().substringBefore("\n\n"))
+        assertTrue(tailAfterMoved[2].content.orEmpty().contains("<time_context>"))
         assertFalse(tailAfterMoved.all().contains("绝对禁令"))
         assertFalse(tailAfterMoved.all().contains("【回复风格】"))
     }
@@ -483,19 +494,21 @@ class PromptBuilderCacheSaverTest {
             miniMaxVoiceTagsCapability = miniMaxCap,
         )
         val prefixNames = result.segments.filter { it.position == ContextSegment.POSITION_PREFIX }.map { it.name }
+        val suffixNames = result.segments.filter { it.position == ContextSegment.POSITION_SUFFIX }.map { it.name }
         val antiMetaIdx = prefixNames.indexOf(ANTI_META_SEGMENT_NAME)
-        val miniMaxIdx = prefixNames.indexOf("语气标签教学")
-        val scheduleIdx = prefixNames.indexOf("角色日程")
         val momentsIdx = prefixNames.indexOf("朋友圈上下文")
-        assertTrue("应包含语气标签教学、反元守卫、角色日程与朋友圈：$prefixNames", miniMaxIdx >= 0 && antiMetaIdx > miniMaxIdx)
-        assertTrue("动态模块应排在反元守卫之后：$prefixNames", scheduleIdx > antiMetaIdx && momentsIdx > antiMetaIdx)
+        assertFalse("语气标签教学不进前缀：$prefixNames", "语气标签教学" in prefixNames)
+        assertTrue("语气标签教学在后置分段：$suffixNames", "语气标签教学" in suffixNames)
+        assertFalse("角色日程迁入 P4，不进前缀：$prefixNames", "角色日程" in prefixNames)
+        assertTrue("朋友圈动态前缀应排在反元守卫之后：$prefixNames", antiMetaIdx >= 0 && momentsIdx > antiMetaIdx)
 
         // 同步核对 system 文本真实物理序（prefixParts 与 segmentSink 同序）
         val sys = result.messages.first().content.orEmpty()
         val antiMetaPos = sys.indexOf("绝对禁令")
-        val schedulePos = sys.indexOf("看水彩展")
         val momentsPos = sys.indexOf("晚霞照片")
-        assertTrue("system 正文内反元守卫必须位于日程与朋友圈之前", antiMetaPos in 0 until schedulePos && antiMetaPos < momentsPos)
+        assertTrue("system 正文内反元守卫必须位于朋友圈之前", antiMetaPos in 0 until momentsPos)
+        assertFalse("角色日程内容不在前缀", sys.contains("看水彩展"))
+        assertTrue("角色日程内容在 P4 挪位块", result.messages.movedBlock().content.orEmpty().contains("看水彩展"))
     }
 
     // MARK: - E16 语音通话 / 线下见面
@@ -569,5 +582,156 @@ class PromptBuilderCacheSaverTest {
         } finally {
             db.close()
         }
+    }
+
+    // MARK: - 卷一 T1-1 / T1-2 / T1-6
+
+    @Test
+    fun `T1_1_MiniMax语气标签翻转时前缀与历史逐字节不变_教学恒留后置`() {
+        val voiceCap = MiniMaxVoiceTagsCapability(
+            providerType = TtsProviderType.MINIMAX,
+            modelName = "speech-2.8-hd",
+            characterHasRemoteVoice = true,
+            userToggleEnabled = true,
+            isVoiceMode = true,
+            isOfflineMode = false,
+        )
+        val textCap = voiceCap.copy(isVoiceMode = false)
+        assertTrue(voiceCap.shouldInjectTagsHint)
+        assertFalse(textCap.shouldInjectTagsHint)
+
+        val voiceTurn = build(settings(saver = true), miniMaxVoiceTagsCapability = voiceCap)
+        val textTurn = build(settings(saver = true), miniMaxVoiceTagsCapability = textCap)
+
+        assertEquals("messages[0] 静态前缀逐字节相同", textTurn.messages.first(), voiceTurn.messages.first())
+        val lastUserIdx = voiceTurn.messages.lastUserIndex()
+        assertEquals("全部历史消息逐字节相同", textTurn.messages.subList(1, lastUserIdx + 1), voiceTurn.messages.subList(1, lastUserIdx + 1))
+        assertTrue("语音轮教学落在后置区", voiceTurn.segments.any { it.name == "语气标签教学" && it.position == ContextSegment.POSITION_SUFFIX })
+        assertFalse("语音轮教学绝不入前缀", voiceTurn.segments.any { it.name == "语气标签教学" && it.position == ContextSegment.POSITION_PREFIX })
+        assertFalse("文字轮不注入教学", textTurn.segments.any { it.name == "语气标签教学" })
+    }
+
+    @Test
+    fun `T1_2_日程跨时段与约定增删时前缀逐字节不变_关闭智能缓存回归原位`() {
+        val sched = CharacterDailyScheduleEntity(uuid = "s1", characterUuid = "c1", date = at(0, 0), generatedAt = at(8, 0))
+        val events = listOf(
+            ScheduleEventEntity("e1", "s1", at(21, 0), at(21, 30), "晚上", "书桌", "画插画"),
+            ScheduleEventEntity("e2", "s1", at(21, 45), at(22, 30), "晚上", "阳台", "吹风听歌"),
+        )
+        val p1 = PromiseEntity(
+            uuid = "pr1", characterUuid = "c1", content = "周六一起去海边看日出",
+            statusRaw = PromiseStatus.OPEN, sourceRaw = PromiseSource.CHAT,
+            createdAtMillis = at(9, 0), updatedAtMillis = at(9, 0),
+        )
+        val p2 = PromiseEntity(
+            uuid = "pr2", characterUuid = "c1", content = "下周帮忙挑新相机",
+            statusRaw = PromiseStatus.OPEN, sourceRaw = PromiseSource.CHAT,
+            createdAtMillis = at(10, 0), updatedAtMillis = at(10, 0),
+        )
+
+        val r1 = build(
+            settings(saver = true),
+            todaySchedule = sched,
+            todayScheduleEvents = events,
+            promises = listOf(p1),
+            buildNow = LocalDateTime.of(2026, 9, 28, 21, 20).atZone(zone).toInstant(),
+        )
+        val r2 = build(
+            settings(saver = true),
+            todaySchedule = sched,
+            todayScheduleEvents = events,
+            promises = listOf(p1, p2),
+            buildNow = LocalDateTime.of(2026, 9, 28, 22, 0).atZone(zone).toInstant(),
+        )
+
+        assertEquals("跨日程边界 + 增删约定后 messages[0] 必须逐字节完全一致", r1.messages.first().content, r2.messages.first().content)
+        assertFalse("前缀不含【我们的约定】", r2.messages.first().content.orEmpty().contains("【我们的约定】"))
+        assertFalse("前缀不含日程事件", r2.messages.first().content.orEmpty().contains("吹风听歌"))
+        val moved2 = r2.messages.movedBlock().content.orEmpty()
+        assertTrue("约定进入 P4", moved2.contains("【我们的约定】") && moved2.contains("下周帮忙挑新相机"))
+        assertTrue("日程进入 P4", moved2.contains("吹风听歌"))
+        assertTrue("约定顺序排在召回片段之前（2.5 -> 3）", moved2.indexOf("【我们的约定】") < moved2.indexOf("## 与当前话题相关的历史对话片段"))
+
+        // 关闭智能缓存：回归前缀原位
+        val off = build(
+            settings(saver = false),
+            todaySchedule = sched,
+            todayScheduleEvents = events,
+            promises = listOf(p1),
+        )
+        val offSys = off.messages.first().content.orEmpty()
+        assertTrue("关开关时【我们的约定】回归前缀", offSys.contains("【我们的约定】"))
+        assertTrue("关开关时日程回归前缀", offSys.contains("画插画"))
+    }
+
+    @Test
+    fun `T1_6_开智能缓存时atDepth落P4之后不插历史中段_关智能缓存保持原插队行为`() {
+        val wiAtDepth = WorldInfoActivationResult(
+            before = "",
+            after = "",
+            suffix = "",
+            atDepth = listOf(
+                AtDepthInjection(depth = 1, role = 2, content = "深度1助手注记"),
+                AtDepthInjection(depth = 0, role = 0, content = "深度0系统注记"),
+            ),
+            newTimedStates = emptyList(),
+            expiredTimedStates = emptyList(),
+            diagnostics = WorldInfoDiagnostics(emptyList(), emptyList(), emptyList(), 0, 0),
+        )
+        val h1 = history(false)
+        val h2 = h1 + listOf(
+            MessageEntity(messageUUID = "a2", conversationUuid = "conv1", roleRaw = "assistant", content = "早点休息", timestamp = at(21, 41)),
+            MessageEntity(messageUUID = "u2", conversationUuid = "conv1", roleRaw = "user", content = "好呀", timestamp = at(21, 42)),
+        )
+
+        val on1 = build(settings(saver = true), worldInfo = wiAtDepth, customHistory = h1).messages
+        val on2 = build(settings(saver = true), worldInfo = wiAtDepth, customHistory = h2).messages
+
+        // 历史区无任何 @depth 插队，on1 的历史切片（0..lastUserIdx）与 on2 的前缀完全一致（除最后一条 user 时间标记外）
+        val on1LastUser = on1.lastUserIndex()
+        assertFalse("开启智能缓存时历史区不含 @depth", on1.subList(0, on1LastUser + 1).any { it.content.orEmpty().contains("深度") })
+        assertFalse("历史增长后历史区仍不含 @depth", on2.subList(0, on2.lastUserIndex() + 1).any { it.content.orEmpty().contains("深度") })
+        // P4 之后紧跟 depth 降序的两条 @depth，且保留原 role
+        val afterP4 = on1.drop(on1LastUser + 2)
+        assertEquals("assistant", afterP4[0].role)
+        assertEquals("深度1助手注记", afterP4[0].content)
+        assertEquals("system", afterP4[1].role)
+        assertEquals("深度0系统注记", afterP4[1].content)
+
+        // 关闭智能缓存：depth=1 插在最后一条历史（u1）之前
+        val off = build(settings(saver = false), worldInfo = wiAtDepth, customHistory = h1).messages
+        val offLastUser = off.lastUserIndex()
+        assertEquals("深度1助手注记", off[offLastUser - 1].content)
+        assertEquals("assistant", off[offLastUser - 1].role)
+        assertEquals("深度0系统注记", off[offLastUser + 1].content)
+        assertEquals("system", off[offLastUser + 1].role)
+    }
+
+    @Test
+    fun `T1_3_约定迁入P4时同轮OpenLoop子串去重仍生效不双呈现`() {
+        val promise = PromiseEntity(
+            uuid = "pr1", characterUuid = "c1", content = "周六一起去当代美术馆看画展",
+            statusRaw = PromiseStatus.OPEN, sourceRaw = PromiseSource.CHAT,
+            createdAtMillis = at(9, 0), updatedAtMillis = at(9, 0),
+        )
+        val duplicateLoop = OpenLoopEntity(
+            uuid = "olDup", conversationUuid = "conv1", characterUuid = "c1",
+            content = "一起去当代美术馆看画展", typeRaw = OpenLoopType.PROMISE_CHAR,
+            dueAt = now.toEpochMilli() - 60_000L, createdAt = at(8, 0),
+        )
+        val distinctLoop = OpenLoopEntity(
+            uuid = "olKeep", conversationUuid = "conv1", characterUuid = "c1",
+            content = "阿远明早要去做牙科复查", typeRaw = OpenLoopType.USER_EVENT,
+            dueAt = now.toEpochMilli() - 60_000L, createdAt = at(8, 5),
+        )
+        val res = build(
+            settings(saver = true),
+            promises = listOf(promise),
+            openLoops = listOf(duplicateLoop, distinctLoop),
+        )
+        val moved = res.messages.movedBlock().content.orEmpty()
+        assertTrue("约定迁入 P4", moved.contains("【我们的约定】") && moved.contains("周六一起去当代美术馆看画展"))
+        assertTrue("不重复的惦记仍保留", moved.contains("阿远明早要去做牙科复查"))
+        assertEquals("相同事件绝不双呈现（只出现一次在约定中）", 1, moved.split("一起去当代美术馆看画展").size - 1)
     }
 }

@@ -61,6 +61,7 @@ class WorldNotifyService @Inject constructor(
 
     /** 邀请成功后排「TA 到达你的城」闹钟（§3.1·[WorldTravelService] 事务外挂钩·文案兜底不被 worker 路径消费）。 */
     suspend fun onVisitInvited(characterUuid: String, arriveAtMs: Long) {
+        if (!settingsRepository.getAppSettings().worldSystemEnabled) return
         val state = worldDao.getState() ?: return
         val character = characterDao.getByUuid(characterUuid) ?: return
         val row = worldDao.getTravel(characterUuid) ?: return
@@ -71,6 +72,7 @@ class WorldNotifyService @Inject constructor(
 
     /** 出发成功后排「你到达目的地」闹钟（§3.1·[WorldTravelService] 事务外挂钩）。 */
     suspend fun onUserDeparted(arriveAtMs: Long) {
+        if (!settingsRepository.getAppSettings().worldSystemEnabled) return
         val state = worldDao.getState() ?: return
         val row = worldDao.getTravel(WorldIds.USER_ID) ?: return
         val text = arrivalText(isUserLeg = true, characterName = null, cityName = cityNameOf(state, row.toCityId))
@@ -85,11 +87,30 @@ class WorldNotifyService @Inject constructor(
      * fire 时八道门读当下档位（重烤无条件·契约 §15 决策 33 语义不变）。**纯读 + 排闹钟**：绝不生成/修改 travel 行、绝不写库。
      */
     suspend fun rescheduleArrivals(nowMs: Long) {
+        if (!settingsRepository.getAppSettings().worldSystemEnabled) {
+            cancelAllPendingAlarmsAndNotifications()
+            return
+        }
         for (row in worldDao.getAllTravels()) {
             if (row.arriveAt <= nowMs) continue
             if (row.ownerId == WorldIds.USER_ID) onUserDeparted(row.arriveAt)
             else onVisitInvited(row.ownerId, row.arriveAt)
         }
+    }
+
+    /** 关闭世界总开关即时清理全部待发世界闹钟与通知（卷四 §3.3·零删表·重开可重烤未过期在途闹钟）。 */
+    suspend fun cancelAllPendingAlarmsAndNotifications() {
+        alarmScheduler.cancel(NotifierWorld.REQUEST_KEY_USER_ARRIVAL)
+        NotifierWorld.cancelArrival(context, NotifierWorld.REQUEST_KEY_USER_ARRIVAL)
+        val travels = runCatching { worldDao.getAllTravels() }.getOrDefault(emptyList())
+        for (row in travels) {
+            if (row.ownerId != WorldIds.USER_ID) {
+                val key = NotifierWorld.REQUEST_KEY_VISIT_PREFIX + row.ownerId
+                alarmScheduler.cancel(key)
+                NotifierWorld.cancelArrival(context, key)
+            }
+        }
+        NotifierWorld.cancelSummary(context)
     }
 
     /** 回 app 撤合并摘要（§3.5·[WorldLinkRunner] 前台通行证 step 0.5·回 app 即撤）。 */
@@ -105,8 +126,10 @@ class WorldNotifyService @Inject constructor(
         val isUserLeg = leg.first
         val characterUuid = leg.second
 
-        // 门 1 全局开关。
+        // 门 0 世界系统总开关（卷四 §3.3）。
         val settings = settingsRepository.appSettings.first()
+        if (!settings.worldSystemEnabled) return skip("门0 世界系统关")
+        // 门 1 全局开关。
         if (!settings.notificationsEnabled) return skip("门1 全局通知关")
         // 门 2 档位（决策 33）。
         if (!WorldNotifyRules.tierAllows(settings.worldNotificationTier, isUserLeg)) return skip("门2 档位·tier=${settings.worldNotificationTier} userLeg=$isUserLeg")

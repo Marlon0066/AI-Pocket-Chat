@@ -22,6 +22,7 @@ import java.time.format.DateTimeFormatter
  * 上层（[com.situ.aichat.ui.chat.ChatViewModel]）回「暂不支持」。提示词也只广告事件类（[buildAwarenessPrompt]）。
  */
 enum class CalendarActionType(val raw: String) {
+    @SerialName("list_events") LIST_EVENTS("list_events"),
     @SerialName("create_event") CREATE_EVENT("create_event"),
     @SerialName("create_reminder") CREATE_REMINDER("create_reminder"),
     @SerialName("update_event") UPDATE_EVENT("update_event"),
@@ -44,6 +45,9 @@ data class CalendarAction(
     val dueDate: String? = null,
     val notes: String? = null,
     val location: String? = null,
+    /** 查询范围起止日期 YYYY-MM-DD（list_events 用）。 */
+    @SerialName("date_from") val dateFrom: String? = null,
+    @SerialName("date_to") val dateTo: String? = null,
 ) {
     /** 是否为事件类操作（vs 提醒类）。安卓只执行事件类。 */
     val isEventAction: Boolean
@@ -72,6 +76,7 @@ data class CalendarAction(
     /** 操作动词。 */
     val actionVerb: String
         get() = when (action) {
+            CalendarActionType.LIST_EVENTS -> "查询"
             CalendarActionType.CREATE_EVENT, CalendarActionType.CREATE_REMINDER -> "创建"
             CalendarActionType.UPDATE_EVENT, CalendarActionType.UPDATE_REMINDER -> "修改"
             CalendarActionType.DELETE_EVENT, CalendarActionType.DELETE_REMINDER -> "删除"
@@ -113,26 +118,27 @@ data class CalendarAction(
         // coerceInputValues：`"title": null` → 默认 ""（等价 iOS decodeIfPresent ?? ""）；未知 action 枚举仍抛错 → 上层跳过。
         private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
 
-        /** 结构化工具调用定义（1:1 iOS CalendarAction.toolDefinitions）：单个 calendar_action 工具。 */
+        /** 结构化工具调用定义：支持范围查询（list_events）与事件增删改（create/update/delete_event）。 */
         val toolDefinitions: List<ToolDefinitionDto> = listOf(
             ToolDefinitionDto(
                 type = "function",
                 function = FunctionDefinitionDto(
                     name = "calendar_action",
-                    description = "Manage the user's calendar events and reminders. Supports creating, updating, and deleting events and reminders, as well as completing reminders. Update, delete, and complete actions require a ref ID such as #E1 or #R1.",
+                    description = "Query and manage the user's phone calendar events. Supports listing events for any date range (list_events), and creating, updating, or deleting events. For dates beyond the injected recent list, call list_events first to check conflicts and obtain ref IDs (such as #E1) required for update_event and delete_event.",
                     parameters = FunctionParametersDto(
                         type = "object",
                         properties = linkedMapOf(
-                            "action" to ParameterPropertyDto("string", "Action type", CalendarActionType.entries.map { it.raw }),
-                            "title" to ParameterPropertyDto("string", "The title of the event or reminder"),
-                            "ref" to ParameterPropertyDto("string", "Reference ID, such as #E1 or #R1 (required for update, delete, and complete)"),
-                            "startDate" to ParameterPropertyDto("string", "Event start time in ISO 8601 format"),
+                            "action" to ParameterPropertyDto("string", "Action type", listOf("list_events", "create_event", "update_event", "delete_event")),
+                            "title" to ParameterPropertyDto("string", "The title of the event (required for create_event)"),
+                            "ref" to ParameterPropertyDto("string", "Reference ID, such as #E1 (required for update_event and delete_event)"),
+                            "startDate" to ParameterPropertyDto("string", "Event start time in ISO 8601 format (required for create_event)"),
                             "endDate" to ParameterPropertyDto("string", "Event end time in ISO 8601 format"),
-                            "dueDate" to ParameterPropertyDto("string", "Reminder due time in ISO 8601 format"),
+                            "date_from" to ParameterPropertyDto("string", "Inclusive start date YYYY-MM-DD for list_events (defaults to today)"),
+                            "date_to" to ParameterPropertyDto("string", "Inclusive end date YYYY-MM-DD for list_events (defaults to 7 days from date_from, max 31 days)"),
                             "notes" to ParameterPropertyDto("string", "Notes"),
-                            "location" to ParameterPropertyDto("string", "Location (events only)"),
+                            "location" to ParameterPropertyDto("string", "Location"),
                         ),
-                        required = listOf("action", "title"),
+                        required = listOf("action"),
                     ),
                 ),
             ),
@@ -152,10 +158,22 @@ data class CalendarAction(
             upcomingEvents: String?,
             userName: String,
             toolCallingEnabled: Boolean,
+            isOfflineMode: Boolean = false,
+            isVoiceCall: Boolean = false,
         ): String {
-            if (!calendarIntegrationEnabled) return ""
-            val events = upcomingEvents?.trim()?.takeIf { it.isNotEmpty() } ?: return ""
+            if (!calendarIntegrationEnabled || isOfflineMode || isVoiceCall) return ""
             val user = userName
+            val events = upcomingEvents?.trim()?.takeIf { it.isNotEmpty() }
+            if (events == null) {
+                if (toolCallingEnabled) return ""
+                return buildString {
+                    append("【日历操作】\n")
+                    append("当${user}需要你帮忙创建日历事件时，在回复末尾追加一条操作指令。\n")
+                    append("支持的操作：\n")
+                    append("[CALENDAR_ACTION]{\"action\":\"create_event\",\"title\":\"标题\",\"startDate\":\"ISO日期\",\"endDate\":\"ISO日期\",\"notes\":\"备注\",\"location\":\"地点\"}[/CALENDAR_ACTION]\n")
+                    append("规则：只在${user}明确要求时才操作，不要主动操作；日期用 ISO 8601 格式。这些标签由系统解析，${user}看不到原始格式。")
+                }
+            }
             return buildString {
                 append("【${user}的日程】\n")
                 append("以下是${user}近期的日程安排，方括号里的 [#E1] 是引用编号。你可以在合适的时机自然地提及")
@@ -172,7 +190,7 @@ data class CalendarAction(
                 if (!toolCallingEnabled) {
                     append("\n\n")
                     append("【日历操作】\n")
-                    append("当${user}需要你帮忙管理日历事件时，在回复末尾、[mood:…] 标签之前，追加一条操作指令。用上面列表里的编号（如 #E1）引用已有事件。\n")
+                    append("当${user}需要你帮忙管理日历事件时，在回复末尾追加一条操作指令。用上面列表里的编号（如 #E1）引用已有事件。\n")
                     append("支持的操作：\n")
                     append("[CALENDAR_ACTION]{\"action\":\"create_event\",\"title\":\"标题\",\"startDate\":\"ISO日期\",\"endDate\":\"ISO日期\",\"notes\":\"备注\",\"location\":\"地点\"}[/CALENDAR_ACTION]\n")
                     append("[CALENDAR_ACTION]{\"action\":\"update_event\",\"ref\":\"#E1\",\"title\":\"新标题\",\"startDate\":\"新时间\"}[/CALENDAR_ACTION]\n")

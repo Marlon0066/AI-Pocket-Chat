@@ -51,6 +51,7 @@ import com.situ.aichat.ui.liuli.page.LiuliMenuRow
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
 import com.situ.aichat.ui.liuli.page.liuliTouchHeight
 import com.situ.aichat.ui.settings.ModelCatalogUiState
+import com.situ.aichat.ui.settings.resolveCatalogErrorText
 import com.situ.aichat.ui.settings.knownCapabilityTags
 
 private val EYE_BUTTON = LiuliPageGeometry.stepperButton
@@ -153,7 +154,7 @@ internal fun LiuliModelInputRow(
             model = model,
             modifier = Modifier.padding(start = LiuliPageGeometry.groupPadH, end = LiuliPageGeometry.groupPadH, bottom = 10.dp),
         )
-        catalogState.error?.let { err ->
+        resolveCatalogErrorText(catalogState)?.let { err ->
             Text(
                 text = err,
                 style = AppTypography.caption,

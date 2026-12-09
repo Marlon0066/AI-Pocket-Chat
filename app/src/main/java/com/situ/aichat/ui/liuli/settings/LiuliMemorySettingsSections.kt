@@ -55,6 +55,7 @@ import com.situ.aichat.ui.liuli.page.LiuliGroup
 import com.situ.aichat.ui.liuli.page.LiuliInfoNote
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
 import com.situ.aichat.ui.liuli.page.LiuliSliderRow
+import com.situ.aichat.ui.liuli.page.LiuliToggleRow
 import com.situ.aichat.ui.settings.MemoryPreset
 import com.situ.aichat.ui.settings.MemoryTriggerPreview
 import com.situ.aichat.ui.settings.descRes
@@ -75,10 +76,15 @@ data class LiuliMemoryCallbacks(
     val onSetVectorThreshold: (Int) -> Unit,
     val onSetMeetingMemoryInjectCount: (Int) -> Unit = {},
     val onSetMeetingMemoryMaxLength: (Int) -> Unit = {},
+    val onSetAgentHistoryRecallEnabled: (Boolean) -> Unit = {},
 )
 
 @Composable
-internal fun ColumnScope.liuliMemoryParamGroups(s: AppSettings, callbacks: LiuliMemoryCallbacks) {
+internal fun ColumnScope.liuliMemoryParamGroups(
+    s: AppSettings,
+    callbacks: LiuliMemoryCallbacks,
+    chatSupportsFullTools: Boolean = false,
+) {
     val activePreset = MemoryPreset.detectOrNull(s)
     var drawerExpanded by rememberSaveable { mutableStateOf(false) }
     val reduceMotion = rememberReduceMotion()
@@ -102,6 +108,41 @@ internal fun ColumnScope.liuliMemoryParamGroups(s: AppSettings, callbacks: Liuli
                     callbacks.onApplyPreset(preset)
                 },
             )
+        }
+    }
+
+    LiuliGroup(modifier = Modifier.padding(bottom = LiuliPageGeometry.groupGap)) {
+        LiuliToggleRow(
+            title = stringResource(R.string.mem_agent_recall_title),
+            subtitle = stringResource(R.string.mem_agent_recall_subtitle),
+            checked = s.agentHistoryRecallEnabled,
+            onCheckedChange = callbacks.onSetAgentHistoryRecallEnabled,
+            divider = false,
+        )
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            if (chatSupportsFullTools) {
+                Icon(
+                    imageVector = AppActionIcons.Check,
+                    contentDescription = null,
+                    tint = colors.status.onSuccess,
+                    modifier = Modifier.size(14.dp).padding(top = 2.dp),
+                )
+                Text(
+                    text = stringResource(R.string.mem_agent_recall_model_ok),
+                    style = AppTypography.caption,
+                    color = colors.status.onSuccess,
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.mem_agent_recall_model_warn),
+                    style = AppTypography.caption,
+                    color = colors.status.onWarning,
+                )
+            }
         }
     }
 

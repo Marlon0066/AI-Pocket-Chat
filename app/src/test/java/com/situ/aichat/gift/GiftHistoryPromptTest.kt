@@ -172,4 +172,78 @@ class GiftHistoryPromptTest {
         assertTrue(r.contains("珍珠奶茶"))
         assertFalse(r.contains("关东煮"))
     }
+
+    // MARK: - renderForAgentTool（T1-3 脱敏与过滤红线）
+
+    @Test fun renderForAgentTool_sanitizes_sensitive_fields_and_filters_by_query() {
+        val longNote = "这是一段很长的手工卡片正文".repeat(10)
+        val g1 = GiftRecordEntity(
+            uuid = "g1",
+            timestamp = daysAgo(1),
+            giftItemId = "diy_card",
+            pricePaid = 54321,
+            isDIY = true,
+            diyTitle = "星空明信片",
+            diyContent = longNote,
+            diyImagePath = "/private/gift_diy/hidden_img.jpg",
+            senderMessage = "愿你每天开心",
+            reactionText = "收好啦",
+            affinityGain = 9999,
+            relationshipImpactJSON = """{"trust":666}""",
+        )
+        val g2 = rec("gift_boba_tea", 15, 2)
+        val matched = GiftHistoryPromptService.renderForAgentTool(
+            userToChar = listOf(g1, g2),
+            charToUser = emptyList(),
+            now = now,
+            userName = user,
+            query = "明信片",
+            limit = 5,
+            zone = zone,
+        )
+        assertTrue(matched.contains("<gift_history>"))
+        assertTrue(matched.contains("【相关礼物明细（匹配「明信片」）】"))
+        assertTrue(matched.contains("星空明信片[手作]"))
+        assertTrue(matched.contains("附言:愿你每天开心"))
+        assertTrue(matched.contains("反应:收好啦"))
+        assertTrue("长正文应截断带省略号", matched.contains("…"))
+        assertFalse("严禁输出 pricePaid", matched.contains("54321"))
+        assertFalse("严禁输出 affinityGain", matched.contains("9999"))
+        assertFalse("严禁输出 relationshipImpactJSON", matched.contains("trust") || matched.contains("666"))
+        assertFalse("严禁输出 diyImagePath", matched.contains("hidden_img"))
+
+        val fallback = GiftHistoryPromptService.renderForAgentTool(
+            userToChar = listOf(g1, g2),
+            charToUser = emptyList(),
+            now = now,
+            userName = user,
+            query = "未命中词",
+            limit = 2,
+            zone = zone,
+        )
+        assertTrue(fallback.contains("未找到包含「未命中词」的礼物记录，以下是最近礼物明细："))
+        assertTrue(fallback.contains("珍珠奶茶"))
+    }
+
+    @Test fun renderForAgentTool_uses_consistent_timezone_between_summary_and_details() {
+        // UTC 2026-04-22 17:00 = Asia/Shanghai 2026-04-23 01:00（东八区已跨午夜）
+        // giftTs: UTC 2026-04-22 15:00 = Asia/Shanghai 2026-04-22 23:00
+        // 在 Asia/Shanghai 下为「昨天」，在 UTC 下为「今天」——汇总与明细必须严格一致！
+        val utcZone = ZoneId.of("UTC")
+        val shZone = ZoneId.of("Asia/Shanghai")
+        val nowCross = ZonedDateTime.of(2026, 4, 22, 17, 0, 0, 0, utcZone).toInstant().toEpochMilli()
+        val giftTs = ZonedDateTime.of(2026, 4, 22, 15, 0, 0, 0, utcZone).toInstant().toEpochMilli()
+        val g = GiftRecordEntity(
+            uuid = "tz1", timestamp = giftTs, giftItemId = "gift_boba_tea",
+            pricePaid = 20, senderMessage = "趁热喝",
+        )
+
+        val shOut = GiftHistoryPromptService.renderForAgentTool(listOf(g), emptyList(), nowCross, user, limit = 5, zone = shZone)
+        assertTrue("东八区汇总应为昨天: $shOut", shOut.contains("珍珠奶茶(昨天)"))
+        assertTrue("东八区明细应为昨天: $shOut", shOut.contains("- 昨天 · ${user}送你 · 珍珠奶茶"))
+
+        val utcOut = GiftHistoryPromptService.renderForAgentTool(listOf(g), emptyList(), nowCross, user, limit = 5, zone = utcZone)
+        assertTrue("UTC 汇总应为今天: $utcOut", utcOut.contains("珍珠奶茶(今天)"))
+        assertTrue("UTC 明细应为今天: $utcOut", utcOut.contains("- 今天 · ${user}送你 · 珍珠奶茶"))
+    }
 }

@@ -294,4 +294,52 @@ class DirtyMessageDetectorTest {
         ).single()
         assertEquals(DirtyMessageDetector.Reason.WORLD_CONTEXT_REPEAT, detect(line))
     }
+
+    // MARK: - T1-12（卷一 §7 · E13）：新增 XML / 卡片 [系统记录 / 最近几天日程检测 + 宠物状态与普通句防误杀
+
+    @Test
+    fun t1_12_detectsGiftRedPacketFutureMeetingSystemRecordsXmlAndRecentDays() {
+        assertEquals(
+            DirtyMessageDetector.Reason.SYSTEM_RECORD_LABEL,
+            detect("[系统记录：阿哲送出礼物 | 名称=手工围巾 | 分量=贴心]"),
+        )
+        assertEquals(
+            DirtyMessageDetector.Reason.SYSTEM_RECORD_LABEL,
+            detect("[系统记录：发出红包 | 节日=七夕 | 祝福=「平安喜乐」]"),
+        )
+        assertEquals(
+            DirtyMessageDetector.Reason.SYSTEM_RECORD_LABEL,
+            detect("[系统记录：向阿哲提出了未来见面的约定 | 时间=周六 | 活动=看展]"),
+        )
+        assertEquals(
+            DirtyMessageDetector.Reason.SYSTEM_RECORD_LABEL,
+            detect("[系统记录：和阿哲确认是否把约定从周六改到周日]"),
+        )
+        assertEquals(
+            DirtyMessageDetector.Reason.SYSTEM_RECORD_LABEL,
+            detect("[系统记录：和阿哲确认是否取消约定]"),
+        )
+        assertEquals(
+            DirtyMessageDetector.Reason.XML_METADATA_REPEAT,
+            detect("<gift_history>\n收到围巾\n</gift_history>"),
+        )
+        assertEquals(
+            DirtyMessageDetector.Reason.XML_METADATA_REPEAT,
+            detect("<economic_state>宽裕从容</economic_state>"),
+        )
+        assertEquals(
+            DirtyMessageDetector.Reason.XML_METADATA_REPEAT,
+            detect("<time_context>2026-12-08</time_context>"),
+        )
+        assertEquals(
+            DirtyMessageDetector.Reason.SCHEDULE_LIST_REPEAT,
+            detect("【你最近几天的日子】\n昨天：去公园散步"),
+        )
+
+        // 严守负向锁：[宠物状态]、【待见约定】、[刚结束的这次见面片段]、普通自然语言均绝不误杀
+        assertNull("[宠物状态] 绝不触发检测器", detect("[宠物状态]\n你和阿哲一起养了一只宠物"))
+        assertNull("【待见约定】绝不触发检测器", detect("【待见约定】\n你和阿哲约好了明天看展"))
+        assertNull("无 marker 的 [系统记录] 普通句不误杀", detect("[系统记录] 普通句子"))
+        assertNull("普通自然语言提到礼物红包不误杀", detect("谢谢你今天送出礼物和发出红包呀"))
+    }
 }

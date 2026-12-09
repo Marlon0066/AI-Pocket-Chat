@@ -47,7 +47,7 @@ class LogFriendlyCopyTest {
     }
 
     @Test
-    fun toolLabels_coverAll6RealToolsAndReturnNullForUnknown() {
+    fun toolLabels_coverAll8RealToolsAndReturnNullForUnknown() {
         val realTools = listOf(
             "record_promise",
             "resolve_promise",
@@ -55,12 +55,18 @@ class LogFriendlyCopyTest {
             "calendar_action",
             "suggest_offline_meeting",
             "end_offline_meeting",
+            "search_past_chat",
+            "view_image",
+            "get_life_context",
         )
         for (tool in realTools) {
             val res = LogFriendlyCopy.toolLabelRes(tool)
             assertNotNull("工具 $tool 缺少友好名映射", res)
             assertNotEquals(0, res!!)
         }
+        assertEquals(R.string.slog_tool_search_past_chat, LogFriendlyCopy.toolLabelRes("search_past_chat"))
+        assertEquals(R.string.slog_tool_view_image, LogFriendlyCopy.toolLabelRes("view_image"))
+        assertEquals(R.string.slog_tool_get_life_context, LogFriendlyCopy.toolLabelRes("get_life_context"))
         assertNull(LogFriendlyCopy.toolLabelRes("unknown_tool"))
     }
 

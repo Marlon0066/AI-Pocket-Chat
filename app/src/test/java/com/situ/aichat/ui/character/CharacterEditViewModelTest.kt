@@ -52,13 +52,16 @@ class CharacterEditViewModelTest {
     @After
     fun tearDown() = unmockkObject(NotificationTemplateWorker.Companion)
 
-    private fun buildCreateVm(): CharacterEditViewModel {
+    private fun buildCreateVm(worldOn: Boolean = true): CharacterEditViewModel {
         membershipService = mockk(relaxed = true)
         worldBookRepo = mockk(relaxed = true)
+        val settingsRepo = mockk<SettingsRepository>(relaxed = true) {
+            coEvery { getAppSettings() } returns AppSettings(worldSystemEnabled = worldOn)
+        }
         return CharacterEditViewModel(
             characterRepo = mockk(relaxed = true),
             conversationRepo = mockk(relaxed = true),
-            settingsRepo = mockk(relaxed = true),
+            settingsRepo = settingsRepo,
             currencyService = mockk(relaxed = true),
             economyMaintenance = mockk(relaxed = true),
             ttsConfigRepo = mockk(relaxed = true),
@@ -172,5 +175,14 @@ class CharacterEditViewModelTest {
         )
         idle()
         assertEquals("编辑既有角色不应预填示例对话", "", vm.state.value.exampleDialogues)
+    }
+
+    @Test
+    fun `卷四_E14_世界关闭态恢复joinWorld为true草稿保存绝不调join`() {
+        val vm = buildCreateVm(worldOn = false)
+        vm.update { it.copy(name = "苏晚", joinWorld = true) }
+        vm.save {}
+        idle()
+        coVerify(exactly = 0) { membershipService.join(any(), any()) }
     }
 }

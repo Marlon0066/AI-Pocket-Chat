@@ -10,6 +10,7 @@ import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.worldbook.WorldBookVectorService
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
@@ -48,7 +49,7 @@ class StoryWorldInfoSplitTest {
         worldBookDao = mockk()
         worldBookVectorService = mockk()
         settingsRepository = mockk()
-        coEvery { settingsRepository.getAppSettings() } returns AppSettings()
+        coEvery { settingsRepository.getAppSettings() } returns AppSettings(worldSystemEnabled = true)
         coEvery { worldBookVectorService.matchedEntryUuids(any(), any(), any()) } returns emptySet()
         service = StoryWorldInfoService(worldBookDao, worldBookVectorService, settingsRepository)
     }
@@ -135,5 +136,27 @@ class StoryWorldInfoSplitTest {
         val noBooks = service.buildSplitWorldInfo(story, roles, null, null)
         assertNull(noBooks.staticConstant)
         assertNull(noBooks.dynamicTriggered)
+    }
+
+    @Test
+    fun worldSystemDisabled_usesIgnoringWorldDaoQuery() = runBlocking {
+        coEvery { settingsRepository.getAppSettings() } returns AppSettings(worldSystemEnabled = false)
+        coEvery { worldBookDao.activeBooksForCharacterIgnoringWorld("char-1") } returns listOf(book)
+        coEvery { worldBookDao.entriesForBooks(listOf("book-1")) } returns listOf(
+            WorldBookEntryEntity(
+                uuid = "e-const",
+                bookUuid = "book-1",
+                uid = 1,
+                constant = true,
+                enabled = true,
+                content = "关闭期常驻设定",
+            ),
+        )
+
+        val split = service.buildSplitWorldInfo(story, roles, null, null)
+        assertNotNull(split.staticConstant)
+        assertTrue(split.staticConstant!!.contains("关闭期常驻设定"))
+        coVerify(exactly = 1) { worldBookDao.activeBooksForCharacterIgnoringWorld("char-1") }
+        coVerify(exactly = 0) { worldBookDao.activeBooksForCharacter("char-1") }
     }
 }

@@ -6,6 +6,7 @@ import com.situ.aichat.data.model.ToolProtocolFamily
 import com.situ.aichat.data.model.ToolSupportLevel
 import com.situ.aichat.data.remote.llm.ApiConfigValues
 import com.situ.aichat.data.remote.llm.LlmHttp
+import com.situ.aichat.data.remote.llm.ProbeMaxTokensDialect
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -59,18 +60,32 @@ class DeepSeekToolDetector : ToolCallingDetector {
                     }
                 }
                 put("stream", false)
-                put("max_tokens", 128)
+                put("max_tokens", THINKING_PROBE_MAX_TOKENS)
                 putJsonArray("tools") { add(OpenAiCompatibleToolDetector.testToolDefinition) }
             }
 
-            val first = ToolDetectionHttp.jsonRequest(client, url, headers = headers, body = firstBody, json = json)
-            if (first.statusCode != 200) {
-                return ToolDetectionResult(
+            val first = ProbeMaxTokensDialect.postWithFallback<ToolDetectionHttpResponse>(
+                body = firstBody,
+                statusOf = { it.statusCode },
+                bodyTextOf = { it.bodyText },
+                send = { sent -> ToolDetectionHttp.jsonRequest(client, url, headers = headers, body = sent, json = json) },
+            )
+            when (ToolProbeHttpClassifier.classify(first.statusCode)) {
+                ToolProbeHttpKind.OK -> Unit
+                ToolProbeHttpKind.UNSUPPORTED -> return ToolDetectionResult(
                     level = baseline.level,
                     protocolFamily = ToolProtocolFamily.DEEPSEEK,
                     streamingState = baseline.streamingState,
                     thinkingState = CapabilitySupportState.UNSUPPORTED,
                     summary = "DeepSeek 思考工具检测首轮被拒绝：HTTP ${first.statusCode}，${ToolDetectionHttp.summarizeBody(first.bodyText)}",
+                    checkedAt = System.currentTimeMillis(),
+                )
+                ToolProbeHttpKind.UNKNOWN -> return ToolDetectionResult(
+                    level = baseline.level,
+                    protocolFamily = ToolProtocolFamily.DEEPSEEK,
+                    streamingState = baseline.streamingState,
+                    thinkingState = CapabilitySupportState.UNKNOWN,
+                    summary = "DeepSeek 思考工具检测首轮暂不可判定：HTTP ${first.statusCode}，${ToolDetectionHttp.summarizeBody(first.bodyText)}",
                     checkedAt = System.currentTimeMillis(),
                 )
             }
@@ -116,19 +131,29 @@ class DeepSeekToolDetector : ToolCallingDetector {
                 }
                 put("stream", false)
                 put("max_tokens", 64)
+                putJsonArray("tools") { add(OpenAiCompatibleToolDetector.testToolDefinition) }
             }
 
-            val second = ToolDetectionHttp.jsonRequest(client, url, headers = headers, body = secondBody, json = json)
-
+            val second = ProbeMaxTokensDialect.postWithFallback<ToolDetectionHttpResponse>(
+                body = secondBody,
+                statusOf = { it.statusCode },
+                bodyTextOf = { it.bodyText },
+                send = { sent -> ToolDetectionHttp.jsonRequest(client, url, headers = headers, body = sent, json = json) },
+            )
+            val secondKind = ToolProbeHttpClassifier.classify(second.statusCode)
             ToolDetectionResult(
-                level = if (second.statusCode == 200) ToolSupportLevel.FULL else baseline.level,
+                level = if (secondKind == ToolProbeHttpKind.OK) ToolSupportLevel.FULL else baseline.level,
                 protocolFamily = ToolProtocolFamily.DEEPSEEK,
                 streamingState = baseline.streamingState,
-                thinkingState = if (second.statusCode == 200) CapabilitySupportState.SUPPORTED else CapabilitySupportState.UNSUPPORTED,
-                summary = if (second.statusCode == 200) {
-                    "已验证 DeepSeek 思考模型的工具调用与 reasoning 续传闭环。"
-                } else {
-                    "DeepSeek 思考模型工具续传失败：HTTP ${second.statusCode}，${ToolDetectionHttp.summarizeBody(second.bodyText)}"
+                thinkingState = when (secondKind) {
+                    ToolProbeHttpKind.OK -> CapabilitySupportState.SUPPORTED
+                    ToolProbeHttpKind.UNSUPPORTED -> CapabilitySupportState.UNSUPPORTED
+                    ToolProbeHttpKind.UNKNOWN -> CapabilitySupportState.UNKNOWN
+                },
+                summary = when (secondKind) {
+                    ToolProbeHttpKind.OK -> "已验证 DeepSeek 思考模型的工具调用与 reasoning 续传闭环。"
+                    ToolProbeHttpKind.UNSUPPORTED -> "DeepSeek 思考模型工具续传失败：HTTP ${second.statusCode}，${ToolDetectionHttp.summarizeBody(second.bodyText)}"
+                    ToolProbeHttpKind.UNKNOWN -> "DeepSeek 思考模型工具续传暂不可判定：HTTP ${second.statusCode}，${ToolDetectionHttp.summarizeBody(second.bodyText)}"
                 },
                 checkedAt = System.currentTimeMillis(),
             )
@@ -142,5 +167,9 @@ class DeepSeekToolDetector : ToolCallingDetector {
                 checkedAt = System.currentTimeMillis(),
             )
         }
+    }
+
+    companion object {
+        const val THINKING_PROBE_MAX_TOKENS = 1024
     }
 }

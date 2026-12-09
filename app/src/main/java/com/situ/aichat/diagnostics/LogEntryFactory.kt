@@ -51,7 +51,7 @@ internal object LogEntryFactory {
             providerType = capture?.providerTypeRaw,
             sendAdaptationJson = LogSendAdaptation.encode(json, capture),
             requestJson = requestJsonOf(json, detail, capture),
-            shapeJson = LogRequestShape.encode(json, LogRequestShape.of(messages)),
+            shapeJson = LogRequestShape.encode(json, LogRequestShape.of(messages, capture, json)),
         )
     }
 
@@ -79,7 +79,7 @@ internal object LogEntryFactory {
         providerType = capture?.providerTypeRaw,
         sendAdaptationJson = LogSendAdaptation.encode(json, capture),
         requestJson = requestJsonOf(json, detail, capture),
-        shapeJson = LogRequestShape.encode(json, LogRequestShape.of(messages)),
+        shapeJson = LogRequestShape.encode(json, LogRequestShape.of(messages, capture, json)),
         failureKind = failure.kind.raw,
         httpStatus = failure.httpStatus,
     )

@@ -112,6 +112,10 @@ internal fun SettingsScreenContent(
     var searchTerm by rememberSaveable { mutableStateOf("") }
     val haptics = LocalAppHaptics.current
 
+    val visibleEntries = remember(snapshot.worldSystemEnabled) {
+        if (snapshot.worldSystemEnabled) SettingsHubEntry.entries
+        else SettingsHubEntry.entries.filter { it != SettingsHubEntry.WORLD }
+    }
     val titles = SettingsHubEntry.entries.associateWith { stringResource(it.titleRes) }
     val subtitles = SettingsHubEntry.entries.associateWith { it.subtitleRes?.let { res -> stringResource(res) } }
     val keywords = SettingsHubEntry.entries.associateWith { stringArrayResource(it.keywordsRes).toList() }
@@ -119,6 +123,7 @@ internal fun SettingsScreenContent(
     val searchHits = if (searching) {
         filterSettingsHub(
             term = searchTerm,
+            entries = visibleEntries,
             titleOf = { titles[it].orEmpty() },
             subtitleOf = { subtitles[it] },
             keywordsOf = { keywords[it].orEmpty() },
@@ -212,10 +217,10 @@ internal fun SettingsScreenContent(
                     }
                 }
 
-                // 4 组 11 项核心入口
+                // 4 组核心入口（世界总开关关闭时自动收敛 WORLD 行）
                 SettingsHubGroup.entries.forEach { group ->
                     SettingsGroupCard(stringResource(group.titleRes)) {
-                        SettingsHubEntry.entriesIn(group).forEach { entry ->
+                        visibleEntries.filter { it.group == group }.forEach { entry ->
                             val (valText, valWarn) = resolvedTrailingValue(entry, snapshot, isBatteryExempt, versionName)
                             SettingsRow(
                                 icon = entry.icon,

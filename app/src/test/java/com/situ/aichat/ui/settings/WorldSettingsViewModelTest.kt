@@ -12,13 +12,16 @@ import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -36,11 +39,12 @@ class WorldSettingsViewModelTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     private fun buildVm(
-        settings: AppSettings = AppSettings(),
+        settings: AppSettings = AppSettings(worldSystemEnabled = true),
         pinnedZone: String? = null,
     ): Triple<WorldSettingsViewModel, SettingsRepository, WorldDao> {
         val repo = mockk<SettingsRepository>(relaxed = true) {
             every { appSettings } returns flowOf(settings)
+            coEvery { getAppSettings() } returns settings
         }
         val worldDao = mockk<WorldDao>(relaxed = true) {
             coEvery { getState() } returns WorldStateEntity(seed = 1L, userTimezoneId = pinnedZone, createdAt = 0L)
@@ -80,12 +84,17 @@ class WorldSettingsViewModelTest {
 
     @Test
     fun `setTimezone_先ensureCreated后updateUserTimezone`() {
-        val repo = mockk<SettingsRepository>(relaxed = true) { every { appSettings } returns flowOf(AppSettings()) }
+        val enabledSettings = AppSettings(worldSystemEnabled = true)
+        val repo = mockk<SettingsRepository>(relaxed = true) {
+            every { appSettings } returns flowOf(enabledSettings)
+            coEvery { getAppSettings() } returns enabledSettings
+        }
         val dao = mockk<WorldDao>(relaxed = true) { coEvery { getState() } returns null }
         val bootstrap = mockk<WorldBootstrap>(relaxed = true)
         val residentDao = mockk<WorldUserResidentDao>(relaxed = true) { every { observeCount() } returns flowOf(0) }
         val vm = WorldSettingsViewModel(repo, dao, bootstrap, residentDao)
         idle()
+        assertTrue(vm.worldAccessState.value == true)
         vm.setTimezone("Asia/Tokyo")
         idle()
         coVerifyOrder {
@@ -114,6 +123,7 @@ class WorldSettingsViewModelTest {
     fun `四项从appSettings派生`() {
         val (vm, _, _) = buildVm(
             settings = AppSettings(
+                worldSystemEnabled = true,
                 worldVividnessTier = AppSettings.WORLD_VIVIDNESS_RICH,
                 worldNotificationTier = AppSettings.WORLD_NOTIFICATION_SILENT,
                 worldRelationshipsEnabled = false,
@@ -126,6 +136,31 @@ class WorldSettingsViewModelTest {
             assertEquals(AppSettings.WORLD_NOTIFICATION_SILENT, s.notificationTier)
             assertEquals(false, s.relationshipsEnabled)
             assertEquals(true, s.romanceEnabled)
+        }
+    }
+
+    @Test
+    fun `卷四_世界关闭态_worldAccessState为false_零查库零订阅居民数且setTimezone零建世`() {
+        val disabledSettings = AppSettings(worldSystemEnabled = false)
+        val repo = mockk<SettingsRepository>(relaxed = true) {
+            every { appSettings } returns flowOf(disabledSettings)
+            coEvery { getAppSettings() } returns disabledSettings
+        }
+        val dao = mockk<WorldDao>(relaxed = true)
+        val bootstrap = mockk<WorldBootstrap>(relaxed = true)
+        val residentDao = mockk<WorldUserResidentDao>(relaxed = true) { every { observeCount() } returns flowOf(5) }
+        val vm = WorldSettingsViewModel(repo, dao, bootstrap, residentDao)
+        idle()
+
+        withState(vm) {
+            assertFalse(vm.worldAccessState.value != false)
+            assertEquals(0, vm.state.value.residentCount)
+            vm.setTimezone("Asia/Tokyo")
+            idle()
+            coVerify(exactly = 0) { dao.getState() }
+            verify(exactly = 0) { residentDao.observeCount() }
+            coVerify(exactly = 0) { bootstrap.ensureCreated(any()) }
+            coVerify(exactly = 0) { dao.updateUserTimezone(any()) }
         }
     }
 }

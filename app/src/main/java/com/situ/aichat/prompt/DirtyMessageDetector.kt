@@ -94,7 +94,20 @@ object DirtyMessageDetector {
      */
     private fun matchesSystemRecordLabel(s: String): Boolean {
         if (!s.startsWith("[系统记录")) return false
-        val markers = listOf("线下见面邀约卡片", "线下见面邀约", "结束见面确认卡片", "线下见面结束", "线下见面 |")
+        val markers = listOf(
+            "线下见面邀约卡片",
+            "线下见面邀约",
+            "结束见面确认卡片",
+            "线下见面结束",
+            "线下见面 |",
+            "送出礼物",
+            "发出红包",
+            "提出了未来见面的约定",
+            "确认是否把约定",
+            "确认是否改期约定",
+            "确认是否取消",
+            "确认约定变更",
+        )
         return markers.any { s.contains(it) }
     }
 
@@ -112,7 +125,7 @@ object DirtyMessageDetector {
         s.contains("【见面 · ") || s.contains("【见面·")
 
     private fun matchesScheduleListRepeat(s: String): Boolean =
-        s.contains("【你今天完整的日程】")
+        s.contains("【你今天完整的日程】") || s.contains("【你最近几天的日子】")
 
     /**
      * 【我们的约定】注入块复读（记忆改造一期·部件①·§3.3-D 强耦合）：AI 把注入的约定清单块头逐字吐回历史 = 脏。
@@ -151,6 +164,12 @@ object DirtyMessageDetector {
             "<in_offline_meeting",
             "<event time=",
             "<event kind=",
+            "<gift_history>",
+            "</gift_history>",
+            "<economic_state>",
+            "</economic_state>",
+            "<time_context>",
+            "</time_context>",
         )
         return tags.any { s.contains(it) }
     }

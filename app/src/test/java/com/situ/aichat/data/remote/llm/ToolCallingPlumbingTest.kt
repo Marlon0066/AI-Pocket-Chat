@@ -49,9 +49,9 @@ class ToolCallingPlumbingTest {
         assertFalse(entity(toolMode = "disabled", toolLevel = "full").effectiveToolCallingEnabled())
     }
 
-    @Test fun auto_nonthinking_basic_or_full_enables_else_not() {
-        // 非思考模型：basic / full → 开；unsupported / unknown → 关。
-        assertTrue(entity(toolMode = "auto", toolLevel = "basic", thinkingMode = "standard").effectiveToolCallingEnabled())
+    @Test fun auto_nonthinking_requires_full_level_only() {
+        // 卷二：AUTO 模式非思考模型仅 FULL 档启用（BASIC 在生产续轮必败）。
+        assertFalse(entity(toolMode = "auto", toolLevel = "basic", thinkingMode = "standard").effectiveToolCallingEnabled())
         assertTrue(entity(toolMode = "auto", toolLevel = "full", thinkingMode = "standard").effectiveToolCallingEnabled())
         assertFalse(entity(toolMode = "auto", toolLevel = "unsupported", thinkingMode = "standard").effectiveToolCallingEnabled())
         assertFalse(entity(toolMode = "auto", toolLevel = "unknown", thinkingMode = "standard").effectiveToolCallingEnabled())

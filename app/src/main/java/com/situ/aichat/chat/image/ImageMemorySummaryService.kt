@@ -3,55 +3,86 @@ package com.situ.aichat.chat.image
 import android.util.Log
 import com.situ.aichat.data.local.dao.MessageDao
 import com.situ.aichat.data.model.ApiFunction
+import com.situ.aichat.data.remote.llm.ApiConfigValues
 import com.situ.aichat.data.remote.llm.ChatContentPart
 import com.situ.aichat.data.remote.llm.ChatMessageDto
 import com.situ.aichat.data.repository.ApiConfigRepository
 import com.situ.aichat.diagnostics.ContextLogService
 import com.situ.aichat.diagnostics.LogSource
 import com.situ.aichat.util.ContentImageStore
-import com.situ.aichat.util.ThinkTagStripper
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 图片理解摘要（1:1 iOS `ChatViewModel+Send.generateImageMemorySummaryIfNeeded`）。
- *
- * 用户发图落库后异步跑一次：用 [ApiFunction.IMAGE_UNDERSTANDING] 路由到的配置看一眼图，
- * 产出一两句中文描述写进 `MessageEntity.mediaMemorySummary`。**这份摘要是整条图片链路的语义骨干**——
- * 它同时喂给：
- * - 不带图时的语义占位（`renderImageSemantics` → 日记 / 日程 / 主动通知 / 故事 / 见面记忆五条旁路）；
- * - 超出「最近 N 张」窗口后退场的历史图（拍板①，让旧图在上下文里仍有语义而不烧 token）；
- * - 长期记忆与向量嵌入（`MemoryService.formatMessages` / `VectorMemoryService`）。
- *
- * 失败一律落 [FALLBACK_SUMMARY]（空串）：消费端认得空摘要、会自然产出「发送了一张图片」——
- * 拿不到真描述时这就是正确表示，绝不能塞一句会被再套一层的话（见该常量说明）。
- * 路由配置无视觉能力时直接兜底，不浪费一次调用。
+ * 统一双层图片理解服务：
+ * - 单次视觉调用同时产出【简述】（30–60 字，落 Room `mediaMemorySummary` 供长期记忆/向量检索）
+ *   与【细节】（80–200 字，落 [ImageDetailCache] 供纯文本借眼与 A↔B 热切换零断层承接）；
+ * - 视觉配置解析单源：优先 `IMAGE_UNDERSTANDING`（若支持视觉），回退 `CHAT`（若支持视觉），
+ *   确保默认配置纯文本、仅聊天显式指派视觉模型 A 时仍照常产出双层描述；
+ * - 失败时记录 `ImageDetailCache.putFailed(messageUuid)` 供借眼路径诚实提示、绝不瞎编。
  */
 @Singleton
 class ImageMemorySummaryService @Inject constructor(
     private val apiConfigRepo: ApiConfigRepository,
     private val messageDao: MessageDao,
     private val contextLog: ContextLogService,
+    private val imageDetailCache: ImageDetailCache,
 ) {
 
     /**
-     * 为一条已落库的图片消息生成摘要并回填。调用方 fire-and-forget（不阻塞发送与回复）。
-     * @return 实际写入的摘要文本（便于测试断言；调用方通常忽略）。
+     * 常规后台摘要入口（无焦点）：调用双层识图，写 DB 简述 + 写内存细节缓存。
+     * @return 实际写入 `mediaMemorySummary` 的简述文本（失败返 [FALLBACK_SUMMARY]）。
      */
     suspend fun summarize(messageUuid: String, imagePath: String, characterName: String): String {
-        val summary = generate(imagePath, characterName)
-        messageDao.updateMediaMemorySummary(messageUuid, summary)
-        return summary
+        val dual = summarizeWithFocus(
+            messageUuid = messageUuid,
+            imagePath = imagePath,
+            characterName = characterName,
+            focusText = null,
+        )
+        return dual?.brief ?: FALLBACK_SUMMARY
     }
 
-    private suspend fun generate(imagePath: String, characterName: String): String {
-        val config = apiConfigRepo.resolveConfigValues(ApiFunction.IMAGE_UNDERSTANDING)
-            ?: return FALLBACK_SUMMARY
-        if (!config.visionEnabled) return FALLBACK_SUMMARY
-        val dataUri = ContentImageStore.loadAsDataUri(imagePath) ?: return FALLBACK_SUMMARY
-        return try {
-            val raw = contextLog.completion(
+    /**
+     * 带可选观察焦点（本轮用户随图文字）的双层识图入口：
+     * - 成功：写 `messageDao.updateMediaMemorySummary(messageUuid, parsed.brief)` + `imageDetailCache.putSuccess(...)`；
+     * - 失败、无视觉配置或命中极端细长图护栏：仅记 `imageDetailCache.putFailed(messageUuid)` 供借眼路径诚实提示，
+     *   绝不覆写清空 DB 中已存在的有效 `mediaMemorySummary`（新图落库默认即空串）。
+     */
+    suspend fun summarizeWithFocus(
+        messageUuid: String,
+        imagePath: String,
+        characterName: String,
+        focusText: String? = null,
+        width: Int = 0,
+        height: Int = 0,
+    ): DualImageSummary? {
+        val config = resolveVisionConfig()
+        if (config == null) {
+            imageDetailCache.putFailed(messageUuid)
+            return null
+        }
+        val dims = if (width > 0 && height > 0) {
+            width to height
+        } else {
+            ContentImageStore.readDimensions(imagePath) ?: (0 to 0)
+        }
+        if (dims.first > 0 && dims.second > 0 &&
+            !ImageTokenEstimator.isWithinVisionAspectGuard(dims.first, dims.second)
+        ) {
+            Log.w(TAG, "图片触发极端比例护栏(${dims.first}x${dims.second})，跳过上游视觉识图防 400")
+            imageDetailCache.putFailed(messageUuid)
+            return null
+        }
+        val dataUri = ContentImageStore.loadAsDataUri(imagePath)
+        if (dataUri == null) {
+            imageDetailCache.putFailed(messageUuid)
+            return null
+        }
+        val prompt = buildUserPrompt(focusText)
+        val raw = try {
+            contextLog.completion(
                 source = LogSource.IMAGE_UNDERSTANDING,
                 characterName = characterName,
                 config = config,
@@ -60,44 +91,66 @@ class ImageMemorySummaryService @Inject constructor(
                     ChatMessageDto(
                         role = ROLE_USER,
                         contentParts = listOf(
-                            ChatContentPart.Text(USER_PROMPT),
+                            ChatContentPart.Text(prompt),
                             ChatContentPart.ImageUrl(dataUri),
                         ),
                     ),
                 ),
-                temperature = 0.3,
+                temperature = DUAL_SUMMARY_TEMPERATURE,
             )
-            ThinkTagStripper.strip(raw).trim().takeIf { it.isNotEmpty() } ?: FALLBACK_SUMMARY
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "图片理解失败，退兜底摘要: ${e.message}")
-            FALLBACK_SUMMARY
+            Log.w(TAG, "图片理解失败，记录失败态并保留既有摘要: ${e.message}")
+            imageDetailCache.putFailed(messageUuid)
+            return null
         }
+
+        val parsed = ImageDualSummaryParser.parse(raw)
+        if (parsed.brief.isBlank() && parsed.detail.isBlank()) {
+            imageDetailCache.putFailed(messageUuid)
+            return null
+        }
+
+        messageDao.updateMediaMemorySummary(messageUuid, parsed.brief)
+        imageDetailCache.putSuccess(
+            uuid = messageUuid,
+            detail = parsed.detail,
+            width = dims.first,
+            height = dims.second,
+        )
+        return parsed
     }
+
+    /** 视觉配置解析单源（图纸 §3.2 锁定）。 */
+    internal suspend fun resolveVisionConfig(): ApiConfigValues? =
+        apiConfigRepo.resolveConfigValues(ApiFunction.IMAGE_UNDERSTANDING)?.takeIf { it.visionEnabled }
+            ?: apiConfigRepo.resolveConfigValues(ApiFunction.CHAT)?.takeIf { it.visionEnabled }
 
     companion object {
         private const val TAG = "ImageMemorySummary"
         private const val ROLE_SYSTEM = "system"
         private const val ROLE_USER = "user"
+        private const val MAX_FOCUS_CHARS = 120
 
-        /**
-         * 生成失败时的兜底 = **空串**，而不是一句话。
-         *
-         * iOS 原版这里写的是「用户发送了一张图片」，照搬会出两个问题：
-         * ① 消费端 `renderImageSemantics` 对「正文=占位」的情形产出「发送了一张图片：{摘要}」，
-         *    把整句摘要套进去就成了「发送了一张图片：用户发送了一张图片」——叠字，且会永久写进
-         *    长期记忆与向量库；
-         * ② 「用户」是本项目已全面消灭的通用码（人称指名统一），不该从这个口子放回来。
-         *
-         * 空串本身就是消费端认得的「没有摘要」，它会自然产出「发送了一张图片」——正是想要的那句。
-         */
+        /** 锁定温度：客观识图保持低随机度。 */
+        const val DUAL_SUMMARY_TEMPERATURE = 0.2
+
+        /** 生成失败时的 DB 兜底 = 空串（消费端自然产出「发送了一张图片」）。 */
         const val FALLBACK_SUMMARY = ""
 
-        // 只描述、不评价、不揣测意图——这段文本会进长期记忆，带上模型的主观发挥会污染人设。
-        private const val SYSTEM_PROMPT =
-            "你是图片描述助手。用一到两句中文客观描述图片里有什么（人物、场景、物品、氛围）。" +
-                "不要评价、不要揣测发图人的意图、不要加称呼或问候，直接给描述。"
-        private const val USER_PROMPT = "描述这张图片。"
+        /** 锁定双层识图系统提示词（图纸 §3.2 逐字锁定）。 */
+        internal const val SYSTEM_PROMPT =
+            "你是客观的图片观察助手。请严格按以下两行格式输出中文描述，不要加寒暄、不要替人评价、不要揣测发图人意图：\n" +
+                "【简述】用一到两句简洁中文概括核心画面（至少10个字，供长期记忆归档）。\n" +
+                "【细节】用80到200字客观记录关键细节：若图中有清晰文字、聊天记录、菜单价格、梗图字幕或书页摘录，请尽量准确抄录关键文字；描述主体外观、动作神态、颜色穿搭、物品位置与光影氛围。"
+
+        internal const val USER_PROMPT = "描述这张图片。"
+
+        internal fun buildUserPrompt(focusText: String?): String {
+            val trimmed = focusText?.trim()?.take(MAX_FOCUS_CHARS).orEmpty()
+            if (trimmed.isEmpty()) return USER_PROMPT
+            return "描述这张图片。对方随图提到：「$trimmed」，请在不编造的前提下重点留意与这句话相关的画面细节或文字。"
+        }
     }
 }

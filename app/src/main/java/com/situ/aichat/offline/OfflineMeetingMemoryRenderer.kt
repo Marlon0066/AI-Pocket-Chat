@@ -56,7 +56,7 @@ internal object OfflineMeetingMemoryRenderer {
      * **约定不再在此呈现**——改由【我们的约定】账本块单源展示（记忆改造一期·一事一形态·图纸 §3.9）；
      * [OfflineMeetingMemoryEntity.promisesJson] 字段保留供三期 UI 与历史回填（[com.situ.aichat.promise.PromiseLedgerService]）。
      */
-    private fun renderMeeting(m: OfflineMeetingMemoryEntity, zone: ZoneId): String {
+    internal fun renderMeeting(m: OfflineMeetingMemoryEntity, zone: ZoneId): String {
         val dateStr = DateFormatters.yearMonthDayHourMinute(m.startedAtMillis, zone)
         val loc = m.location.ifEmpty { "某地" }
         val title = "【见面 · $dateStr · $loc】"

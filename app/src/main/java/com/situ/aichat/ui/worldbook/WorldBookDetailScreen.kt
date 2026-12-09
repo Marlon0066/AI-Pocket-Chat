@@ -324,6 +324,7 @@ fun WorldBookDetailScreen(
     if (showCharacters) {
         val allCharacters by viewModel.allCharacters.collectAsStateWithLifecycle()
         val nativeUuids by viewModel.nativeCharacterUuids.collectAsStateWithLifecycle()
+        val worldSystemEnabled by viewModel.worldSystemEnabled.collectAsStateWithLifecycle()
         val boundUuids = boundCharacters.map { it.uuid }.toSet()
         var pendingSwitchChar by remember { mutableStateOf<CharacterEntity?>(null) }
 
@@ -338,10 +339,11 @@ fun WorldBookDetailScreen(
                 allCharacters.forEach { character ->
                     val bound = character.uuid in boundUuids
                     val isNative = character.uuid in nativeUuids
-                    val inWorld = !isNative && character.joinedWorld
+                    val nativeLocked = isNative && !bound
+                    val inWorld = worldSystemEnabled && !isNative && character.joinedWorld
                     val onRowClick: () -> Unit = {
                         when {
-                            isNative -> Unit
+                            nativeLocked -> Unit
                             !bound && inWorld -> pendingSwitchChar = character
                             else -> viewModel.toggleCharacter(character.uuid, !bound)
                         }
@@ -349,8 +351,8 @@ fun WorldBookDetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .alpha(if (isNative) 0.48f else 1f)
-                            .then(if (isNative) Modifier else Modifier.clickable(onClick = onRowClick))
+                            .alpha(if (nativeLocked) 0.48f else 1f)
+                            .then(if (nativeLocked) Modifier else Modifier.clickable(onClick = onRowClick))
                             .padding(horizontal = 20.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -390,7 +392,7 @@ fun WorldBookDetailScreen(
                         }
                         AppCheckbox(
                             checked = bound,
-                            enabled = !isNative,
+                            enabled = !nativeLocked,
                             onCheckedChange = { onRowClick() },
                         )
                     }

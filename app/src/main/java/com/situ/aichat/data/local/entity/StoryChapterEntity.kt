@@ -81,6 +81,48 @@ data class StoryChapterEntity(
     val previousDraftJson: String? = null,
     /** 写本章时实际发出的动态尾针 `user` 消息原文，用于同周期热缓存逐字节原样回放（卷一 §3.1）。 */
     val sentUserPrompt: String? = null,
-    /** 本章摘要的端侧本地向量（float32 小端 BLOB·不进备份 JSON；不手写 equals/hashCode，同 OurDayEntity）。 */
+    /** 本章摘要的端侧本地向量（float32 小端 BLOB·不进备份 JSON；全字段值语义 equals/hashCode，对齐 MessageEntity）。 */
     val embedding: ByteArray? = null,
-)
+) {
+    // 性能卷三（2026-12-08）：全字段结构比较 + embedding.contentEquals，配合 app/compose_stability.conf
+    // 实现 Compose 行级精准跳过，确保任意列变更必触发刷新且同内容向量不致假不等。
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is StoryChapterEntity) return false
+        if (id != other.id) return false
+        if (storyId != other.storyId) return false
+        if (chapterNumber != other.chapterNumber) return false
+        if (title != other.title) return false
+        if (teaser != other.teaser) return false
+        if (createdAt != other.createdAt) return false
+        if (content != other.content) return false
+        if (mood != other.mood) return false
+        if (scenes != other.scenes) return false
+        if (hasChoice != other.hasChoice) return false
+        if (choicePrompt != other.choicePrompt) return false
+        if (choiceOptions != other.choiceOptions) return false
+        if (userChoice != other.userChoice) return false
+        if (aiSuggestedEnding != other.aiSuggestedEnding) return false
+        if (choiceMadeAt != other.choiceMadeAt) return false
+        if (chapterSummary != other.chapterSummary) return false
+        if (unlockAt != other.unlockAt) return false
+        if (userRating != other.userRating) return false
+        if (previousDraftJson != other.previousDraftJson) return false
+        if (sentUserPrompt != other.sentUserPrompt) return false
+        if (embedding != null) {
+            if (other.embedding == null) return false
+            if (!embedding.contentEquals(other.embedding)) return false
+        } else if (other.embedding != null) return false
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var result = id.hashCode()
+        result = 31 * result + storyId.hashCode()
+        result = 31 * result + chapterNumber
+        result = 31 * result + title.hashCode()
+        result = 31 * result + content.hashCode()
+        result = 31 * result + (embedding?.contentHashCode() ?: 0)
+        return result
+    }
+}

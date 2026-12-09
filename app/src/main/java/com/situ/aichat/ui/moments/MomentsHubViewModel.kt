@@ -10,6 +10,7 @@ import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.data.local.entity.DiaryEntryEntity
 import com.situ.aichat.data.local.entity.MomentPostEntity
 import com.situ.aichat.data.local.entity.StoryEntity
+import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.model.MomentAuthorType
 import com.situ.aichat.data.repository.CharacterRepository
 import com.situ.aichat.data.repository.DiaryRepository
@@ -26,13 +27,19 @@ import com.situ.aichat.world.atlas.WorldAtlas
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /** 圈子枢纽派生状态（对齐 iOS `MomentsView` 的 hero + 网格卡片所需数据）。 */
@@ -142,52 +149,65 @@ class MomentsHubViewModel @Inject constructor(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MomentsHubState())
     }
 
-    /** 星球身份（seed/seedOff）：bootstrap 建成后一次性填（null = 建成前）。 */
-    private val _worldIdentity = MutableStateFlow<WorldIdentity?>(null)
+    /** 世界系统一键总开关（卷四·默认关闭；关闭态隐藏动态页世界卡且零建世、零订阅世界表）。 */
+    val worldSystemEnabled: StateFlow<Boolean> = settingsRepository.appSettings
+        .map { it.worldSystemEnabled }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings.DEFAULT_WORLD_SYSTEM_ENABLED)
 
     /**
-     * 动态页世界卡（§3）：星球身份 × 活信息条源（characters/natives/pet Flow）实时重算。任一源变即更新（E9）；
-     * 身份未就绪 → null（卡显渐变 + quiet 文案·星球位空·就绪后淡入）。
+     * 动态页世界卡（§3 / 卷四总开关门控）：
+     * - 关闭态：恒发射 `null`（零调用 `bootstrap.ensureCreated`，零订阅 `worldNativeDao` / `eggNestService`）；
+     * - 开启态：按需静默建世并订阅活数据源，动态切关时 `flatMapLatest` 立刻退订回落 `null`。
      */
-    val worldCard: StateFlow<WorldCardUi?> = combine(
-        _worldIdentity,
-        characterRepo.observeAll(),
-        worldNativeDao.observeAll(),
-        petRepo.observeAll(),
-        eggNestService.observeState(),
-    ) { identity, characters, natives, pets, eggState ->
-        if (identity == null) return@combine null
-        val joined = characters.count { it.joinedWorld }
-        val pending = natives.count { it.discovered && it.recruitedCharacterUuid == null }
-        val neediest = pickNeediestPet(pets)
-        val segments = WorldCardInfo.buildSegments(joined, pending, neediest, eggHatchable = eggState is EggNestState.Hatchable)
-        // 单可点段（§4.4）：PetNeeds 优先 → 宠 uuid；否则 EggHatchable → 之约角色 uuid；否则无可点段。
-        val tapSeg = segments.firstOrNull { it is InfoSegment.PetNeeds || it is InfoSegment.EggHatchable }
-        val petTapUuid = when (tapSeg) {
-            is InfoSegment.PetNeeds -> neediest?.characterUuid
-            InfoSegment.EggHatchable -> (eggState as? EggNestState.Hatchable)?.characterUuid
-            else -> null
-        }
-        WorldCardUi(
-            identity.seed, identity.seedOff, renderInfoLine(segments),
-            petTapText = tapSeg?.let { renderSegment(it) }, petTapUuid = petTapUuid,
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    init {
-        // 静默建世（决策 41·§3）：幂等、纯本地、与世界屏首启同一口（已有世界绝不重建）；建成后派生 seed/seedOff
-        // （口径照 WorldViewModel.kt:143-149·家乡城 → 单位球向量 → PlanetMath.deriveSeedOff）。
-        viewModelScope.launch(Dispatchers.IO) {
-            val worldState = bootstrap.ensureCreated(System.currentTimeMillis())
-            val atlas = WorldAtlas.of(worldState.seed)
-            val home = atlas.cityById(worldState.userHomeCityId)
-            val seedOff = PlanetMath.deriveSeedOff(
-                worldState.seed,
-                PlanetMath.homeUnitVector(home?.x ?: 0, home?.y ?: 0),
-            )
-            _worldIdentity.value = WorldIdentity(worldState.seed, seedOff)
-        }
-    }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val worldCard: StateFlow<WorldCardUi?> = settingsRepository.appSettings
+        .map { it.worldSystemEnabled }
+        .distinctUntilChanged()
+        .flatMapLatest { enabled ->
+            if (!enabled) {
+                flowOf(null)
+            } else {
+                flow {
+                    val worldState = withContext(Dispatchers.IO) { bootstrap.ensureCreated(System.currentTimeMillis()) }
+                    val atlas = WorldAtlas.of(worldState.seed)
+                    val home = atlas.cityById(worldState.userHomeCityId)
+                    val seedOff = PlanetMath.deriveSeedOff(
+                        worldState.seed,
+                        PlanetMath.homeUnitVector(home?.x ?: 0, home?.y ?: 0),
+                    )
+                    emit(WorldIdentity(worldState.seed, seedOff))
+                }.flatMapLatest { identity ->
+                    combine(
+                        characterRepo.observeAll(),
+                        worldNativeDao.observeAll(),
+                        petRepo.observeAll(),
+                        eggNestService.observeState(),
+                    ) { characters, natives, pets, eggState ->
+                        val joined = characters.count { it.joinedWorld }
+                        val pending = natives.count { it.discovered && it.recruitedCharacterUuid == null }
+                        val neediest = pickNeediestPet(pets)
+                        val segments = WorldCardInfo.buildSegments(
+                            joined,
+                            pending,
+                            neediest,
+                            eggHatchable = eggState is EggNestState.Hatchable,
+                        )
+                        // 单可点段（§4.4）：PetNeeds 优先 → 宠 uuid；否则 EggHatchable → 之约角色 uuid；否则无可点段。
+                        val tapSeg = segments.firstOrNull { it is InfoSegment.PetNeeds || it is InfoSegment.EggHatchable }
+                        val petTapUuid = when (tapSeg) {
+                            is InfoSegment.PetNeeds -> neediest?.characterUuid
+                            InfoSegment.EggHatchable -> (eggState as? EggNestState.Hatchable)?.characterUuid
+                            else -> null
+                        }
+                        WorldCardUi(
+                            identity.seed, identity.seedOff, renderInfoLine(segments),
+                            petTapText = tapSeg?.let { renderSegment(it) }, petTapUuid = petTapUuid,
+                        )
+                    }
+                }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** 信息条段列表 → 展示串（段间「 · 」·全空 → quiet·§3/§4.4）。 */
     private fun renderInfoLine(segments: List<InfoSegment>): String {

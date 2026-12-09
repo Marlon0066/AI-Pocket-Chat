@@ -32,6 +32,7 @@ import com.situ.aichat.tts.VoiceResponseChunker
 import com.situ.aichat.tts.provider.MiniMaxCatalog
 import com.situ.aichat.util.AudioStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -82,6 +83,7 @@ internal class ChatReplyDeliverer(
     private val pendingAssistantSlot: MutableStateFlow<TypingSlot?>,
     private val isViewVisible: StateFlow<Boolean>,
 ) {
+    private val actionDispatcher = ChatTurnActionDispatcher(conversationUuid, conversationRepo, calendarHandler, offlineMeetingService)
     // 打字占位槽预留 uuid（契约 FABLE5_CHAT_BUBBLE_REFACTOR B1）：下一段 insert 取用，消费一次即清，防同组多插重复主键。
     private var reservedSlotUuid: String? = null
 
@@ -135,75 +137,63 @@ internal class ChatReplyDeliverer(
         hasOfflineMeetingToolCall: Boolean = false,
         hasPet: Boolean = false,
     ): DeliveredTurn {
-        // 汇合双路（结构化优先否则文本兜底）+ 常驻清理标签（防泄漏成气泡）。
         val allowSuggestions = settings.characterCanInitiateOfflineMeeting
-        val pre = AssistantResponsePreprocessor.preprocess(raw, toolCalendarActions, hasOfflineMeetingToolCall, allowSuggestions)
+        val pre = withContext(Dispatchers.Default) {
+            AssistantResponsePreprocessor.preprocess(raw, toolCalendarActions, hasOfflineMeetingToolCall, allowSuggestions)
+        }
         val mergedOfflineActions = AssistantResponsePreprocessor.deduplicateOfflineActions(toolOfflineActions + pre.offlineActions)
         val hasOfflineMeetingAction = pre.hasOfflineMeetingAction || toolOfflineActions.isNotEmpty()
-        // 本次是否投递了结构化动作（日历应用 / 线下卡片，含 tool-call 与文本标记两来源）——供 D5 空响应判定：
-        // 卡片即完整回复，即使正文空也不算空响应、不重试（仅 !immediate 真正分发时才算；immediate=取消兜底不分发动作）。
-        val deliveredStructuredAction = !immediate && (pre.calendarActions.isNotEmpty() || mergedOfflineActions.isNotEmpty())
-        // 快路未来约定候选：取消兜底(immediate)不从半截回复入库；标记无论如何已在 preprocess 剥离（防泄露）。
         val meetingMarkerCandidates = if (immediate) emptyList() else pre.futureMeetingCandidates
-        // 约定记账暗号动作：同口径——取消兜底(immediate)不从半截回复记账；标记无论如何已在 preprocess 剥离（防泄露）。
         val promiseMarkerActions = if (immediate) emptyList() else pre.promiseMarkerActions
 
-        // 应用日历动作 + 分发线下卡（1:1 iOS 在投递前、即使正文为空也执行；取消兜底 immediate=true 不写入）。
-        // 卡片 emotionTag 取 null —— iOS 分发先于 parseMood，pendingEmotionTag 此刻恒为 nil（每轮末重置）。
-        if (!immediate) {
-            calendarHandler.applyParsedCalendarActions(pre.calendarActions, settings)
-            for (action in mergedOfflineActions) {
-                when (action.action) {
-                    OfflineMeetingActionType.SUGGEST_MEETING -> offlineMeetingService.handleSuggestMeeting(conversationUuid, action, emotionTag = null)
-                    OfflineMeetingActionType.END_MEETING -> {
-                        // 批2 2-9：非线下会话幻觉 [offline_end] 直接丢弃（标记已在 preprocess 剥离，不会漏进气泡）。
-                        // 无守卫时会插一张 sessionId=null、任何界面都看不到的孤儿结束卡，但列表预览被改写成
-                        // 「[线下结束]」——列表与聊天内容对不上的幽灵状态。
-                        if (conversationRepo.get(conversationUuid)?.isInOfflineMode == true) {
-                            offlineMeetingService.handleEndMeeting(conversationUuid, action, emotionTag = null)
-                        } else {
-                            Log.w(TAG, "非线下会话收到幻觉 offline_end，已丢弃 conv=$conversationUuid")
-                        }
-                    }
-                }
-            }
-            if (pre.calendarActions.isNotEmpty() || mergedOfflineActions.isNotEmpty()) lastOutputJob = coroutineContext[Job] // J8 第 3 记账点：卡片即回复，正文空也算产出
-        }
-
-        // 工具调用来源的 suggestMeeting：邀约卡即完整回复，丢弃 LLM 附带正文（文本标记路径不抑制——剩余文字是角色对话）。
-        val hasSuggestFromToolCall = toolOfflineActions.any { it.action == OfflineMeetingActionType.SUGGEST_MEETING }
-        val effectiveRaw = if (hasSuggestFromToolCall) "" else pre.responseAfterOffline
-        if (effectiveRaw.isBlank()) return DeliveredTurn(emptyList(), deliveredStructuredAction, meetingMarkerCandidates, promiseMarkerActions) // 卡片/日历已处理，无正文可投递
-
-        // 线下状态：决定语音冻结 / 标签保留 / 单段投递 / 消息 isOfflineMode 标记。
+        // 先读线下态，再按「先正文/语音落库 → 后派发动作」顺序执行，确保散场卡严格落于告别戏之下且 3 点打断不留孤立卡。
         val convo = conversationRepo.get(conversationUuid)
         val isOffline = convo?.isInOfflineMode == true
         val offlineSessionId = if (isOffline) convo.currentOfflineSessionId else null
 
-        val (petCleaned, petSpeech) = ReplyParser.extractPetSpeech(effectiveRaw)
+        suspend fun dispatchActionsIfAllowed(lastTextTs: Long): Boolean {
+            if (immediate) return false
+            val minEndCardTs = if (lastTextTs > 0L) lastTextTs + 1L else 0L
+            val outcome = actionDispatcher.dispatch(pre.calendarActions, mergedOfflineActions, settings, isOffline, minEndCardTs)
+            if (outcome.anyExecuted) lastOutputJob = coroutineContext[Job]
+            return outcome.anyExecuted
+        }
+
+        // 仅在线且非混调日历时，工具调用来源的 suggestMeeting 才以邀约卡替代正文（线下幻觉或混调日历绝不吞正文）。
+        val hasSuggestFromToolCall = !isOffline &&
+            toolOfflineActions.any { it.action == OfflineMeetingActionType.SUGGEST_MEETING } &&
+            pre.calendarActions.isEmpty()
+        val effectiveRaw = if (hasSuggestFromToolCall) "" else pre.responseAfterOffline
+        if (effectiveRaw.isBlank()) {
+            val deliveredStructuredAction = dispatchActionsIfAllowed(0L)
+            return DeliveredTurn(emptyList(), deliveredStructuredAction, meetingMarkerCandidates, promiseMarkerActions)
+        }
+
+        // commit 7 前门：MiniMax speech-2.8 语音路径保留语气标签喂 TTS；其余路径继续无条件剥（对齐 iOS）。
+        // 线下模式保留叙事标签（[叙述][对话]…）供沉浸渲染解析（preserveOfflineTags=isOffline，1:1 iOS）。
+        val preserveVoiceTags = voicePlan?.capability?.shouldPreserveVoiceTagsWhenCleaning == true
+        // M17 表情包先读库，再将纯 CPU 清洗 / 正则内容过滤 / 贴纸归一整块移至 Dispatchers.Default 离主线程执行。
+        val customStickers = stickerRepo.getAllForPrompt()
+        val (petSpeech, stickerNormalized) = withContext(Dispatchers.Default) {
+            val (petCleaned, extractedPetSpeech) = ReplyParser.extractPetSpeech(effectiveRaw)
+            val mood = ReplyParser.parseMood(petCleaned, preserveOfflineTags = isOffline, preserveMiniMaxVoiceTags = preserveVoiceTags)
+            val sanitized = ReplyParser.sanitizeAssistantResponse(
+                mood.cleanText, characterName = character.name, preserveOfflineTags = isOffline, preserveMiniMaxVoiceTags = preserveVoiceTags,
+            )
+            // 14.3c 用户自定义内容过滤（预设规则 + 自定义正则）：在 sanitize 之后、表情包归一/分条之前净化 AI 正文
+            val filtered = ContentFilterService.applyFilters(
+                sanitized, ContentFilterService.loadRules(settings.contentFilterRulesJSON),
+            )
+            val normalized = StickerService.normalizeAssistantStickerTags(
+                filtered, customStickers, settings.characterCanSendStickersEnabled,
+            )
+            extractedPetSpeech to normalized
+        }
         suspend fun deliverPetSpeechIfNeeded(stored: List<MessageEntity>) {
             if (hasPet && petSpeech != null && !immediate && !isOffline && settings.petSystemEnabled && stored.isNotEmpty()) {
                 PetSpeechBubbleDeliverer.deliverIfEligible(petSpeech, conversationUuid, messageRepo, conversationRepo, stored.last().timestamp)
             }
         }
-        // commit 7 前门：MiniMax speech-2.8 语音路径保留语气标签喂 TTS；其余路径继续无条件剥（对齐 iOS）。
-        // 线下模式保留叙事标签（[叙述][对话]…）供沉浸渲染解析（preserveOfflineTags=isOffline，1:1 iOS）。
-        val preserveVoiceTags = voicePlan?.capability?.shouldPreserveVoiceTagsWhenCleaning == true
-        val mood = ReplyParser.parseMood(petCleaned, preserveOfflineTags = isOffline, preserveMiniMaxVoiceTags = preserveVoiceTags)
-        val sanitized = ReplyParser.sanitizeAssistantResponse(
-            mood.cleanText, characterName = character.name, preserveOfflineTags = isOffline, preserveMiniMaxVoiceTags = preserveVoiceTags,
-        )
-        // 14.3c 用户自定义内容过滤（预设规则 + 自定义正则）：在 sanitize 之后、表情包归一/分条之前净化 AI 正文
-        // （1:1 iOS ChatViewModel+PostProcess 调用位置；取消兜底也经本路径，覆盖 iOS 的两处 applyFilters）。
-        val filtered = ContentFilterService.applyFilters(
-            sanitized, ContentFilterService.loadRules(settings.contentFilterRulesJSON),
-        )
-        // M17 表情包归一（第三道防线，1:1 iOS ChatViewModel+PostProcess:167-181）：开关开 → 别名转 UUID
-        // 再剥无效标签（与历史渲染同一全集校验）；开关关 → 全剥。MessageSplitter 不拆 [sticker:] 段。
-        val customStickers = stickerRepo.getAllForPrompt()
-        val stickerNormalized = StickerService.normalizeAssistantStickerTags(
-            filtered, customStickers, settings.characterCanSendStickersEnabled,
-        )
 
         // 在线情绪标签已退役（卷一）：上方 parseMood 仅作被动剥离清洗；不再写旧 mood 列/历史，消息 emotionTag 恒 null。
         val emotionTag: String? = null
@@ -223,6 +213,7 @@ internal class ChatReplyDeliverer(
                 if (stored.isNotEmpty()) {
                     finalizeDelivery(stored)
                     deliverPetSpeechIfNeeded(stored)
+                    val deliveredStructuredAction = dispatchActionsIfAllowed(stored.last().timestamp)
                     notifyIfNotViewing(character, settings, stored, immediate, isOfflineConversation = isOffline)
                     return DeliveredTurn(stored, deliveredStructuredAction, meetingMarkerCandidates, promiseMarkerActions)
                 }
@@ -233,9 +224,13 @@ internal class ChatReplyDeliverer(
         }
 
         val stored = deliverTextReply(stickerNormalized, settings, emotionTag, immediate, dotsAppearMillis, offlineSessionId)
-        if (stored.isEmpty()) return DeliveredTurn(emptyList(), deliveredStructuredAction, meetingMarkerCandidates, promiseMarkerActions)
+        if (stored.isEmpty()) {
+            val deliveredStructuredAction = dispatchActionsIfAllowed(0L)
+            return DeliveredTurn(emptyList(), deliveredStructuredAction, meetingMarkerCandidates, promiseMarkerActions)
+        }
         finalizeDelivery(stored)
         deliverPetSpeechIfNeeded(stored)
+        val deliveredStructuredAction = dispatchActionsIfAllowed(stored.last().timestamp)
         notifyIfNotViewing(character, settings, stored, immediate, isOfflineConversation = isOffline)
         return DeliveredTurn(stored, deliveredStructuredAction, meetingMarkerCandidates, promiseMarkerActions)
     }

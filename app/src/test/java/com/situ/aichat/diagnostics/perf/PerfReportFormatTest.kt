@@ -14,8 +14,8 @@ import org.junit.Test
 class PerfReportFormatTest {
 
     private val header = PerfDeviceHeader(
-        model = "23127PN0CC",
-        manufacturer = "Xiaomi",
+        model = "GenericPhone",
+        manufacturer = "GenericOEM",
         androidRelease = "16",
         sdkInt = 36,
         appVersionName = "0.1.0",
@@ -91,7 +91,7 @@ class PerfReportFormatTest {
         val text = PerfReportFormat.render(header, emptyList(), emptyList(), 2_000)
 
         listOf(
-            "model: 23127PN0CC", "manufacturer: Xiaomi", "androidRelease: 16", "sdkInt: 36",
+            "model: GenericPhone", "manufacturer: GenericOEM", "androidRelease: 16", "sdkInt: 36",
             "appVersionName: 0.1.0", "refreshHz: 120", "densityDpi: 440", "screenWidthPx: 1220",
             "screenHeightPx: 2712", "maxHeapMb: 256", "isLowRamDevice: false", "locale: zh-CN",
         ).forEach { assertTrue("缺字段行：$it", text.contains(it)) }

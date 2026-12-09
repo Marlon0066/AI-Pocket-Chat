@@ -77,7 +77,7 @@ class RecoveryReplyOfflineTagsTest {
         )
         coEvery { apiConfigRepo.resolveConfigValues(any()) } returns mockk<ApiConfigValues>(relaxed = true)
         coEvery { settingsRepo.getAppSettings() } returns AppSettings()
-        coEvery { offlineMemoryRepo.renderedForInjection(any()) } returns ""
+        coEvery { offlineMemoryRepo.renderedForInjection(any(), any()) } returns ""
         coEvery {
             contextLog.completion(
                 source = any(), characterName = any(), config = any(), messages = any(),
@@ -106,6 +106,7 @@ class RecoveryReplyOfflineTagsTest {
             db = db,
             worldBookPromptService = mockk(relaxed = true),
             hotSessionCoordinator = mockk(relaxed = true),
+            worldChatContextProvider = mockk(relaxed = true),
         )
     }
 

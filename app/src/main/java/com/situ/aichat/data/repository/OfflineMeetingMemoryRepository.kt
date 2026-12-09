@@ -38,14 +38,24 @@ class OfflineMeetingMemoryRepository @Inject constructor(
     /**
      * 普通聊天注入文本（§3.1）：懒播种 → 行空且 blob 非空则原样返回 blob（旧备份优雅降级·注入不断档·E2）→
      * 否则按 `meetingMemoryInjectCount`/`meetingMemoryMaxLength` 渲染。
+     * [skipPendingInstantSessionId] 非空时跳过该 session 仍处于 `instant` 骨架态的行（由尾部过渡卡承接，防双次前缀击穿）。
      */
-    suspend fun renderedForInjection(characterUuid: String): String {
+    suspend fun renderedForInjection(
+        characterUuid: String,
+        skipPendingInstantSessionId: String? = null,
+    ): String {
         if (characterUuid.isEmpty()) return ""
         ensureSeeded(characterUuid)
-        val rows = dao.byCharacter(characterUuid)
-        if (rows.isEmpty()) {
+        val allRows = dao.byCharacter(characterUuid)
+        if (allRows.isEmpty()) {
             return characterDao.getByUuid(characterUuid)?.offlineMeetingMemorySummary.orEmpty()
         }
+        val rows = if (skipPendingInstantSessionId.isNullOrBlank()) {
+            allRows
+        } else {
+            allRows.filterNot { it.sessionId == skipPendingInstantSessionId && it.sourceRaw == "instant" }
+        }
+        if (rows.isEmpty()) return ""
         val settings = settingsRepository.getAppSettings()
         return OfflineMeetingMemoryRenderer.render(
             rows = rows,

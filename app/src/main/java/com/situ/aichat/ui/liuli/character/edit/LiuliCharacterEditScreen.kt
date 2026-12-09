@@ -64,6 +64,7 @@ internal fun LiuliCharacterEditScreen(
     val previewBusy by viewModel.previewBusy.collectAsStateWithLifecycle()
     val previewError by viewModel.previewError.collectAsStateWithLifecycle()
     val hasModuleOverride by viewModel.hasModuleOverride.collectAsStateWithLifecycle()
+    val worldSystemEnabled by viewModel.worldSystemEnabled.collectAsStateWithLifecycle()
     val media = rememberCharacterEditMediaFlow(viewModel)
     var showDatePicker by remember { mutableStateOf(false) }
 
@@ -96,7 +97,9 @@ internal fun LiuliCharacterEditScreen(
             onEditModules = { viewModel.editingUuid?.let(onEditModules) },
             onOpenMeetings = { viewModel.editingUuid?.let(onOpenOfflineMeetings) },
             onVoiceSectionY = onVoiceSectionY,
-            worldGroup = if (viewModel.isEditing) {
+            worldGroup = if (!worldSystemEnabled) {
+                null
+            } else if (viewModel.isEditing) {
                 { LiuliCharacterWorldGroup() }
             } else {
                 { LiuliCharacterWorldCreateGroup(joined = state.joinWorld, onToggle = viewModel::setCreateJoinWorld) }
@@ -107,7 +110,7 @@ internal fun LiuliCharacterEditScreen(
                 {
                     LiuliWorldBookCreateGroup(
                         selectedBookUuids = state.initialWorldBookUuids,
-                        joinedWorld = state.joinWorld,
+                        joinedWorld = worldSystemEnabled && state.joinWorld,
                         onSelectSole = viewModel::selectInitialWorldBookSole,
                         onToggle = viewModel::toggleInitialWorldBook,
                         onManageBooks = onOpenWorldBooks,

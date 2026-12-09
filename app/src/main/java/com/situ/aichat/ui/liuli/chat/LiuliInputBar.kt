@@ -40,7 +40,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
-import com.situ.aichat.data.calendar.CalendarAction
+import com.situ.aichat.data.calendar.PendingCalendarItem
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.ui.chat.QuoteTextOnlyHintState
 import com.situ.aichat.ui.chat.VoiceDraftState
@@ -81,7 +81,7 @@ internal fun LiuliInputBar(
     replyTarget: MessageEntity?,
     onClearReply: () -> Unit,
     quoteHint: QuoteTextOnlyHintState,
-    pendingCalendarAction: CalendarAction?,
+    pendingCalendarAction: PendingCalendarItem?,
     onConfirmCalendar: () -> Unit,
     onCancelCalendar: () -> Unit,
     voiceDraft: VoiceDraftState?,
@@ -115,10 +115,10 @@ internal fun LiuliInputBar(
         // 自下而上：三片行 → 引用提示 → 引用预览 → 日历卡（Column 自上而下即倒序·图纸 §4.5）。
         // 间距逐项自带（不用 spacedBy）：隐着的引用提示是一个 0 高的 AnimatedVisibility 节点，spacedBy 会给它
         // 前后各留 6dp = 幽灵缝（复核 R1 🟡-3：默认态 overlay 高被撑到 62、引用条与三片行之间 12 而非 6）。
-        pendingCalendarAction?.let { action ->
+        pendingCalendarAction?.let { item ->
             LiuliCalendarCard(
                 characterName = characterName,
-                action = action,
+                item = item,
                 onConfirm = onConfirmCalendar,
                 onCancel = onCancelCalendar,
                 modifier = Modifier.padding(bottom = LiuliChatGeometry.stackGap),

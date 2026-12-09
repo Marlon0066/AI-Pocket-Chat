@@ -14,6 +14,7 @@ import com.situ.aichat.data.model.ThinkingBudgetLevel
 import com.situ.aichat.data.model.ThinkingModelMode
 import com.situ.aichat.data.model.ToolCallingMode
 import com.situ.aichat.data.model.VisionMode
+import com.situ.aichat.data.remote.LocalNetworkPermissionDeniedException
 import com.situ.aichat.data.remote.llm.ApiBalanceResult
 import com.situ.aichat.data.remote.llm.ApiConfigValues
 import com.situ.aichat.data.remote.llm.modelcatalog.ModelCatalogService
@@ -66,6 +67,7 @@ sealed interface ModelCatalogUiState {
     data class Failed(
         val message: String,
         override val models: List<APIModelOption>,
+        val isLocalNetworkPermissionDenied: Boolean = false,
     ) : ModelCatalogUiState {
         override val error: String? get() = message
     }
@@ -112,7 +114,13 @@ class ApiConfigViewModel @Inject constructor(
     val assignments: StateFlow<Map<ApiFunction, String>> =
         functionRouter.assignments.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    val chatVisionHint: StateFlow<FunctionVisionHint> = visionHintOf(ApiFunction.CHAT)
+    val chatVisionHint: StateFlow<FunctionVisionHint> = combine(
+        functionRouter.assignments,
+        repo.observeAll(),
+        repo.observeActive(),
+    ) { assignedMap, all, active ->
+        resolveChatVisionHint(assignedMap, all, active)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FunctionVisionHint.NO_CONFIG)
 
     val imageUnderstandingVisionHint: StateFlow<FunctionVisionHint> =
         visionHintOf(ApiFunction.IMAGE_UNDERSTANDING)
@@ -188,6 +196,12 @@ class ApiConfigViewModel @Inject constructor(
                     if (models.isEmpty()) ModelCatalogUiState.Empty else ModelCatalogUiState.Loaded(models)
             } catch (e: CancellationException) {
                 throw e // 协程取消不是拉取失败（旧实现裸 catch(Exception) 会误判成错误态）
+            } catch (_: LocalNetworkPermissionDeniedException) {
+                _modelCatalog.value = ModelCatalogUiState.Failed(
+                    message = "",
+                    models = previous,
+                    isLocalNetworkPermissionDenied = true,
+                )
             } catch (e: Exception) {
                 _modelCatalog.value = ModelCatalogUiState.Failed(
                     message = sanitizeCatalogErrorMessage(e.message, apiKey),

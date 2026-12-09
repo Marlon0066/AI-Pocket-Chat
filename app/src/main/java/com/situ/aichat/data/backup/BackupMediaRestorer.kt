@@ -17,7 +17,7 @@ import javax.inject.Singleton
  * 导入侧媒体重存（卷 A 从 [BackupImporter] 抽出·行数硬顶预案）：**读一条、重存一条、弃一条**。
  *
  * 旧路径把 zip 里全部媒体解压进一张 `HashMap<String, ByteArray>` 再逐条重存——峰值内存 = 整包媒体总量
- * （小米 14 实测 64MB 假包即吃满 97.9% 堆）。现在字节按条 materialize，峰值 ≈ 单个媒体文件。
+ * （高密度真机实测 64MB 假包即吃满 97.9% 堆）。现在字节按条 materialize，峰值 ≈ 单个媒体文件。
  *
  * [collectCharacterMediaKeys] / [resaveMedia] 由 [BackupImporter] **原样搬入**（路由规则、Store 选择、
  * 扩展名回退一字未改）；新写的只有[restoreMedia] 这层编排。本类不碰 DB、不碰事务。

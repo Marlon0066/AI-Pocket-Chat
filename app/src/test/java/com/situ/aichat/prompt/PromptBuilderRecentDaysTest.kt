@@ -63,7 +63,7 @@ class PromptBuilderRecentDaysTest {
         event(today, 15, "下午", "拉花赶单"),
     )
 
-    /** 返回系统提示词（第一条 system 消息）。[schedule] 传 null = 复刻「今天的日程还没生成」。 */
+    /** 返回全部 system 消息拼合文本（含智能缓存开启时迁入 P4 尾部的日程段）。[schedule] 传 null = 复刻「今天的日程还没生成」。 */
     private fun systemPrompt(
         recentDays: List<ScheduleEventEntity>,
         settings: AppSettings = AppSettings(),
@@ -83,7 +83,7 @@ class PromptBuilderRecentDaysTest {
         todayScheduleEvents = if (schedule == null) emptyList() else todayEvents,
         recentDaysScheduleEvents = recentDays,
         now = now,
-    ).first().content.orEmpty()
+    ).filter { it.role == "system" && !it.content.orEmpty().contains("【此刻】") }.joinToString("\n\n") { it.content.orEmpty() }
 
     @Test
     fun emptyRecentDays_todayScheduleSectionUnchanged() {
@@ -107,7 +107,7 @@ class PromptBuilderRecentDaysTest {
             todaySchedule = todaySchedule,
             todayScheduleEvents = todayEvents,
             now = now,
-        ).first().content.orEmpty()
+        ).filter { it.role == "system" && !it.content.orEmpty().contains("【此刻】") }.joinToString("\n\n") { it.content.orEmpty() }
         assertEquals(withoutParam, withEmpty)
     }
 

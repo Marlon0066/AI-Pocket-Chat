@@ -36,6 +36,15 @@ import com.situ.aichat.ui.liuli.page.rememberScrollCollapsed
 import com.situ.aichat.ui.moments.MomentsHubViewModel
 import com.situ.aichat.ui.moments.WorldHeroCard
 
+/** 动态页顶栏是否叠在深色世界卡上（卷四 E5 唯一真源：总开关关闭时恒短路 false，杜绝后台切换残留坐标误触厚白）。 */
+internal fun liuliMomentsOverDarkBackdrop(
+    worldSystemEnabled: Boolean,
+    collapsed: Boolean,
+    heroTopPx: Float,
+    heroBottomPx: Float,
+    barBottomPx: Float,
+): Boolean = worldSystemEnabled && liuliOverlapsDarkCard(collapsed, heroTopPx, heroBottomPx, barBottomPx)
+
 /**
  * 琉璃动态枢纽（图纸 2026-09-06 卷三 §4.5 · 契约 §6 C 甲）。
  *
@@ -57,6 +66,7 @@ fun LiuliMomentsHubScreen(
     viewModel: MomentsHubViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val worldSystemEnabled by viewModel.worldSystemEnabled.collectAsStateWithLifecycle()
     val worldCard by viewModel.worldCard.collectAsStateWithLifecycle()
     val apiMissing by viewModel.apiMissing.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refreshApiMissing() }
@@ -65,10 +75,24 @@ fun LiuliMomentsHubScreen(
     val collapsed = rememberScrollCollapsed(scrollState)
     var heroTopPx by remember { mutableFloatStateOf(0f) }
     var heroBottomPx by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(worldSystemEnabled) {
+        if (!worldSystemEnabled) {
+            heroTopPx = 0f
+            heroBottomPx = 0f
+        }
+    }
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val barBottomPx = with(LocalDensity.current) { (statusTop + LiuliHomeGeometry.compactBar).toPx() }
-    val overDarkBackdrop by remember(collapsed, barBottomPx) {
-        derivedStateOf { liuliOverlapsDarkCard(collapsed, heroTopPx, heroBottomPx, barBottomPx) }
+    val overDarkBackdrop by remember(worldSystemEnabled, collapsed, barBottomPx) {
+        derivedStateOf {
+            liuliMomentsOverDarkBackdrop(
+                worldSystemEnabled = worldSystemEnabled,
+                collapsed = collapsed,
+                heroTopPx = heroTopPx,
+                heroBottomPx = heroBottomPx,
+                barBottomPx = barBottomPx,
+            )
+        }
     }
     LiuliHomeScaffold(
         title = stringResource(R.string.moment_hub_title),
@@ -96,16 +120,18 @@ fun LiuliMomentsHubScreen(
                 verticalArrangement = Arrangement.spacedBy(LiuliHomeGeometry.cardGap),
             ) {
                 if (apiMissing) LiuliApiMissingBanner()
-                WorldHeroCard(
-                    worldCard = worldCard,
-                    onOpenWorld = onOpenWorld,
-                    modifier = Modifier.onGloballyPositioned { coords ->
-                        val bounds = coords.boundsInRoot()
-                        heroTopPx = bounds.top
-                        heroBottomPx = bounds.bottom
-                    },
-                    onOpenPet = onOpenPet,
-                )
+                if (worldSystemEnabled) {
+                    WorldHeroCard(
+                        worldCard = worldCard,
+                        onOpenWorld = onOpenWorld,
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            val bounds = coords.boundsInRoot()
+                            heroTopPx = bounds.top
+                            heroBottomPx = bounds.bottom
+                        },
+                        onOpenPet = onOpenPet,
+                    )
+                }
                 LiuliCircleStrip(state = state, onClick = onOpenFeed)
                 LiuliOurDaysStrip(onClick = onOpenOurDays)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(LiuliHomeGeometry.cardGap)) {

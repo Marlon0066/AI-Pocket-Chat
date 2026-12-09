@@ -173,4 +173,15 @@ class OfflineMeetingActionTest {
         assertEquals(response, cleanText)
         assertTrue(actions.isEmpty())
     }
+
+    @Test fun parse_json_fallback_handles_nested_braces_and_sysrecord_prefix_without_offset_drift() {
+        val response = """[系统记录：进入线下见面模式]好呀{"type":"offline_invite","meta":{"nested":"val}ue"},"location":"书店","activity":"看书","invitation":"走吧"}尾注"""
+        val (cleanText, actions) = OfflineMeetingAction.parseFromResponse(response)
+
+        assertEquals("好呀尾注", cleanText)
+        assertEquals(1, actions.size)
+        assertEquals(OfflineMeetingActionType.SUGGEST_MEETING, actions[0].action)
+        assertEquals("书店", actions[0].location)
+        assertEquals("看书", actions[0].activity)
+    }
 }

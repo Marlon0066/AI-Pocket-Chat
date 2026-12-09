@@ -23,6 +23,9 @@ internal fun buildChatToolDefinitions(
     canInitiateOffline: Boolean,
     allowEndMeeting: Boolean = true,
     offlineMeeting: Boolean = false,
+    voiceCall: Boolean = false,
+    agentHistoryRecallEnabled: Boolean = false,
+    agentCanViewImage: Boolean = false,
 ): List<ToolDefinitionDto> {
     // schema 不依赖 toolCallingEnabled（本函数仅工具路调用）；传 true 占位。
     val ctx = ChatToolContext(
@@ -31,6 +34,9 @@ internal fun buildChatToolDefinitions(
         canInitiateOffline = canInitiateOffline,
         allowEndMeeting = allowEndMeeting,
         offlineMeeting = offlineMeeting,
+        voiceCall = voiceCall,
+        agentHistoryRecallEnabled = agentHistoryRecallEnabled,
+        agentCanViewImage = agentCanViewImage,
     )
     return chatToolRegistry.flatMap { it.toolDefinitions(ctx) }
 }

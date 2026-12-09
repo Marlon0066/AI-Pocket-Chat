@@ -222,7 +222,7 @@ interface ConversationDao {
 
     /**
      * 未答恢复候选（10.2g）：最后一条是用户消息（含非空预览）、非线下的会话。1:1 iOS lastMessageRole=="user"
-     * 谓词——列直查不 JOIN，避免全表加载（小米14 数据量大时关键）；isInOfflineMode 折进 SQL，
+     * 谓词——列直查不 JOIN，避免全表加载（数据量大时关键）；isInOfflineMode 折进 SQL，
      * 角色存在 + busy-defer 留 Kotlin 过滤（需服务查询）。
      */
     @Query(

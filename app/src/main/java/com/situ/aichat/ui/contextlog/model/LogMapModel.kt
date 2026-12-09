@@ -1,6 +1,7 @@
 package com.situ.aichat.ui.contextlog.model
 
 import com.situ.aichat.data.local.entity.LogEntryEntity
+import com.situ.aichat.diagnostics.CacheBreakAnalyzer
 import com.situ.aichat.diagnostics.CacheBreakKind
 import com.situ.aichat.diagnostics.CacheComparison
 import com.situ.aichat.diagnostics.LogRequestShape
@@ -70,11 +71,14 @@ fun buildContextMap(shape: LogRequestShape, segments: List<ContextSegment>, comp
     // 8（先定前置区红框目标，合并时让它保持独立）
     // 复核 R1：模块名在这一轮的分段里找不到 = 上一轮末尾的模块这一轮没了（或分段被清掉）——缓存断在这一轮最后一个
     // 模块之后，红框放那里、不写模块名（原 T-3 放第一块前，位置与「约 N tk」对不上）。
-    val moduleMissing = cut.kind == CacheBreakKind.SYSTEM_PROMPT && cut.moduleName != null && prefix.none { cut.moduleName in it.names }
+    val syntheticPrefixModule = cut.kind == CacheBreakKind.SYSTEM_PROMPT &&
+        (cut.moduleName == CacheBreakAnalyzer.TOOLS_MODULE_NAME || cut.moduleName == CacheBreakAnalyzer.ADAPTED_PREFIX_MODULE_NAME)
+    val moduleMissing = cut.kind == CacheBreakKind.SYSTEM_PROMPT && !syntheticPrefixModule && cut.moduleName != null && prefix.none { cut.moduleName in it.names }
     // 起始锚（历史之前那条时间标记）变了：它在「聊天记录前的说明」块里，红框跟 LEADING_NOTE 放一处（复核 R1）。
     val cutAtLeading = cut.kind == CacheBreakKind.LEADING_NOTE ||
         (cut.kind == CacheBreakKind.TIME_MARKER && firstNon >= 0 && (cut.messageIndex ?: firstNon) < firstNon)
     val prefixTarget: LogMapBlock? = when {
+        syntheticPrefixModule -> null
         cut.kind == CacheBreakKind.SYSTEM_PROMPT && !moduleMissing ->
             cut.moduleName?.let { m -> prefix.firstOrNull { m in it.names } } ?: prefix.firstOrNull()
         cutAtLeading -> prefix.firstOrNull { it.label == LogMapLabel.LEADING_NOTES }
@@ -129,6 +133,7 @@ fun buildContextMap(shape: LogRequestShape, segments: List<ContextSegment>, comp
         val firstPrefix = items.indexOfFirst { it is LogMapBlock && it.zone == LogMapZone.PREFIX }
         val lastSegmentBlock = items.indexOfLast { it is LogMapBlock && it.zone == LogMapZone.PREFIX && it.label == null }
         val at = when {
+            syntheticPrefixModule -> firstPrefix
             moduleMissing -> if (lastSegmentBlock >= 0) lastSegmentBlock + 1 else firstPrefix
             cut.kind == CacheBreakKind.SYSTEM_PROMPT -> items.indexOfFirst { it is LogMapBlock && it.zone == LogMapZone.PREFIX && (targetName == null || targetName in it.names) }
             cutAtLeading -> items.indexOfFirst { it is LogMapBlock && it.label == LogMapLabel.LEADING_NOTES }

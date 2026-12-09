@@ -71,6 +71,16 @@ fun WorldScreen(
     onOpenPetAdoption: (String) -> Unit = {}, // W12.5：蛋巢「迎接小家伙」→ 现有领养三步流（petAdoption/{uuid}）
     viewModel: WorldViewModel = hiltViewModel(),
 ) {
+    val worldAccessState by viewModel.worldAccessState.collectAsStateWithLifecycle()
+    LaunchedEffect(worldAccessState) {
+        if (worldAccessState == false) onBack()
+    }
+    // 状态栏/导航栏浅色图标（世界屏恒暗·接入预测返回 35% 阈值状态栏同步）。
+    DarkImmersiveSystemBarsEffect()
+    if (worldAccessState != true) {
+        Box(Modifier.fillMaxSize().background(WorldSceneColors.background))
+        return
+    }
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     // 性能采集·尺 3（卷 0）：三个 GL 场景各算一个被观测场景（GL-1 星球屏静置 / M11 buildRegion）；
     // 室内与星图不在锁定的 6 个场景名里 → 传 null = 本次不观测。采集关时零成本。
@@ -138,9 +148,6 @@ fun WorldScreen(
             else -> viewModel.stopCastRefresh()
         }
     }
-
-    // 状态栏/导航栏浅色图标（世界屏恒暗·接入预测返回 35% 阈值状态栏同步）。
-    DarkImmersiveSystemBarsEffect()
 
     val coverAlpha by animateFloatAsState(
         targetValue = if (ui.ready && !transitions.glFailed) 0f else 1f,

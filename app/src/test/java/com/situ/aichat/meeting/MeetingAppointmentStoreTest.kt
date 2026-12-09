@@ -225,6 +225,28 @@ class MeetingAppointmentStoreTest {
         assertEquals("confirmedFuture", MeetingAppointmentStore(dao, mockk(relaxed = true)).nextUpcomingForCharacter("c1", now)?.uuid)
     }
 
+    @Test fun nextActiveOrArriving_includesGraceWindowAndExcludesExpiredAndProposed() = runBlocking {
+        val dao = mockk<MeetingAppointmentDao>(relaxed = true)
+        val store = MeetingAppointmentStore(dao, mockk(relaxed = true))
+        val now = millis(2026, 6, 27, 15, 20)
+
+        // EXACT 15:00 在 15:20（过点 20 分钟，在 3h 宽限内）→ 命中；原 nextUpcomingForCharacter 仍跳过它
+        val expiredExact = appt(uuid = "expired", status = "confirmed", scheduledAt = millis(2026, 6, 27, 11, 0)).copy(timeGranularity = "exact")
+        val proposedArriving = appt(uuid = "proposed", status = "proposed", scheduledAt = millis(2026, 6, 27, 15, 0)).copy(timeGranularity = "exact")
+        val arrivingExact = appt(uuid = "arriving", status = "confirmed", scheduledAt = millis(2026, 6, 27, 15, 0)).copy(timeGranularity = "exact")
+        val futureConfirmed = appt(uuid = "future", status = "confirmed", scheduledAt = millis(2026, 6, 28, 15, 0)).copy(timeGranularity = "exact")
+        coEvery { dao.activeForCharacter("c1") } returns listOf(expiredExact, proposedArriving, arrivingExact, futureConfirmed)
+
+        assertEquals("arriving", store.nextActiveOrArrivingForCharacter("c1", now, zone)?.uuid)
+        assertEquals("future", store.nextUpcomingForCharacter("c1", now)?.uuid)
+
+        // DAY_ONLY 当日 19:00 在 22:00 仍在当日宽限内 → 命中；次日 00:01 失效
+        val dayOnlyToday = appt(uuid = "todayDayOnly", status = "confirmed", scheduledAt = millis(2026, 6, 27, 19, 0)).copy(timeGranularity = "dayOnly")
+        coEvery { dao.activeForCharacter("c1") } returns listOf(dayOnlyToday)
+        assertEquals("todayDayOnly", store.nextActiveOrArrivingForCharacter("c1", millis(2026, 6, 27, 22, 0), zone)?.uuid)
+        assertNull(store.nextActiveOrArrivingForCharacter("c1", millis(2026, 6, 28, 0, 1), zone))
+    }
+
     // ── 删角色 / 删会话清理：§7 坑「先撤到点通知、再删行」 ──
 
     @Test fun deleteForCharacter_cancelsEachNotificationBeforeDeletingRows() = runBlocking {

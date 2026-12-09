@@ -1,9 +1,11 @@
 package com.situ.aichat.data.repository
 
+import com.situ.aichat.chat.image.ImageDetailCache
 import com.situ.aichat.data.local.dao.MessageDao
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.model.MessageKind
 import com.situ.aichat.diagnostics.LogMessageBrief
+import com.situ.aichat.prompt.memory.MessageEmbeddingMemoryPool
 import com.situ.aichat.util.AudioStore
 import com.situ.aichat.util.ContentImageStore
 import kotlinx.coroutines.flow.Flow
@@ -14,7 +16,12 @@ import javax.inject.Singleton
 @Singleton
 class MessageRepository @Inject constructor(
     private val dao: MessageDao,
+    private val imageDetailCache: ImageDetailCache,
+    private val embeddingPool: MessageEmbeddingMemoryPool,
 ) {
+    internal constructor(dao: MessageDao) : this(dao, ImageDetailCache(), MessageEmbeddingMemoryPool.noop())
+    internal constructor(dao: MessageDao, imageDetailCache: ImageDetailCache) :
+        this(dao, imageDetailCache, MessageEmbeddingMemoryPool.noop())
     /**
      * UI 可见消息的【窗口】流（12.3 长列表性能）：最新 [limit] 条，已 reverse 成 ASC 显示顺序。
      * see [MessageDao.observeVisibleWindowed]（1:1 iOS ChatMessageWindowStore.fetchWindow）。
@@ -130,7 +137,7 @@ class MessageRepository @Inject constructor(
             // 端回去等于拆掉 AssistantTurnController 落库侧那道脱敏。这类目标 rawContent=null，
             // 调用方回退落库快照；时间戳照给，老引用一样有时间锚。
             val plainText = MessageKind.fromRaw(target.messageKindRaw) == MessageKind.PLAIN_TEXT &&
-                target.imageRelativePath == null
+                !com.situ.aichat.chat.image.ImageDualSummaryParser.isImageMessageRow(target)
             refs[uuid] = QuotedMessageRef(
                 timestampMillis = target.timestamp,
                 rawContent = target.content.takeIf { plainText },
@@ -140,7 +147,7 @@ class MessageRepository @Inject constructor(
     }
 
     suspend fun get(uuid: String): MessageEntity? = dao.getByUuid(uuid)
-    suspend fun upsert(message: MessageEntity) = dao.upsert(message)
+    suspend fun upsert(message: MessageEntity) = embeddingPool.runRepositoryUpsert(message) { dao.upsert(message) }
 
     /** 某会话自 [startOfDay] 起的宠物消息（isPetMessage=1）数量（聊天 [PET:...] 插话日上限节流用）。 */
     suspend fun countPetMessagesSince(conversationUuid: String, startOfDay: Long): Int =
@@ -164,6 +171,11 @@ class MessageRepository @Inject constructor(
             ContentImageStore.delete(m.imageRelativePath)
             ContentImageStore.delete(m.imageThumbnailRelativePath)
         }
-        dao.deleteByUuid(uuid)
+        imageDetailCache.evict(uuid)
+        try {
+            dao.deleteByUuid(uuid)
+        } finally {
+            embeddingPool.invalidateAll()
+        }
     }
 }

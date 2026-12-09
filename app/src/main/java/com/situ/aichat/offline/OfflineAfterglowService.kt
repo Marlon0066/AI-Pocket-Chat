@@ -122,7 +122,7 @@ class OfflineAfterglowService @Inject constructor(
                 "日期和时段都不要说错，也不要被见面时的场景带偏时间感。" +
                 "请你主动给${userName}发一条见面后的余温消息：1-2 句、口语、像发微信一样自然，回味见面的某个细节或心情即可；" +
                 "不要用任何 [标签]，不要长篇抒情，不要问候式空话。）"
-        val messages = promptAssembler.assemble(convo, character, settings, nowInstant) +
+        val messages = promptAssembler.assemble(convo, character, settings, nowInstant, config) +
             ChatMessageDto(role = "system", content = systemInstruction)
 
         val afterglowTrace = LogTrace.newTurn(convo.uuid, character.uuid, anchorMessageUuid = null) // 四期·图纸三：两次尝试同一轮

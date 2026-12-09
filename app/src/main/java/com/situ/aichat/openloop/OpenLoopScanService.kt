@@ -165,14 +165,26 @@ object OpenLoopScanService {
      */
     fun selectRevisitLoop(candidates: List<OpenLoopEntity>): OpenLoopEntity? = candidates.firstOrNull()
 
+    /** 惦记×账本子串判重最小归一化长度（<6 字短串不误杀）。 */
+    internal const val LEDGER_SUBSTRING_MIN_LEN = 6
+
     /**
-     * 惦记×账本注入去重（记忆改造四期·§3.6-②·纯函数）：剔除与账本注入候选内容去空白等值的 loop（账本优先·防一事双呈现）。
-     * 归一化单源 = [PromiseLedgerService.normalize]（去全部空白）。双空（无 loop 或无账本）直通返原列表（与现状逐字节一致·E10）。
+     * 惦记×账本注入去重（记忆改造四期·§3.6-② + 卷一 §3.2 加固·纯函数）：剔除与账本注入候选内容
+     * 归一化等值、或较短方长度 ≥ [LEDGER_SUBSTRING_MIN_LEN] 且互为子串的 loop（账本优先·防一事双呈现）。
+     * 归一化单源 = [PromiseLedgerService.normalize]（去全部空白）。双空直通返原列表。
      */
     fun excludeLedgerEchoes(loops: List<OpenLoopEntity>, ledgerContents: List<String>): List<OpenLoopEntity> {
         if (loops.isEmpty() || ledgerContents.isEmpty()) return loops
-        val normalized = ledgerContents.mapTo(HashSet()) { PromiseLedgerService.normalize(it) }
-        return loops.filterNot { PromiseLedgerService.normalize(it.content) in normalized }
+        val normalized = ledgerContents.map { PromiseLedgerService.normalize(it) }.filter { it.isNotEmpty() }
+        if (normalized.isEmpty()) return loops
+        val exactSet = normalized.toHashSet()
+        return loops.filterNot { loop ->
+            val norm = PromiseLedgerService.normalize(loop.content)
+            norm in exactSet || normalized.any { ledger ->
+                minOf(norm.length, ledger.length) >= LEDGER_SUBSTRING_MIN_LEN &&
+                    (norm.contains(ledger) || ledger.contains(norm))
+            }
+        }
     }
 
     /**

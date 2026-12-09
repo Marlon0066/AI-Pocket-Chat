@@ -43,14 +43,25 @@ class PromptBuilderCalendarTest {
         assertTrue(content(toolCalling = false, integration = false).isEmpty())
     }
 
-    @Test fun no_events_is_empty() {
+    @Test fun no_events_tool_mode_is_empty_marker_mode_keeps_create_guide() {
+        // 卷二 E15：空日程在工具模式下仍为空；暗号模式下保留建日程说明（无「近期日程」头、无退役 [mood:]）
         assertTrue(
             CalendarAction.buildAwarenessPrompt(
                 calendarIntegrationEnabled = true,
                 upcomingEvents = "   ",
                 userName = "小雨",
-                toolCallingEnabled = false,
+                toolCallingEnabled = true,
             ).isEmpty(),
         )
+        val markerPrompt = CalendarAction.buildAwarenessPrompt(
+            calendarIntegrationEnabled = true,
+            upcomingEvents = "   ",
+            userName = "小雨",
+            toolCallingEnabled = false,
+        )
+        assertFalse(markerPrompt.contains("近期日程"))
+        assertTrue(markerPrompt.contains("【日历操作】"))
+        assertTrue(markerPrompt.contains("[CALENDAR_ACTION]"))
+        assertFalse(markerPrompt.contains("[mood:"))
     }
 }

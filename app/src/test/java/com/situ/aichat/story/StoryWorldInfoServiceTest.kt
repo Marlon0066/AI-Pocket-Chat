@@ -32,8 +32,8 @@ class StoryWorldInfoServiceTest {
         coEvery { matchedEntryUuids(any(), any(), any()) } returns emptySet()
     }
     private val settingsRepo = mockk<SettingsRepository> {
-        // 全局预算故意设很大：证明故事侧 2000 字预算是覆盖参数、不吃全局设置。
-        coEvery { getAppSettings() } returns AppSettings(worldInfoBudgetChars = 999_999)
+        // 全局预算故意设很大：证明故事侧 2000 字预算是覆盖参数、不吃全局设置；既有测试验证世界开启态。
+        coEvery { getAppSettings() } returns AppSettings(worldInfoBudgetChars = 999_999, worldSystemEnabled = true)
     }
     private val service = StoryWorldInfoService(dao, vectorService, settingsRepo)
 
@@ -234,5 +234,19 @@ class StoryWorldInfoServiceTest {
         coEvery { dao.activeBooksForCharacter("c1") } returns emptyList()
         coEvery { dao.activeBooksForCharacter("c2") } returns listOf(wbBook("b1"))
         assertTrue(service.hasWorldBooks(listOf(role("c1"), role("c2"))))
+    }
+
+    @Test
+    fun 世界系统关闭期_build与hasWorldBooks均走旁路查询() = runBlocking {
+        coEvery { settingsRepo.getAppSettings() } returns AppSettings(worldSystemEnabled = false)
+        coEvery { dao.activeBooksForCharacterIgnoringWorld("c1") } returns listOf(wbBook("b1"))
+        coEvery { dao.entriesForBooks(listOf("b1")) } returns
+            listOf(wbEntry("e1", keys = listOf("青云宗"), content = "旁路门派设定"))
+
+        assertTrue(service.hasWorldBooks(listOf(role("c1"))))
+        val out = run(story(worldSetting = "青云宗"), listOf(role("c1")), null)
+        assertEquals("旁路门派设定", out)
+        coVerify(atLeast = 2) { dao.activeBooksForCharacterIgnoringWorld("c1") }
+        coVerify(exactly = 0) { dao.activeBooksForCharacter("c1") }
     }
 }

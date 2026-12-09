@@ -13,6 +13,15 @@ interface CharacterDao {
     @Query("SELECT * FROM characters ORDER BY creationDate DESC")
     fun observeAll(): Flow<List<CharacterEntity>>
 
+    @Query("SELECT uuid, name, avatarPath FROM characters ORDER BY creationDate DESC")
+    fun observeIdentities(): Flow<List<CharacterIdentity>>
+
+    @Query("SELECT uuid, name, avatarPath, personalityDescription, chatWallpaperPath FROM characters ORDER BY creationDate DESC")
+    fun observeListItems(): Flow<List<CharacterListItem>>
+
+    @Query("SELECT uuid, name, avatarPath FROM characters WHERE uuid IN (:uuids)")
+    suspend fun getIdentitiesByUuids(uuids: List<String>): List<CharacterIdentity>
+
     @Query("SELECT * FROM characters WHERE uuid = :uuid")
     fun observeByUuid(uuid: String): Flow<CharacterEntity?>
 

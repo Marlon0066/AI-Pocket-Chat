@@ -46,7 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
-import com.situ.aichat.data.calendar.CalendarAction
+import com.situ.aichat.data.calendar.PendingCalendarItem
 import com.situ.aichat.data.local.entity.CustomStickerEntity
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.ui.components.LocalAppHaptics
@@ -91,7 +91,7 @@ internal fun ChatBottomBar(
     sendFlight: ChatSendFlightState,
     sendFlightGates: () -> Boolean,
     chatWallpaper: ChatWallpaper?,
-    pendingCalendarActions: List<CalendarAction>,
+    pendingCalendarActions: List<PendingCalendarItem>,
     characterName: String,
     avatarPath: String?,
     customStickers: List<CustomStickerEntity>,
@@ -125,10 +125,10 @@ internal fun ChatBottomBar(
         val wpBottomDark = if (isOfflineMode) true else (chatWallpaper?.bottomDark == true)
         val onGlassBottom = if (wpBottomDark) OnGlass.PrimaryOnDark else OnGlass.SecondaryOnLightBottom // 审计 T1：换单源（值逐位同）
         // P5.3b 日历操作确认卡片（队首），在输入栏上方弹出。
-        pendingCalendarActions.firstOrNull()?.let { action ->
+        pendingCalendarActions.firstOrNull()?.let { item ->
             CalendarConfirmCard(
                 characterName = characterName,
-                action = action,
+                item = item,
                 onConfirm = { viewModel.confirmPendingCalendarAction() },
                 onCancel = { viewModel.cancelPendingCalendarAction() },
             )

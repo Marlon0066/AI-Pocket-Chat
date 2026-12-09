@@ -7,6 +7,7 @@ package com.situ.aichat.prompt
  */
 internal fun buildCharacterEconomicStateContent(ctx: PromptBuilder.BuildContext): String {
     val state = ctx.economicState ?: return ""
+    if (ctx.thinBaseMode) return AgentThinBasePrompt.buildEconomySignpost(state)
     val lines = ArrayList<String>()
     lines.add("<economic_state>")
     lines.add("压力档位:${state.level.promptLabel}")

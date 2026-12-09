@@ -3,10 +3,13 @@ package com.situ.aichat.diagnostics
 import com.situ.aichat.data.remote.llm.ChatContentPart
 import com.situ.aichat.data.remote.llm.ChatMessageDto
 import com.situ.aichat.data.remote.llm.ChatRequestDto
+import com.situ.aichat.data.remote.llm.FunctionDefinitionDto
+import com.situ.aichat.data.remote.llm.FunctionParametersDto
 import com.situ.aichat.data.remote.llm.LlmRequestCapture
 import com.situ.aichat.data.remote.llm.RequestToolCallDto
 import com.situ.aichat.data.remote.llm.RequestToolCallFunctionDto
 import com.situ.aichat.data.remote.llm.SendAdaptationCounts
+import com.situ.aichat.data.remote.llm.ToolDefinitionDto
 import com.situ.aichat.prompt.ContextSegment
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -134,5 +137,35 @@ class LogRequestShapeTest {
         assertEquals(listOf(ContextSegment("核心规则", null, 10, 5, "prefix", null)), json.decodeFromString(serializer, old))
         val fresh = listOf(ContextSegment("人设", "persona", 4, 4, "prefix", ContextSegment.fingerprintOf("人设正文")))
         assertEquals(fresh, json.decodeFromString(serializer, json.encodeToString(serializer, fresh)))
+    }
+
+    @Test
+    fun t1_11_toolsAndAdaptedPrefixFingerprints_andLegacyJsonCompat() {
+        // 1. 老日志 JSON 缺新字段 → 解码为 null，零报错
+        val legacyJson = """{"roles":"su","fingerprints":["a","b"],"tokens":[10,5]}"""
+        val decodedLegacy = LogRequestShape.decode(json, legacyJson)!!
+        assertEquals("su", decodedLegacy.roles)
+        assertNull(decodedLegacy.toolsFingerprint)
+        assertNull(decodedLegacy.adaptedPrefixFingerprint)
+
+        // 2. capture 携带 tools 与非白名单 adaptation：不改 pre-adaptation roles/fingerprints，只补两新字段
+        val preMsgs = listOf(msg("system", "原始前缀"), msg("user", "你好"))
+        val adaptedMsgs = listOf(msg("system", "改写后前缀"), msg("user", "你好"))
+        val toolA = ToolDefinitionDto("function", FunctionDefinitionDto("end_offline_meeting", "end", FunctionParametersDto("object", emptyMap())))
+        val capWithTools = LlmRequestCapture().apply {
+            offer(ChatRequestDto(model = "m", messages = adaptedMsgs, stream = true, tools = listOf(toolA)), "custom", SendAdaptationCounts(1, 0, 0))
+        }
+        val capNoTools = LlmRequestCapture().apply {
+            offer(ChatRequestDto(model = "m", messages = preMsgs, stream = true, tools = null), "deepseek", null)
+        }
+        val shapeWith = LogRequestShape.of(preMsgs, capWithTools, json)
+        val shapeNo = LogRequestShape.of(preMsgs, capNoTools, json)
+
+        assertEquals("原始 messages 指纹形态保持不变", LogRequestShape.of(preMsgs).fingerprints, shapeWith.fingerprints)
+        assertEquals("none", shapeNo.toolsFingerprint)
+        assertNull("白名单原样发送 adaptedPrefixFingerprint 为 null", shapeNo.adaptedPrefixFingerprint)
+        assertNotEquals("none", shapeWith.toolsFingerprint)
+        assertEquals(ContextSegment.messageFingerprintOf(adaptedMsgs.first()), shapeWith.adaptedPrefixFingerprint)
+        assertEquals(shapeWith, LogRequestShape.decode(json, LogRequestShape.encode(json, shapeWith)))
     }
 }

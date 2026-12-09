@@ -52,7 +52,12 @@ fun rememberVoiceCallStarter(
                 currentOnStarted(characterUuid)
             } else {
                 pending = conversationUuid to characterUuid
-                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                // 旋屏或离场瞬间（尤其异步 preflight 返回后）launcher 可能已反注册，拦截避免崩溃。
+                try {
+                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                } catch (_: IllegalStateException) {
+                    pending = null
+                }
             }
         }
     }

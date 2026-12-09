@@ -198,7 +198,7 @@ interface MessageDao {
      * （1:1 iOS CharacterMediaCleanupService 的 propertiesToFetch 投影——不整行加载，对长会话友好）。
      */
     @Query(
-        "SELECT audioRelativePath, imageRelativePath, imageThumbnailRelativePath FROM messages " +
+        "SELECT messageUUID, audioRelativePath, imageRelativePath, imageThumbnailRelativePath FROM messages " +
             "WHERE conversationUuid = :conversationUuid AND " +
             "(audioRelativePath IS NOT NULL OR imageRelativePath IS NOT NULL OR imageThumbnailRelativePath IS NOT NULL)",
     )
@@ -221,15 +221,6 @@ interface MessageDao {
 
     @Query("SELECT * FROM messages WHERE conversationUuid = :conversationUuid AND content LIKE '%' || :query || '%' ORDER BY timestamp DESC")
     suspend fun search(conversationUuid: String, query: String): List<MessageEntity>
-
-    /**
-     * Vector-memory (M05): one page of embedded candidate messages, newest first. Paged (LIMIT/OFFSET) so retrieval
-     * scans the WHOLE conversation instead of a fixed newest-200 window — the old cap made anything older than the
-     * 200 most recent embedded messages permanently unretrievable. Callers loop pages; memory stays bounded at one
-     * page of embedding blobs (~1MB @ 500 rows).
-     */
-    @Query("SELECT * FROM messages WHERE conversationUuid = :conversationUuid AND embedding IS NOT NULL ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
-    suspend fun getEmbeddedPage(conversationUuid: String, limit: Int, offset: Int): List<MessageEntity>
 
     /**
      * Vector-memory backfill (12.3): fast EXISTS probe — is any *delivered* message still missing an embedding?
@@ -531,7 +522,7 @@ interface MessageDao {
      * 无媒体或消息不存在 → null。
      */
     @Query(
-        "SELECT audioRelativePath, imageRelativePath, imageThumbnailRelativePath FROM messages " +
+        "SELECT messageUUID, audioRelativePath, imageRelativePath, imageThumbnailRelativePath FROM messages " +
             "WHERE messageUUID = :uuid LIMIT 1",
     )
     suspend fun mediaPathsForMessage(uuid: String): ConversationMediaPaths?
@@ -571,4 +562,14 @@ interface MessageDao {
             "ORDER BY timestamp ASC LIMIT :limit",
     )
     suspend fun recentOnlineMessagesAfterCutoff(conversationUuid: String, cutoffInclusive: Long, limit: Int): List<MessageEntity>
+
+    // MARK: - 卷三轻量 Agent 自主只读查阅（零迁移·命中既有索引）
+    @Query("SELECT * FROM messages WHERE conversationUuid = :conversationUuid AND timestamp < :timestamp AND isHeldForDelivery = 0 AND messageKindRaw != 'system_hint' ORDER BY timestamp DESC, messageUUID DESC LIMIT :limit")
+    suspend fun contextBefore(conversationUuid: String, timestamp: Long, limit: Int): List<MessageEntity>
+
+    @Query("SELECT * FROM messages WHERE conversationUuid = :conversationUuid AND timestamp > :timestamp AND isHeldForDelivery = 0 AND messageKindRaw != 'system_hint' ORDER BY timestamp ASC, messageUUID ASC LIMIT :limit")
+    suspend fun contextAfter(conversationUuid: String, timestamp: Long, limit: Int): List<MessageEntity>
+
+    @Query("SELECT m.* FROM messages AS m INNER JOIN conversations AS c ON m.conversationUuid = c.uuid WHERE c.characterUuid = :characterUuid AND m.isHeldForDelivery = 0 AND (m.imageRelativePath IS NOT NULL OR m.content = '[图片]') ORDER BY m.timestamp DESC LIMIT :limit")
+    suspend fun findImageMessagesForCharacter(characterUuid: String, limit: Int): List<MessageEntity>
 }

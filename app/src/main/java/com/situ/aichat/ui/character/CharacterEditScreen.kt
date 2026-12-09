@@ -90,6 +90,7 @@ fun CharacterEditScreen(
     val saving by viewModel.saving.collectAsStateWithLifecycle()
     val compiling by viewModel.compiling.collectAsStateWithLifecycle()
     val personaNeedsSave by viewModel.personaNeedsSave.collectAsStateWithLifecycle()
+    val worldSystemEnabled by viewModel.worldSystemEnabled.collectAsStateWithLifecycle()
 
     // 头像 / 壁纸「选图 → 裁剪 → 存」流程（琉璃 2.0 卷五 §3.1：抽成两张脸共用件）。
     val media = rememberCharacterEditMediaFlow(viewModel)
@@ -444,14 +445,16 @@ fun CharacterEditScreen(
                 SectionFooter(stringResource(R.string.pm_use_character_override_footer))
             }
 
-            // ---- 世界（加入世界开关 + 住址·W13 图纸 §4.1·与世界书二选一） ----
-            if (viewModel.isEditing) {
-                CharacterWorldSection()
-            } else {
-                CharacterWorldCreateSection(
-                    joined = state.joinWorld,
-                    onToggle = viewModel::setCreateJoinWorld,
-                )
+            // ---- 世界（加入世界开关 + 住址·W13 图纸 §4.1·与世界书二选一；卷四关闭态隐藏） ----
+            if (worldSystemEnabled) {
+                if (viewModel.isEditing) {
+                    CharacterWorldSection()
+                } else {
+                    CharacterWorldCreateSection(
+                        joined = state.joinWorld,
+                        onToggle = viewModel::setCreateJoinWorld,
+                    )
+                }
             }
 
             // ---- 世界观（世界书绑定·新建与编辑均可见·4A / WB7c） ----
@@ -461,7 +464,7 @@ fun CharacterEditScreen(
             } else {
                 WorldBookCreateBindingSection(
                     selectedBookUuids = state.initialWorldBookUuids,
-                    joinedWorld = state.joinWorld,
+                    joinedWorld = worldSystemEnabled && state.joinWorld,
                     onSelectSole = viewModel::selectInitialWorldBookSole,
                     onToggle = viewModel::toggleInitialWorldBook,
                     onManageBooks = onOpenWorldBooks,

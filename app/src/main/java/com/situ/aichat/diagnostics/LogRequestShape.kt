@@ -2,13 +2,15 @@ package com.situ.aichat.diagnostics
 
 import com.situ.aichat.data.remote.llm.ChatMessageDto
 import com.situ.aichat.data.remote.llm.LlmRequestCapture
+import com.situ.aichat.data.remote.llm.ToolDefinitionDto
 import com.situ.aichat.prompt.ContextSegment
 import com.situ.aichat.prompt.HistoryTimeDivider
 import com.situ.aichat.prompt.TokenEstimator
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
-/** 一次请求的形状（四期·图纸三 §3.5）：不含正文，恒存。 */
+/** 一次请求的形状（四期·图纸三 §3.5 + 卷一 §3.6）：不含正文，恒存。 */
 @Serializable
 data class LogRequestShape(
     /** 每条消息的角色首字母：system → s、user → u、assistant → a、tool → t、其他 → ?。 */
@@ -16,16 +18,47 @@ data class LogRequestShape(
     val fingerprints: List<String>,
     val tokens: List<Int>,
     val timeMarkers: List<LogTimeMarker> = emptyList(),
+    /** 实际请求体中 `tools` 数组的单向指纹（无 tools 记 `"none"`，无 capture 记 null）；不影响老日志反序列化。 */
+    val toolsFingerprint: String? = null,
+    /** 非白名单服务商经 `ProviderMessageAdapter` 改写后首条前缀消息指纹（白名单或无 capture 记 null）。 */
+    val adaptedPrefixFingerprint: String? = null,
 ) {
     companion object {
-        fun of(messages: List<ChatMessageDto>): LogRequestShape = LogRequestShape(
-            roles = messages.joinToString("") { roleLetter(it.role) },
-            fingerprints = messages.map(ContextSegment::messageFingerprintOf),
-            tokens = messages.map { TokenEstimator.estimate(LogContextFormat.readableBody(it)) },
-            timeMarkers = messages.withIndex()
-                .filter { (_, m) -> m.role == "system" && m.content?.startsWith(HistoryTimeDivider.OPEN) == true }
-                .map { (i, m) -> LogTimeMarker(i, m.content.orEmpty()) },
-        )
+        private val defaultToolsJson = Json { encodeDefaults = false; explicitNulls = false }
+
+        fun of(
+            messages: List<ChatMessageDto>,
+            capture: LlmRequestCapture? = null,
+            json: Json? = null,
+        ): LogRequestShape {
+            val req = capture?.request
+            val toolsFp = if (req != null) {
+                val tools = req.tools
+                if (tools.isNullOrEmpty()) {
+                    "none"
+                } else {
+                    val encoded = (json ?: defaultToolsJson).encodeToString(ListSerializer(ToolDefinitionDto.serializer()), tools)
+                    ContextSegment.fingerprintOf(encoded)
+                }
+            } else {
+                null
+            }
+            val adaptedPrefixFp = if (capture?.adaptation != null && req != null) {
+                req.messages.firstOrNull()?.let(ContextSegment::messageFingerprintOf)
+            } else {
+                null
+            }
+            return LogRequestShape(
+                roles = messages.joinToString("") { roleLetter(it.role) },
+                fingerprints = messages.map(ContextSegment::messageFingerprintOf),
+                tokens = messages.map { TokenEstimator.estimate(LogContextFormat.readableBody(it)) },
+                timeMarkers = messages.withIndex()
+                    .filter { (_, m) -> m.role == "system" && m.content?.startsWith(HistoryTimeDivider.OPEN) == true }
+                    .map { (i, m) -> LogTimeMarker(i, m.content.orEmpty()) },
+                toolsFingerprint = toolsFp,
+                adaptedPrefixFingerprint = adaptedPrefixFp,
+            )
+        }
 
         fun encode(json: Json, shape: LogRequestShape): String = json.encodeToString(serializer(), shape)
 

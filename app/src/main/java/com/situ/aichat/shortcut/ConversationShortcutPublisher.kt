@@ -61,7 +61,7 @@ class ConversationShortcutPublisher @Inject constructor(
         // 动态快捷方式数受系统上限约束（通常 5，与 manifest/pinned 共享预算），保守取 ≤4。
         val max = ShortcutManagerCompat.getMaxShortcutCountPerActivity(context).coerceIn(1, MAX_SHORTCUTS)
         scope.launch {
-            combine(conversationRepo.observeActive(), characterRepo.observeAll()) { convs, chars ->
+            combine(conversationRepo.observeActive(), characterRepo.observeIdentities()) { convs, chars ->
                 val byUuid = chars.associateBy { it.uuid }
                 // 与列表口径一致：仅有消息的会话；DAO 已按「置顶优先→最近活动」序，取前 max。
                 convs.asSequence()

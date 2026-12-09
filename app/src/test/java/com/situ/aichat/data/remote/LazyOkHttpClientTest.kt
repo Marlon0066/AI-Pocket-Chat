@@ -121,7 +121,9 @@ class LazyOkHttpClientTest {
     /** NetworkModule 的懒客户端：注入时不建；建出来的配置 = 原 provideOkHttpClient 逐字（图纸 §4 锁定项）。 */
     @Test
     fun NetworkModule懒客户端_配置逐字不变() = runBlocking {
-        val client = withContext(Dispatchers.IO) { NetworkModule.provideLazyOkHttpClient().get() }
+        val client = withContext(Dispatchers.IO) {
+            NetworkModule.provideLazyOkHttpClient(mockk<Context>(relaxed = true)).get()
+        }
 
         assertEquals(30_000, client.connectTimeoutMillis)
         assertEquals(30_000, client.writeTimeoutMillis)
@@ -129,5 +131,7 @@ class LazyOkHttpClientTest {
         assertTrue(client.followRedirects)
         assertTrue(client.followSslRedirects)
         assertEquals("无 cookie 存储（对齐 iOS ephemeral）", okhttp3.CookieJar.NO_COOKIES, client.cookieJar)
+        assertTrue(client.interceptors.any { it is LocalNetworkGuardInterceptor })
+        assertTrue(client.networkInterceptors.any { it is LocalNetworkGuardInterceptor })
     }
 }

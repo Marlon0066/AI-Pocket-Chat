@@ -17,10 +17,8 @@ import com.situ.aichat.data.local.entity.OfflineMeetingMemoryEntity
 import com.situ.aichat.data.local.entity.ScheduleEventEntity
 import com.situ.aichat.data.local.entity.MeetingAppointmentEntity
 import com.situ.aichat.data.local.entity.UserProfileEntity
-import com.situ.aichat.data.model.MeetingStatus
-import com.situ.aichat.data.model.MeetingTimeGranularity
 import com.situ.aichat.data.remote.llm.ChatMessageDto
-import com.situ.aichat.meeting.MeetingDisplayFormatter
+import com.situ.aichat.meeting.WaitingMeetingPromptBuilder
 import com.situ.aichat.offline.NarrativeDirectiveService
 import com.situ.aichat.offline.OfflineNarrativePreset
 import com.situ.aichat.pet.OtherPetInfo
@@ -145,6 +143,8 @@ object PromptBuilder {
          *  选择 / 排序 / 软上限 / 渲染在 [buildCharacterMemoryContent] 内经 [com.situ.aichat.promise.PromiseInjectionRenderer]
          *  完成（§3.3·additive·照 openLoops 透传路径）。 */
         val promises: List<com.situ.aichat.data.local.entity.PromiseEntity> = emptyList(),
+        /** 智能缓存将【我们的约定】迁入 P4 时隐藏记忆模块内的重复渲染，同时保留 [promises] 供 OpenLoop 去重。 */
+        val suppressPromisesInMemory: Boolean = false,
         /** 「我们的日子」卷二（图纸 §3.3）：注入候选行（调用方 `OurDayRepository.injectableForCharacter` 预取·空 = 不注入·照 promises 透传路径）/ 用户当前消息组文本（`OurDaysTurnText.from`·buildMessages 从窗口派生）/ 原文窗口最早消息时刻（null = 窗口空）。 */
         val ourDays: List<com.situ.aichat.data.local.entity.OurDayEntity> = emptyList(),
         val ourDaysTurnText: String = "",
@@ -171,6 +171,7 @@ object PromptBuilder {
         val recentCharacterLines: List<String> = emptyList(),
         /** 四期·图纸一 §3.5：在线文字聊天的时间感事实（非在线 / 延迟生成 = null → 现在卡不接新行）。 */
         val timeSense: com.situ.aichat.prompt.timesense.ChatTimeSense? = null,
+        val thinBaseMode: Boolean = false,
     )
 
     internal const val ROLE_USER = "user"
@@ -321,6 +322,12 @@ object PromptBuilder {
          */
         segmentSink: MutableList<ContextSegment>? = null,
         pinnedWindowStartTs: Long? = null,
+        imageDetails: Map<String, String> = emptyMap(),
+        failedImageUuids: Set<String> = emptySet(),
+        pureTextVisionBridge: Boolean = false,
+        agentHistoryRecallEnabled: Boolean = false,
+        agentCanViewImage: Boolean = false,
+        postMeetingBridgeCard: String? = null,
     ): List<ChatMessageDto> {
         val chatMessages = mutableListOf<ChatMessageDto>()
 
@@ -419,6 +426,7 @@ object PromptBuilder {
             worldInfoDynamicAfter = activeWorldInfo?.effectiveDynamicAfter?.takeIf { it.isNotBlank() }?.let(::resolveWorld) ?: "",
             recentCharacterLines = recentCharacterLines,
             timeSense = timeSense,
+            thinBaseMode = toolCallingEnabled && agentHistoryRecallEnabled && !isVoiceCallScene,
         )
         if (systemPrompt.isNotEmpty()) {
             chatMessages.add(ChatMessageDto(role = ROLE_SYSTEM, content = systemPrompt))
@@ -451,7 +459,7 @@ object PromptBuilder {
 
         // 3. 对话历史
         val historyStart = chatMessages.size
-        appendConversationMessages(
+        val historyImageStats = appendConversationMessages(
             recentMessages = filteredMessages,
             chatMessages = chatMessages,
             character = character,
@@ -473,26 +481,30 @@ object PromptBuilder {
             meetingTimeline = meetingTimeline,
             // 引用一期：被引用消息的预取对照表（时间锚 + 原始正文）原样透传。
             quotedRefs = quotedRefs,
+            imageDetails = imageDetails,
+            failedImageUuids = failedImageUuids,
         )
         val historyEnd = chatMessages.size
 
-        // WB4 世界书 @depth 桶（position 4）：对话历史倒数第 depth 条处按 role 插入（0=system/1=user/2=assistant）；
-        // 深度从大到小依次插，已插条数补偿下标位移；depth 超出历史长度钳到历史顶端。
-        if (activeWorldInfo != null && activeWorldInfo.atDepth.isNotEmpty()) {
+        // WB4 世界书 @depth 桶（position 4）：关智能缓存时按历史倒数第 depth 条插入；开智能缓存时落于 P4 之后保历史前缀稳定。
+        fun worldInfoRole(raw: Int): String = when (raw) { 1 -> ROLE_USER; 2 -> ROLE_ASSISTANT; else -> ROLE_SYSTEM }
+        val sortedAtDepth = activeWorldInfo?.atDepth?.sortedByDescending { it.depth }.orEmpty()
+        if (!appSettings.cacheSaverEnabled && sortedAtDepth.isNotEmpty()) {
             var inserted = 0
-            for (injection in activeWorldInfo.atDepth.sortedByDescending { it.depth }) {
+            for (injection in sortedAtDepth) {
                 if (injection.content.isBlank()) continue
-                val role = when (injection.role) {
-                    1 -> ROLE_USER
-                    2 -> ROLE_ASSISTANT
-                    else -> ROLE_SYSTEM
-                }
                 val index = (historyEnd - injection.depth).coerceIn(historyStart, historyEnd) + inserted
-                chatMessages.add(index, ChatMessageDto(role = role, content = resolveWorld(injection.content)))
+                chatMessages.add(index, ChatMessageDto(role = worldInfoRole(injection.role), content = resolveWorld(injection.content)))
                 inserted++
             }
         }
         if (savedBlock.isNotEmpty()) CacheSaverLayout.insertBlock(chatMessages, historyStart, savedBlock, segmentSink) // 省钱模式（四期·图纸二 §3.2）
+        if (appSettings.cacheSaverEnabled && sortedAtDepth.isNotEmpty()) {
+            for (injection in sortedAtDepth) {
+                if (injection.content.isBlank()) continue
+                chatMessages.add(ChatMessageDto(role = worldInfoRole(injection.role), content = resolveWorld(injection.content)))
+            }
+        }
 
         // 4. 后置区模块（聊天历史之后，利用近因偏差）。
         // 布局审计刀1+刀2（2026-07-11 过审）：**非线下**时后置区装订为三张卡——
@@ -502,21 +514,20 @@ object PromptBuilder {
         //   1.1k–1.7k 字说明书稀释近因（13:39 答成清晨的事故根源之一）。
         // 半事实卡（日历失败/待见约定）、世界书后置桶、自定义模块不参与装订、各自独立成条（见面记忆 2026-07-11 起默认前置，仅手动挪后置才独立发射）。
         // 线下分支保持旧布局逐字节不变（逐模块独立成条 + 沉浸提示占最末位）。
+        fun recordSuffixSegment(e: SuffixModuleEntry) {
+            val m = e.module
+            if (m != null) segmentSink?.add(moduleSegment(m, e.content, ContextSegment.POSITION_SUFFIX))
+            else e.segmentName?.let { segmentSink?.add(worldInfoSegment(it, e.content, ContextSegment.POSITION_SUFFIX)) }
+        }
         fun emitSuffix(entry: SuffixModuleEntry) {
             chatMessages.add(ChatMessageDto(role = ROLE_SYSTEM, content = entry.content))
-            entry.module?.let { m ->
-                segmentSink?.add(moduleSegment(m, entry.content, ContextSegment.POSITION_SUFFIX))
-            }
+            recordSuffixSegment(entry)
         }
         /** 装订发射：多条目合一条消息，分段仍逐模块记（上下文日志统计口径不变）。 */
         fun emitCard(entries: List<SuffixModuleEntry>) {
             if (entries.isEmpty()) return
-            chatMessages.add(
-                ChatMessageDto(role = ROLE_SYSTEM, content = entries.joinToString("\n\n") { it.content }),
-            )
-            entries.forEach { e ->
-                e.module?.let { m -> segmentSink?.add(moduleSegment(m, e.content, ContextSegment.POSITION_SUFFIX)) }
-            }
+            chatMessages.add(ChatMessageDto(role = ROLE_SYSTEM, content = entries.joinToString("\n\n") { it.content }))
+            entries.forEach(::recordSuffixSegment)
         }
         // 末位现在卡语义修订（2026-07-11 用户拍板）：模块页排序对用户**完全自由**,「时间感知/此刻状态」
         // 只是**默认**排在后置区末尾——排序尊重用户;仅当二者仍处于后置区**末尾连续段**时(=默认序/未被挪走),
@@ -577,8 +588,14 @@ object PromptBuilder {
                 tensionSeed = startPayload?.tensionSeed?.takeIf { it.isNotEmpty() },
                 perTurnDirective = narrativeDirective,
                 preset = preset,
+                toolCallingEnabled = toolCallingEnabled,
+                allowEndMeeting = (conversation?.offlineEndHoldTurns ?: 0) <= 0,
             )
             chatMessages.add(ChatMessageDto(role = ROLE_SYSTEM, content = offlinePrompt))
+            val offlineToolCtx = ChatToolContext(toolCallingEnabled, false, false, offlineMeeting = true, voiceCall = isVoiceCallScene, agentHistoryRecallEnabled = agentHistoryRecallEnabled, agentCanViewImage = false)
+            com.situ.aichat.tooling.agent.AgentRecallChatTool.stepFiveGuardPrompt(offlineToolCtx)?.let {
+                chatMessages.add(ChatMessageDto(role = ROLE_SYSTEM, content = it))
+            }
         } else {
             // ── 半事实卡（内容性提示，排守卫类之前）──
             // ② 执行失败回流（陪伴改良版·仅非线下）：有未消费的日历真失败 → 注入陪伴口吻【有件小事没办成】，让角色据实
@@ -590,6 +607,9 @@ object PromptBuilder {
                         content = buildCalendarFailureNudgePrompt(userProfile?.nickname, failure.verb, failure.title, failure.reason),
                     ),
                 )
+            }
+            postMeetingBridgeCard?.takeIf { it.isNotBlank() }?.let {
+                chatMessages.add(ChatMessageDto(role = ROLE_SYSTEM, content = it))
             }
             // 等待期（Phase 9·§7：仅非线下）：有「已确认未来约定」时注入【待见约定】，让 AI 自然提起/期待，别生硬复述。
             // 段标题【待见约定】刻意避开 DirtyMessageDetector 保留的【见面 · 】【长期事实】【你今天完整的日程】。
@@ -609,6 +629,8 @@ object PromptBuilder {
                 includeCalendarTool = appSettings.calendarIntegrationEnabled,
                 canInitiateOffline = appSettings.characterCanInitiateOfflineMeeting,
                 voiceCall = isVoiceCallScene, // 通话回合无人解析暗号 → 约定 / 约见面 / 线下邀约规则都不注入（图纸 2026-09-06 §0.②-7 · 2026-09-18）
+                agentHistoryRecallEnabled = agentHistoryRecallEnabled,
+                agentCanViewImage = agentCanViewImage,
             )
             val headGuard = if (appSettings.cacheSaverEnabled) {
                 buildCompactTailReminder(character.name, userProfile?.nickname)
@@ -618,6 +640,13 @@ object PromptBuilder {
             val guardParts = mutableListOf(headGuard)
             for (tool in chatToolRegistry) {
                 tool.stepFiveGuardPrompt(toolGuardCtx)?.let { guardParts.add(it) }
+            }
+            if (pureTextVisionBridge && (historyImageStats.injectedDetailCount > 0 || historyImageStats.injectedFailedCount > 0)) {
+                guardParts.add(
+                    com.situ.aichat.chat.image.ImageDualSummaryParser.buildBridgeGuardPrompt(
+                        historyImageStats.injectedDetailCount > 0, historyImageStats.injectedFailedCount > 0,
+                    ),
+                )
             }
             chatMessages.add(ChatMessageDto(role = ROLE_SYSTEM, content = guardParts.joinToString("\n\n")))
             // ── 现在卡（刀1 席位 + 刀2 合并）：时间锚（<time_context>）+ 【此刻】拼成一条、占物理最末位——
@@ -631,31 +660,13 @@ object PromptBuilder {
         return chatMessages
     }
 
-    /**
-     * 等待期【待见约定】段（Phase 9·纯函数·可单测·`internal` 便于测）。仅 confirmed + 未来时返回；否则 null（防御过点/非确认）。
-     * 段标题刻意避开 [DirtyMessageDetector] 保留的【见面 · 】【长期事实】【你今天完整的日程】。倒计时人话复用
-     * [MeetingDisplayFormatter.countdownText]（今天 HH:mm / 明天 / N天后 / 绝对日期）。
-     */
+    /** 等待期与到达宽限期【待见约定】段：单源委托给 [WaitingMeetingPromptBuilder.build]。 */
     internal fun buildWaitingMeetingPrompt(
         appt: MeetingAppointmentEntity,
         userProfile: UserProfileEntity?,
         now: Instant,
         zone: ZoneId = ZoneId.systemDefault(),
-    ): String? {
-        if (MeetingStatus.fromRaw(appt.status) != MeetingStatus.CONFIRMED) return null
-        val nowMillis = now.toEpochMilli()
-        if (appt.scheduledAt <= nowMillis) return null // 已过点 → 交 Phase 10/11，不再「待见」
-        val countdown = MeetingDisplayFormatter.countdownText(
-            appt.scheduledAt, MeetingTimeGranularity.fromRaw(appt.timeGranularity), nowMillis, zone,
-        )
-        val userName = userProfile?.nickname?.takeIf { it.isNotEmpty() } ?: "对方"
-        val what = listOfNotNull(
-            appt.activity.takeIf { it.isNotBlank() },
-            appt.location.takeIf { it.isNotBlank() }?.let { "在$it" },
-        ).joinToString("").ifEmpty { "见面" }
-        return "【待见约定】\n你和${userName}约好了「$countdown」$what。这是你们之间真实的约定，你心里记着、会自然期待。" +
-            "聊到合适时可以自然提起或表达期待，但不要每次都生硬复述——像真人一样偶尔想起即可。"
-    }
+    ): String? = WaitingMeetingPromptBuilder.build(appt, userProfile, now, zone)
 
     /** 对话历史分段的显示名（批 D 上下文日志，1:1 iOS `String(localized: "对话历史")`，仅日志详情页展示）。 */
     private const val HISTORY_SEGMENT_NAME = "对话历史"
@@ -668,21 +679,19 @@ object PromptBuilder {
      * （1:1 [com.situ.aichat.diagnostics.LogContextFormat.plainText] 的取舍）；历史为空则不产历史段。
      */
     internal fun finalizeSegments(sink: MutableList<ContextSegment>, messages: List<ChatMessageDto>) {
-        val historyText = messages
-            .filter { it.role != ROLE_SYSTEM }
-            .joinToString(separator = "") { it.content.orEmpty() }
+        val historyEst = com.situ.aichat.chat.image.ImageTokenEstimator.estimateMessages(messages.filter { it.role != ROLE_SYSTEM })
         val prefix = sink.filter { it.position == ContextSegment.POSITION_PREFIX }
         val suffix = sink.filter { it.position == ContextSegment.POSITION_SUFFIX }
         val saved = sink.filter { it.position == ContextSegment.POSITION_HISTORY } // 省钱模式挪位段（四期·图纸二）
         sink.clear()
         sink.addAll(prefix)
-        if (historyText.isNotEmpty()) {
+        if (historyEst.chars > 0 || historyEst.tokens > 0) {
             sink.add(
                 ContextSegment(
                     name = HISTORY_SEGMENT_NAME,
                     systemModuleType = null,
-                    charCount = historyText.length,
-                    estimatedTokens = TokenEstimator.estimate(historyText),
+                    charCount = historyEst.chars,
+                    estimatedTokens = historyEst.tokens,
                     position = ContextSegment.POSITION_HISTORY,
                 ),
             )
@@ -996,7 +1005,7 @@ object PromptBuilder {
         put(PromptMacros.MOMENTS_CONTEXT) { buildMomentsContextContent(ctx) }
         put(PromptMacros.STICKER_LIBRARY) { buildStickerLibraryContent(ctx) }
         put(PromptMacros.PET_STATUS) { buildPetContent(ctx) }
-        put(PromptMacros.GIFT_HISTORY) { ctx.giftHistory ?: "" }
+        put(PromptMacros.GIFT_HISTORY) { if (ctx.thinBaseMode) "" else ctx.giftHistory ?: "" }
         put(PromptMacros.ECONOMIC_STATE) { buildCharacterEconomicStateContent(ctx) }
         put(PromptMacros.MOOD_FORMAT) { "" }
         put(PromptMacros.REPLY_SEGMENTS) { replySegmentInstruction(ctx) }

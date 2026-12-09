@@ -63,6 +63,7 @@ class NotificationMergeContentTest {
                         quietHoursEnabled = quietOn.value,
                         quietHoursStart = 1380,
                         quietHoursEnd = 450,
+                        worldSystemEnabled = true,
                         worldTier = AppSettings.WORLD_NOTIFICATION_GENTLE,
                         calendarMode = CalendarReminderMode.BOTH,
                         economyTier = EconomyNotificationTier.BRIEF,
@@ -129,6 +130,55 @@ class NotificationMergeContentTest {
         compose.runOnIdle { globalOn.value = false }
         compose.waitForIdle()
         compose.onNodeWithText("全部").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test fun 卷四_暖陶通知页世界系统关闭时隐藏世界动态提醒分段() {
+        compose.setContent {
+            AIPocketChatTheme(darkTheme = false, skin = AppSkin.CLAY) {
+                CompositionLocalProvider(LocalAppHaptics provides mockk<AppHaptics>(relaxed = true)) {
+                    NotificationSettingsContent(
+                        hasPermission = true,
+                        batteryExempt = true,
+                        globalEnabled = true,
+                        quietHoursEnabled = false,
+                        quietHoursStart = 1380,
+                        quietHoursEnd = 450,
+                        worldSystemEnabled = false,
+                        worldTier = AppSettings.WORLD_NOTIFICATION_GENTLE,
+                        calendarMode = CalendarReminderMode.BOTH,
+                        economyTier = EconomyNotificationTier.BRIEF,
+                        milestoneEnabled = true,
+                        momentCircleEnabled = true,
+                        storyFinishedEnabled = true,
+                        meetingReminderEnabled = true,
+                        redPacketExpiringEnabled = true,
+                        characters = emptyList(),
+                        disabledIds = emptySet(),
+                        onGrantPermission = {},
+                        onOpenSystemSettings = {},
+                        onRequestBatteryExemption = {},
+                        onOpenAutoStart = {},
+                        onSetGlobalEnabled = {},
+                        onSetQuietHoursEnabled = {},
+                        onSetQuietHoursStart = {},
+                        onSetQuietHoursEnd = {},
+                        onSetWorldTier = {},
+                        onSetCalendarMode = {},
+                        onSetEconomyTier = {},
+                        onSetMilestoneEnabled = {},
+                        onSetMomentCircleEnabled = {},
+                        onSetStoryFinishedEnabled = {},
+                        onSetMeetingReminderEnabled = {},
+                        onSetRedPacketExpiringEnabled = {},
+                        onSetCharacterEnabled = { _, _ -> },
+                        onBack = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("世界动态提醒").assertDoesNotExist()
+        compose.onNodeWithText("日历日程提醒").performScrollTo().assertExists()
     }
 
     @Test fun 仓库原子双写动态圈子开关同时收敛两键() = runBlocking {

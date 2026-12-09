@@ -44,8 +44,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -245,13 +249,11 @@ class CharacterEditViewModel @Inject constructor(
     private val _hasModuleOverride = MutableStateFlow(false)
     val hasModuleOverride: StateFlow<Boolean> = _hasModuleOverride.asStateFlow()
 
+    val worldSystemEnabled: StateFlow<Boolean> = settingsRepo.appSettings.map { it.worldSystemEnabled }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     private val _state = MutableStateFlow(CharacterEditState())
     val state: StateFlow<CharacterEditState> = _state.asStateFlow()
-
     private val _saving = MutableStateFlow(false)
     val saving: StateFlow<Boolean> = _saving.asStateFlow()
-
-    /** 人设编译进行中（图纸 I-4：按钮转 loading 且**拦重入**，不靠用户手快手慢）。 */
     private val _compiling = MutableStateFlow(false)
     val compiling: StateFlow<Boolean> = _compiling.asStateFlow()
 
@@ -472,7 +474,7 @@ class CharacterEditViewModel @Inject constructor(
                 // 4A / W13：新建模式若选了世界书则直接落库绑定（与世界二选一）；否则若勾了「加入世界」则调成员服务加入。
                 if (s.initialWorldBookUuids.isNotEmpty()) {
                     s.initialWorldBookUuids.forEach { bookUuid -> worldBookRepo.bind(entity.uuid, bookUuid) }
-                } else if (s.joinWorld) {
+                } else if (s.joinWorld && settingsRepo.getAppSettings().worldSystemEnabled) {
                     membershipService.join(entity.uuid, System.currentTimeMillis())
                 }
                 // P6.1c：建角色即为其生成通知文案（后台 worker；离线/无配置回退默认文案）。

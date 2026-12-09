@@ -15,6 +15,9 @@ import java.util.TimeZone
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** `CalendarWriter.createEvent` 写入结果：区分新建成功与 ±60s 同标题重复跳过。 */
+enum class CalendarCreateResult { CREATED, SKIPPED_DUPLICATE }
+
 /**
  * 设备日历**写入**（P5.3b）。对齐 iOS `EventKitService` 的 create/update/deleteEvent（仅事件，提醒类平台缺口延后）。
  *
@@ -35,12 +38,13 @@ class CalendarWriter @Inject constructor(
         ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) ==
             PackageManager.PERMISSION_GRANTED
 
+    private fun hasReadPermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) ==
+            PackageManager.PERMISSION_GRANTED
+
     /**
-     * 创建事件。[endMillis] 为空 → 起始后 1 小时。
-     *
-     * [addSystemReminder]（P6.3）：是否附带系统 15 分钟提醒。默认 true = iOS 行为；当「日历提醒方式」为
-     * 「仅角色提醒」([com.situ.aichat.notification.CalendarReminderMode.CHARACTER]) 时由调用方传 false——
-     * 此时不写系统提醒，改由 app 侧事件前 30min 角色通知负责（decision②）。
+     * 创建事件。[endMillis] 为空 → 起始后 1 小时；结束时间严格钳制 `>= start + 60s`；
+     * 同日历 ±60s 内已存在同标题未删事件时幂等跳过，防重跑/连点建双日程。
      */
     suspend fun createEvent(
         title: String,
@@ -49,12 +53,15 @@ class CalendarWriter @Inject constructor(
         notes: String?,
         location: String?,
         addSystemReminder: Boolean = true,
-    ) = withContext(Dispatchers.IO) {
+    ): CalendarCreateResult = withContext(Dispatchers.IO) {
         requirePermission()
         val resolver = context.contentResolver
         val calendarId = defaultCalendarId(resolver)
             ?: throw CalendarWriteException("找不到可写入的日历账户")
-        val end = endMillis ?: (startMillis + 3_600_000L)
+        val end = clampEndMillis(startMillis, endMillis)
+        if (hasReadPermission() && hasDuplicateEvent(resolver, calendarId, title, startMillis)) {
+            return@withContext CalendarCreateResult.SKIPPED_DUPLICATE
+        }
         val values = ContentValues().apply {
             put(CalendarContract.Events.CALENDAR_ID, calendarId)
             put(CalendarContract.Events.TITLE, title)
@@ -69,9 +76,10 @@ class CalendarWriter @Inject constructor(
             ?: throw CalendarWriteException("创建日历事件失败")
         val eventId = ContentUris.parseId(uri)
         if (addSystemReminder) addDefaultReminder(resolver, eventId)
+        CalendarCreateResult.CREATED
     }
 
-    /** 修改事件（仅更新非空字段，对齐 iOS updateEvent）。[title] 为空串视为不改。 */
+    /** 修改事件（仅更新非空字段）。仅改开始时间时自动沿用原事件时长保 `DTEND >= DTSTART + 60s`。 */
     suspend fun updateEvent(
         eventId: Long,
         title: String?,
@@ -81,16 +89,18 @@ class CalendarWriter @Inject constructor(
         location: String?,
     ) = withContext(Dispatchers.IO) {
         requirePermission()
+        val resolver = context.contentResolver
+        val effectiveEndMillis = resolveUpdatedEndMillis(resolver, eventId, startMillis, endMillis)
         val values = ContentValues().apply {
             title?.takeIf { it.isNotEmpty() }?.let { put(CalendarContract.Events.TITLE, it) }
             startMillis?.let { put(CalendarContract.Events.DTSTART, it) }
-            endMillis?.let { put(CalendarContract.Events.DTEND, it) }
+            effectiveEndMillis?.let { put(CalendarContract.Events.DTEND, it) }
             notes?.let { put(CalendarContract.Events.DESCRIPTION, it) }
             location?.let { put(CalendarContract.Events.EVENT_LOCATION, it) }
         }
         if (values.size() == 0) return@withContext
         val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
-        val rows = context.contentResolver.update(uri, values, null, null)
+        val rows = resolver.update(uri, values, null, null)
         if (rows == 0) throw CalendarWriteException("找不到该日历事件，可能已被删除或改动")
     }
 
@@ -145,5 +155,55 @@ class CalendarWriter @Inject constructor(
                 firstId
             }
         }.getOrNull()
+    }
+
+    private fun hasDuplicateEvent(
+        resolver: ContentResolver,
+        calendarId: Long,
+        title: String,
+        startMillis: Long,
+    ): Boolean {
+        val targetTitle = title.trim()
+        val selection = "${CalendarContract.Events.CALENDAR_ID} = ? AND ${CalendarContract.Events.DTSTART} BETWEEN ? AND ? AND (${CalendarContract.Events.DELETED} IS NULL OR ${CalendarContract.Events.DELETED} != 1)"
+        val args = arrayOf(calendarId.toString(), (startMillis - DEDUP_WINDOW_MS).toString(), (startMillis + DEDUP_WINDOW_MS).toString())
+        return runCatching {
+            resolver.query(CalendarContract.Events.CONTENT_URI, arrayOf(CalendarContract.Events._ID, CalendarContract.Events.TITLE), selection, args, null)?.use { c ->
+                val iTitle = c.getColumnIndex(CalendarContract.Events.TITLE)
+                while (c.moveToNext()) {
+                    if (iTitle >= 0 && c.getString(iTitle).orEmpty().trim() == targetTitle) return@use true
+                }
+                false
+            } ?: false
+        }.getOrDefault(false)
+    }
+
+    private fun resolveUpdatedEndMillis(resolver: ContentResolver, eventId: Long, startMillis: Long?, endMillis: Long?): Long? {
+        if (startMillis == null) return endMillis
+        if (endMillis != null) return maxOf(endMillis, startMillis + MIN_EVENT_DURATION_MS)
+        val oldDuration = readExistingDuration(resolver, eventId) ?: DEFAULT_EVENT_DURATION_MS
+        return startMillis + oldDuration.coerceAtLeast(MIN_EVENT_DURATION_MS)
+    }
+
+    private fun readExistingDuration(resolver: ContentResolver, eventId: Long): Long? {
+        if (!hasReadPermission()) return null
+        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
+        return runCatching {
+            resolver.query(uri, arrayOf(CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND), null, null, null)?.use { c ->
+                if (!c.moveToFirst()) return@use null
+                val iStart = c.getColumnIndex(CalendarContract.Events.DTSTART)
+                val iEnd = c.getColumnIndex(CalendarContract.Events.DTEND)
+                if (iStart < 0 || iEnd < 0 || c.isNull(iStart) || c.isNull(iEnd)) return@use null
+                (c.getLong(iEnd) - c.getLong(iStart)).coerceAtLeast(MIN_EVENT_DURATION_MS)
+            }
+        }.getOrNull()
+    }
+
+    companion object {
+        const val MIN_EVENT_DURATION_MS = 60_000L
+        const val DEFAULT_EVENT_DURATION_MS = 3_600_000L
+        const val DEDUP_WINDOW_MS = 60_000L
+
+        internal fun clampEndMillis(startMillis: Long, endMillis: Long?): Long =
+            maxOf(endMillis ?: (startMillis + DEFAULT_EVENT_DURATION_MS), startMillis + MIN_EVENT_DURATION_MS)
     }
 }

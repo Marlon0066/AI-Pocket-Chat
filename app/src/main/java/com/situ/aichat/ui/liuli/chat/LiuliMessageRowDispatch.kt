@@ -198,7 +198,14 @@ internal fun LiuliMessageContent(
             onLongClick = openMenu,
             a11yDescription = bubbleSentence,
         )
-        else -> LiuliBubble(message, message.content, isUser, bubbleMaxWidth, characterName, openMenu, onDoubleReact, bubbleSentence, fold)
+        else -> {
+            val displayText = if (com.situ.aichat.chat.image.ImageDualSummaryParser.isTextOnlyRestoredImage(message.content, message.mediaMemorySummary)) {
+                com.situ.aichat.prompt.memory.MemoryService.renderImageSemantics(message.content, message.mediaMemorySummary)
+            } else {
+                message.content
+            }
+            LiuliBubble(message, displayText, isUser, bubbleMaxWidth, characterName, openMenu, onDoubleReact, bubbleSentence, fold)
+        }
     }
 }
 

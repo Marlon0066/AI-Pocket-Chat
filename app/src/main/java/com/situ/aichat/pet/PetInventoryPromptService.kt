@@ -2,6 +2,8 @@ package com.situ.aichat.pet
 
 import com.situ.aichat.data.local.dao.CurrencyDao
 import com.situ.aichat.data.local.dao.MessageDao
+import com.situ.aichat.prompt.saver.CacheDayWindow
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,8 +28,16 @@ class PetInventoryPromptService @Inject constructor(
 ) {
 
     /** 最近 24h 购买物品名（已去重 isPetMessage 提过的），最多 10 条、降序。无 → 空列表。 */
-    suspend fun recentPetShopItemNames(now: Long = System.currentTimeMillis()): List<String> {
-        val oneDayAgo = now - ONE_DAY_MS
+    suspend fun recentPetShopItemNames(
+        now: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault(),
+        alignToCalendarDay: Boolean = false,
+    ): List<String> {
+        val oneDayAgo = if (alignToCalendarDay) {
+            CacheDayWindow.startOfCalendarDaysAgo(now, 1L, zone)
+        } else {
+            now - ONE_DAY_MS
+        }
         val txs = currencyDao.recentPetShopTransactions(oneDayAgo, PURCHASE_FETCH_LIMIT)
         val itemNames = txs.mapNotNull { tx -> tx.relatedEntityId?.let { PetItemCatalog.find(it)?.name } }
         if (itemNames.isEmpty()) return emptyList()

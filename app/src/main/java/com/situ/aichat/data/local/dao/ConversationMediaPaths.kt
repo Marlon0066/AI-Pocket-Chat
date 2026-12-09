@@ -8,4 +8,5 @@ data class ConversationMediaPaths(
     val audioRelativePath: String?,
     val imageRelativePath: String?,
     val imageThumbnailRelativePath: String?,
+    val messageUUID: String = "",
 )

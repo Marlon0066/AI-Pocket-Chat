@@ -86,6 +86,11 @@ object NotifierWorld {
         NotificationManagerCompat.from(context).cancel(SUMMARY_ID)
     }
 
+    /** 撤单条世界到达通知（性能优化卷四：关闭世界总开关即时清理已弹出到达通知）。 */
+    fun cancelArrival(context: Context, requestKey: String) {
+        NotificationManagerCompat.from(context).cancel(requestKey.hashCode())
+    }
+
     private fun openWorldIntent(context: Context): Intent =
         Intent(context, MainActivity::class.java).apply {
             action = ACTION_OPEN_WORLD

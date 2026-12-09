@@ -34,11 +34,11 @@ class SlogStringsParityTest {
         placeholder.findAll(value).map { it.value }.sorted().toList()
 
     @Test
-    fun sameKeysBothLocales_exact217() {
+    fun sameKeysBothLocales_exact220() {
         val en = stringsByPrefix("values", "slog_")
         val zh = stringsByPrefix("values-zh-rCN", "slog_")
-        assertEquals("slog_* 键数应为 217（含 slog_src_story_archive）", 217, zh.size)
-        assertEquals("英文 slog_* 键数应为 217", 217, en.size)
+        assertEquals("slog_* 键数应为 220（含卷三 search_past_chat / view_image / get_life_context）", 220, zh.size)
+        assertEquals("英文 slog_* 键数应为 220", 220, en.size)
         assertEquals(zh.keys, en.keys)
     }
 

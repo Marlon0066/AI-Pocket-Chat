@@ -2,6 +2,8 @@ package com.situ.aichat.di
 
 import android.content.Context
 import com.situ.aichat.data.remote.LazyOkHttpClient
+import com.situ.aichat.data.remote.LocalNetworkGuardInterceptor
+import com.situ.aichat.data.remote.LocalNetworkPermission
 import com.situ.aichat.data.remote.llm.ApiBalanceService
 import com.situ.aichat.data.remote.llm.CapabilityDetector
 import com.situ.aichat.data.remote.llm.LlmClient
@@ -39,20 +41,26 @@ object NetworkModule {
      */
     @Provides
     @Singleton
-    fun provideLazyOkHttpClient(): LazyOkHttpClient = LazyOkHttpClient(::buildOkHttpClient)
+    fun provideLazyOkHttpClient(@ApplicationContext context: Context): LazyOkHttpClient =
+        LazyOkHttpClient { buildOkHttpClient(context) }
 
-    private fun buildOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        // Redirect handling (mirrors iOS RedirectDelegate's security intent): OkHttp follows
-        // redirects and keeps Authorization on SAME-host redirects (incl. http→https), but strips
-        // Authorization/Cookie on ANY host change — even stricter than iOS's exact-host rule.
-        // No cookie jar is set, so cookies are never stored (matches iOS ephemeral session).
-        // These are OkHttp defaults; set explicitly to document the guarantee.
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .build()
+    private fun buildOkHttpClient(context: Context): OkHttpClient {
+        val guard = LocalNetworkGuardInterceptor { LocalNetworkPermission.isGranted(context) }
+        return OkHttpClient.Builder()
+            .addInterceptor(guard)
+            .addNetworkInterceptor(guard)
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            // Redirect handling (mirrors iOS RedirectDelegate's security intent): OkHttp follows
+            // redirects and keeps Authorization on SAME-host redirects (incl. http→https), but strips
+            // Authorization/Cookie on ANY host change — even stricter than iOS's exact-host rule.
+            // No cookie jar is set, so cookies are never stored (matches iOS ephemeral session).
+            // These are OkHttp defaults; set explicitly to document the guarantee.
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
 
     @Provides
     @Singleton

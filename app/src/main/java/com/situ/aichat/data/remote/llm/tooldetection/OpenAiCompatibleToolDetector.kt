@@ -56,10 +56,15 @@ class OpenAiCompatibleToolDetector : ToolCallingDetector {
                 bodyTextOf = { it.bodyText },
                 send = { sent -> ToolDetectionHttp.jsonRequest(client, url, headers = headers, body = sent, json = json) },
             )
-            if (basic.statusCode != 200) {
-                return ToolDetectionResult.unsupported(
+            when (ToolProbeHttpClassifier.classify(basic.statusCode)) {
+                ToolProbeHttpKind.OK -> Unit
+                ToolProbeHttpKind.UNSUPPORTED -> return ToolDetectionResult.unsupported(
                     protocolFamily = ToolProtocolFamily.OPENAI_COMPATIBLE,
                     summary = "基础工具请求被拒绝：HTTP ${basic.statusCode}，${ToolDetectionHttp.summarizeBody(basic.bodyText)}",
+                )
+                ToolProbeHttpKind.UNKNOWN -> return ToolDetectionResult.unknown(
+                    protocolFamily = ToolProtocolFamily.OPENAI_COMPATIBLE,
+                    summary = "基础工具检测暂不可判定：HTTP ${basic.statusCode}，${ToolDetectionHttp.summarizeBody(basic.bodyText)}",
                 )
             }
 
@@ -92,6 +97,7 @@ class OpenAiCompatibleToolDetector : ToolCallingDetector {
                 }
                 put("stream", false)
                 put("max_tokens", 64)
+                putJsonArray("tools") { add(testToolDefinition) }
             }
 
             val followUp = ProbeMaxTokensDialect.postWithFallback<ToolDetectionHttpResponse>(
@@ -101,7 +107,14 @@ class OpenAiCompatibleToolDetector : ToolCallingDetector {
                 send = { sent -> ToolDetectionHttp.jsonRequest(client, url, headers = headers, body = sent, json = json) },
             )
 
-            val level = if (followUp.statusCode == 200) ToolSupportLevel.FULL else ToolSupportLevel.BASIC
+            val level = when (ToolProbeHttpClassifier.classify(followUp.statusCode)) {
+                ToolProbeHttpKind.OK -> ToolSupportLevel.FULL
+                ToolProbeHttpKind.UNSUPPORTED -> ToolSupportLevel.BASIC
+                ToolProbeHttpKind.UNKNOWN -> return ToolDetectionResult.unknown(
+                    protocolFamily = ToolProtocolFamily.OPENAI_COMPATIBLE,
+                    summary = "工具结果续传暂不可判定：HTTP ${followUp.statusCode}，${ToolDetectionHttp.summarizeBody(followUp.bodyText)}",
+                )
+            }
             val streamingState =
                 if (level == ToolSupportLevel.FULL) CapabilitySupportState.SUPPORTED else CapabilitySupportState.UNKNOWN
             val thinkingState =

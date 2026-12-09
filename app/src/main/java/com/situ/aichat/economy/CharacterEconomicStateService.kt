@@ -4,6 +4,7 @@ import com.situ.aichat.data.local.dao.CurrencyDao
 import com.situ.aichat.data.model.CharacterEconomicChatState
 import com.situ.aichat.data.model.ChatEconomicPressureLevel
 import com.situ.aichat.data.model.EconomicStatusTier
+import com.situ.aichat.prompt.saver.CacheDayWindow
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -24,10 +25,19 @@ class CharacterEconomicStateService @Inject constructor(
 ) {
 
     /** 聊天经济状态（档位 + 近 7 天扣款摘要）；月薪 ≤ 0 / 无钱包返回 null。供 ChatViewModel/BusyReplyService 装进 BuildContext。 */
-    suspend fun resolveChatState(characterUuid: String, now: Long = System.currentTimeMillis()): CharacterEconomicChatState? {
+    suspend fun resolveChatState(
+        characterUuid: String,
+        now: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault(),
+        alignToCalendarDay: Boolean = false,
+    ): CharacterEconomicChatState? {
         val wallet = dao.getCharacterWallet(characterUuid) ?: return null
-        val level = chatPressureLevel(wallet.monthlySalary, wallet.coinBalance, hasRecentArrears(characterUuid, now)) ?: return null
-        return CharacterEconomicChatState(level = level, recentEventSummaries = recentEventSummaries(characterUuid, now))
+        val arrears = hasRecentArrears(characterUuid, now, zone, alignToCalendarDay)
+        val level = chatPressureLevel(wallet.monthlySalary, wallet.coinBalance, arrears) ?: return null
+        return CharacterEconomicChatState(
+            level = level,
+            recentEventSummaries = recentEventSummaries(characterUuid, now, DEFAULT_RECENT_EVENT_LIMIT, zone, alignToCalendarDay),
+        )
     }
 
     /**
@@ -46,8 +56,17 @@ class CharacterEconomicStateService @Inject constructor(
     }
 
     /** 近 30 天是否有「欠租」流水（房租 service 在余额不足时写，note 含「欠租」二字；SQL 过 owner+时间，Kotlin 过文案）。 */
-    suspend fun hasRecentArrears(characterUuid: String, now: Long = System.currentTimeMillis()): Boolean {
-        val cutoff = now - ARREARS_WINDOW_DAYS * DAY_MILLIS
+    suspend fun hasRecentArrears(
+        characterUuid: String,
+        now: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault(),
+        alignToCalendarDay: Boolean = false,
+    ): Boolean {
+        val cutoff = if (alignToCalendarDay) {
+            CacheDayWindow.startOfCalendarDaysAgo(now, ARREARS_WINDOW_DAYS.toLong(), zone)
+        } else {
+            now - ARREARS_WINDOW_DAYS * DAY_MILLIS
+        }
         return dao.characterTransactionsSince(characterUuid, cutoff).any { it.note.contains("欠租") }
     }
 
@@ -56,14 +75,20 @@ class CharacterEconomicStateService @Inject constructor(
         characterUuid: String,
         now: Long = System.currentTimeMillis(),
         limit: Int = DEFAULT_RECENT_EVENT_LIMIT,
+        zone: ZoneId = ZoneId.systemDefault(),
+        alignToCalendarDay: Boolean = false,
     ): List<String> {
-        val cutoff = now - RECENT_EVENT_WINDOW_DAYS * DAY_MILLIS
+        val cutoff = if (alignToCalendarDay) {
+            CacheDayWindow.startOfCalendarDaysAgo(now, RECENT_EVENT_WINDOW_DAYS.toLong(), zone)
+        } else {
+            now - RECENT_EVENT_WINDOW_DAYS * DAY_MILLIS
+        }
         val txs = dao.characterTransactionsSince(characterUuid, cutoff).sortedByDescending { it.timestamp }
         val out = ArrayList<String>()
         for (tx in txs) {
             val note = trimEventNote(tx.note)
             if (note.isEmpty()) continue
-            out.add("${relativeDayText(tx.timestamp, now)}:$note")
+            out.add("${relativeDayText(tx.timestamp, now, zone)}:$note")
             if (out.size >= limit) break
         }
         return out

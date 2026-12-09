@@ -40,6 +40,7 @@ import com.situ.aichat.ui.liuli.designsystem.LiuliSpinner
 import com.situ.aichat.ui.liuli.designsystem.LiuliTheme
 import com.situ.aichat.ui.settings.ModelCatalogUiState
 import com.situ.aichat.ui.settings.filterApiModelCatalog
+import com.situ.aichat.ui.settings.resolveCatalogErrorText
 
 /** 琉璃在线模型目录独立弹层（用于 0 配置内联态与编辑页；必须在 LiuliPage content 内调用）。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -123,7 +124,7 @@ internal fun LiuliModelCatalogSheetBody(
             }
         }
 
-        catalogState.error?.let { err ->
+        resolveCatalogErrorText(catalogState)?.let { err ->
             Text(
                 text = err,
                 style = AppTypography.secondary,

@@ -8,6 +8,7 @@ import com.situ.aichat.data.model.MomentAuthorType
 import com.situ.aichat.data.model.MomentChatContext
 import com.situ.aichat.data.model.imagePaths
 import com.situ.aichat.data.repository.MomentRepository
+import com.situ.aichat.prompt.saver.CacheDayWindow
 import com.situ.aichat.prompt.schedule.CharacterSleepChecker
 import com.situ.aichat.util.DateFormatters
 import java.time.ZoneId
@@ -39,7 +40,11 @@ class MomentChatContextService @Inject constructor(
         zone: ZoneId = ZoneId.systemDefault(),
         stableTimeLabels: Boolean = false,
     ): MomentChatContext? {
-        val sevenDaysAgo = nowMillis - SEVEN_DAYS_MS
+        val sevenDaysAgo = if (stableTimeLabels) {
+            CacheDayWindow.startOfCalendarDaysAgo(nowMillis, 7L, zone)
+        } else {
+            nowMillis - SEVEN_DAYS_MS
+        }
         val charLines = mutableListOf<String>()
         val userLines = mutableListOf<String>()
 

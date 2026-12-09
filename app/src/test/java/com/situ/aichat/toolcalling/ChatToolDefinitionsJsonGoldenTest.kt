@@ -26,15 +26,24 @@ class ChatToolDefinitionsJsonGoldenTest {
         assertEquals(GoldenResources.read("chat_tool_definitions_with_promise.json"), actual)
     }
 
-    /**
-     * T1-8（图纸 2026-09-06 约定工具调用化·E26）：线下见面中约定两工具撤下 → 集合退回**加约定之前**的老 golden，
-     * 逐字节相等 = 三个既有工具的 schema 一个字节都没被新工具挤动。
-     */
-    @Test fun offlineMeeting_dropsPromiseTools_andLegacyThreeAreByteIdentical() {
+    @Test fun offlineMeeting_only_exposes_end_tool_golden() {
         val actual = wireJson.encodeToString(
             ListSerializer(ToolDefinitionDto.serializer()),
             buildChatToolDefinitions(includeCalendarTool = true, canInitiateOffline = true, offlineMeeting = true),
         )
         assertEquals(GoldenResources.read("chat_tool_definitions.json"), actual)
+    }
+
+    @Test fun offlineMeeting_hold_and_voiceCall_emit_empty_array() {
+        val offlineHold = wireJson.encodeToString(
+            ListSerializer(ToolDefinitionDto.serializer()),
+            buildChatToolDefinitions(includeCalendarTool = true, canInitiateOffline = true, allowEndMeeting = false, offlineMeeting = true),
+        )
+        val voice = wireJson.encodeToString(
+            ListSerializer(ToolDefinitionDto.serializer()),
+            buildChatToolDefinitions(includeCalendarTool = true, canInitiateOffline = true, voiceCall = true),
+        )
+        assertEquals("线下硬闸期 tools 黄金快照与正常线下字节一致（保缓存）", GoldenResources.read("chat_tool_definitions.json"), offlineHold)
+        assertEquals("[]", voice)
     }
 }

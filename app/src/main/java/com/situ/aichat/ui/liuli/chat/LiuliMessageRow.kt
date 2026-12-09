@@ -186,7 +186,7 @@ internal fun LiuliMessageRow(
         }
         // 图片消息正文恒是内部哨兵 `[图片]`——读屏这一路走同一枚语义渲染（红线 IMAGE_MULTIMODAL §B6）。
         val clean = remember(message.content, message.imageRelativePath, message.mediaMemorySummary) {
-            if (message.imageRelativePath != null) {
+            if (com.situ.aichat.chat.image.ImageDualSummaryParser.isImageMessageRow(message)) {
                 MemoryService.renderImageSemantics(message.content, message.mediaMemorySummary)
             } else {
                 StickerTagParser.replaceStickerTagsForDisplay(CalendarItemParser.stripCalendarRefs(message.content))

@@ -133,6 +133,12 @@ fun SystemTogglesScreen(
                         onCheckedChange = viewModel::setCharacterProactiveGiftEnabled,
                     )
                 }
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_world_master_title),
+                    subtitle = stringResource(R.string.settings_world_master_sub),
+                    checked = s.worldSystemEnabled,
+                    onCheckedChange = viewModel::setWorldSystemEnabled,
+                )
             }
 
             Spacer(Modifier.height(16.dp))

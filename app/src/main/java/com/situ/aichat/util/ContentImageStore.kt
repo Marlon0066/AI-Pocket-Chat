@@ -2,6 +2,7 @@ package com.situ.aichat.util
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
 import android.util.LruCache
@@ -52,13 +53,23 @@ object ContentImageStore {
     /**
      * 聊天图片气泡用的缩略图长边（列表滚动热路径读它，不解全图）。
      *
-     * 取 1024 而非更小：气泡恒按 `rememberBubbleMaxWidth`（≈屏宽 0.74）布局，小米 14 上约 291dp ≈ 873 物理 px，
+     * 取 1024 而非更小：气泡恒按 `rememberBubbleMaxWidth`（≈屏宽 0.74）布局，高密度设备上约 291dp ≈ 873 物理 px，
      * 512 的缩略图会被放大 1.7–2.3× 发糊。1024 仍只有原图（[CHAT_MAX_EDGE] 1568）四成像素，滚动解码开销可接受。
      */
     const val THUMBNAIL_EDGE = 1024
 
-    /** [saveWithThumbnail] 的产物：原图 + 缩略图两条绝对路径。 */
-    data class StoredImage(val path: String, val thumbnailPath: String?)
+    /** 10MB 整包安全阀阶梯降载时的临时复压长边上限（锁定，绝不改动本地落盘原图）。 */
+    const val FALLBACK_MEDIA_EDGE = 1024
+
+    /** [saveWithThumbnail] 的产物：原图 + 缩略图两条绝对路径 + 落盘与原始宽高元数据。 */
+    data class StoredImage(
+        val path: String,
+        val thumbnailPath: String?,
+        val width: Int = 0,
+        val height: Int = 0,
+        val sourceWidth: Int = 0,
+        val sourceHeight: Int = 0,
+    )
 
     // 解码内存缓存（P15.2 #1，等价 iOS 外存图解码缓存 + 与 AvatarStore/GiftImageStore 同构）。
     // key = "path@px"：同一图按不同显示尺寸各缓存一份。store 永远 mint 新 UUID 文件名 → 换图即换 path = 自动失效。
@@ -71,11 +82,15 @@ object ContentImageStore {
     private fun dir(context: Context): File =
         File(context.filesDir, DIR).apply { if (!exists()) mkdirs() }
 
-    /** Copy + downscale one picked image into internal storage. Returns the path, or null on failure. */
+    /** Copy + downscale one picked image into internal storage (streaming decode). Returns the path, or null on failure. */
     suspend fun save(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
-        val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
-            .getOrNull() ?: return@withContext null
-        saveBytes(context, bytes)
+        runCatching {
+            val openStream = { context.contentResolver.openInputStream(uri) }
+            val (prepared, _, _) = decodeUprightStreaming(openStream, MAX_EDGE) ?: return@runCatching null
+            val path = writeJpeg(context, prepared)
+            prepared.recycle()
+            path
+        }.getOrNull()
     }
 
     /** Copy a batch of picked images, preserving order; failures are dropped (best-effort). */
@@ -99,8 +114,9 @@ object ContentImageStore {
         }
 
     /**
-     * 聊天发图专用：一次解码同时落「原图（[CHAT_MAX_EDGE]）+ 缩略图（[THUMBNAIL_EDGE]）」。
-     * 缩略图给气泡与列表滚动用，原图给全屏查看器与多模态报文用。缩略图写失败不影响原图（返回 null 缩略图）。
+     * 聊天发图专用：流式两遍采样解码，一次解码同时落「原图（[CHAT_MAX_EDGE]）+ 缩略图（[THUMBNAIL_EDGE]）」，
+     * 透明通道铺白底防黑底，并返回原始宽高与落盘宽高供长截图轻提示与缓存元数据使用。
+     * 缩略图写失败不影响原图（返回 null 缩略图）。
      */
     suspend fun saveWithThumbnail(
         context: Context,
@@ -108,27 +124,52 @@ object ContentImageStore {
         maxEdge: Int = CHAT_MAX_EDGE,
         thumbnailEdge: Int = THUMBNAIL_EDGE,
     ): StoredImage? = withContext(Dispatchers.IO) {
-        val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
-            .getOrNull() ?: return@withContext null
         runCatching {
-            val prepared = decodeUpright(bytes, maxEdge) ?: return@runCatching null
+            val openStream = { context.contentResolver.openInputStream(uri) }
+            val (prepared, srcW, srcH) = decodeUprightStreaming(openStream, maxEdge) ?: return@runCatching null
+            val outW = prepared.width
+            val outH = prepared.height
             val path = writeJpeg(context, prepared)
             val thumb = ImageScaler.scaleToMaxEdge(prepared, thumbnailEdge)
             val thumbPath = runCatching { writeJpeg(context, thumb) }.getOrNull()
             if (thumb !== prepared) thumb.recycle()
             prepared.recycle()
-            StoredImage(path = path, thumbnailPath = thumbPath)
+            StoredImage(
+                path = path,
+                thumbnailPath = thumbPath,
+                width = outW,
+                height = outH,
+                sourceWidth = srcW,
+                sourceHeight = srcH,
+            )
         }.getOrNull()
     }
 
-    /** 采样解码 → EXIF 摆正 → 精确缩到 maxEdge。中间产物就地回收，返回可直接写盘的位图。 */
+    /** 采样解码 → EXIF 摆正 → 精确缩到 maxEdge → 透明铺白底。中间产物就地回收，返回可直接写盘的位图。 */
     private fun decodeUpright(bytes: ByteArray, maxEdge: Int): Bitmap? {
         val decoded = ImageScaler.decodeSampled(bytes, maxEdge) ?: return null
         val upright = ImageScaler.normalizeByExif(decoded, bytes)
         if (upright !== decoded) decoded.recycle()
         val scaled = ImageScaler.scaleToMaxEdge(upright, maxEdge)
         if (scaled !== upright) upright.recycle()
-        return scaled
+        val flattened = ImageScaler.flattenAlphaOnWhite(scaled)
+        if (flattened !== scaled) scaled.recycle()
+        return flattened
+    }
+
+    /** 流式采样解码 → EXIF 摆正 → 精确缩到 maxEdge → 透明铺白底（不将原图整包读入 JVM 堆）。 */
+    private fun decodeUprightStreaming(
+        openStream: () -> java.io.InputStream?,
+        maxEdge: Int,
+    ): Triple<Bitmap, Int, Int>? {
+        val sampled = ImageScaler.decodeSampled(openStream, maxEdge) ?: return null
+        val upright = ImageScaler.normalizeByExif(sampled.bitmap, openStream)
+        if (upright !== sampled.bitmap) sampled.bitmap.recycle()
+        val scaled = ImageScaler.scaleToMaxEdge(upright, maxEdge)
+        if (scaled !== upright) upright.recycle()
+        val flattened = ImageScaler.flattenAlphaOnWhite(scaled)
+        if (flattened !== scaled) scaled.recycle()
+        return Triple(flattened, sampled.sourceWidth, sampled.sourceHeight)
     }
 
     private fun writeJpeg(context: Context, bitmap: Bitmap): String {
@@ -169,11 +210,17 @@ object ContentImageStore {
         return encoded
     }
 
-    private fun compressJpeg(bitmap: Bitmap): ByteArray =
-        ByteArrayOutputStream().use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-            out.toByteArray()
+    private fun compressJpeg(bitmap: Bitmap): ByteArray {
+        val opaque = ImageScaler.flattenAlphaOnWhite(bitmap)
+        return try {
+            ByteArrayOutputStream().use { out ->
+                opaque.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+                out.toByteArray()
+            }
+        } finally {
+            if (opaque !== bitmap) opaque.recycle()
         }
+    }
 
     /**
      * Decode a stored image for display, downsampled to ~[targetPx] on the longest edge and held in
@@ -190,10 +237,11 @@ object ContentImageStore {
         cache.get(key)?.let { return it } // 命中即同步返回，省线程切换 + 磁盘解码（滚动最热路径）
         return withContext(Dispatchers.IO) {
             runCatching {
-                val bytes = File(path).takeIf { it.exists() }?.readBytes() ?: return@runCatching null
-                val decoded = ImageScaler.decodeSampled(bytes, targetPx) ?: return@runCatching null
-                val scaled = ImageScaler.scaleToMaxEdge(decoded, targetPx)
-                if (scaled !== decoded) decoded.recycle()
+                val file = File(path).takeIf { it.exists() } ?: return@runCatching null
+                val sampled = ImageScaler.decodeSampled({ file.inputStream() }, targetPx)
+                    ?: return@runCatching null
+                val scaled = ImageScaler.scaleToMaxEdge(sampled.bitmap, targetPx)
+                if (scaled !== sampled.bitmap) sampled.bitmap.recycle()
                 cache.put(key, scaled)
                 scaled
             }.getOrNull()
@@ -212,6 +260,42 @@ object ContentImageStore {
             runCatching {
                 val bytes = File(path).takeIf { it.exists() }?.readBytes() ?: return@runCatching null
                 "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+            }.getOrNull()
+        }
+    }
+
+    /**
+     * 10MB 整包安全阀降载专用：流式读取落盘原图并临时缩至 [maxEdge]（默认 1024px）再转 base64 data URI，
+     * 绝不改动磁盘原图。
+     */
+    suspend fun loadAsDataUriClamped(path: String?, maxEdge: Int = FALLBACK_MEDIA_EDGE): String? {
+        if (path.isNullOrEmpty()) return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val file = File(path).takeIf { it.exists() } ?: return@runCatching null
+                val sampled = ImageScaler.decodeSampled({ file.inputStream() }, maxEdge)
+                    ?: return@runCatching null
+                val scaled = ImageScaler.scaleToMaxEdge(sampled.bitmap, maxEdge)
+                if (scaled !== sampled.bitmap) sampled.bitmap.recycle()
+                val bytes = try {
+                    encodeClamped(scaled)
+                } finally {
+                    scaled.recycle()
+                }
+                "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+            }.getOrNull()
+        }
+    }
+
+    /** 仅解码文件头获取落盘图宽高（零像素内存分配），供极端长宽比护栏使用。 */
+    suspend fun readDimensions(path: String?): Pair<Int, Int>? {
+        if (path.isNullOrEmpty()) return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val file = File(path).takeIf { it.exists() } ?: return@runCatching null
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, opts)
+                if (opts.outWidth > 0 && opts.outHeight > 0) opts.outWidth to opts.outHeight else null
             }.getOrNull()
         }
     }

@@ -38,7 +38,17 @@ class VectorMemoryService @Inject constructor(
     private val ourDayIndex: OurDayVectorService,
     /** 故事章节本地向量索引（故事重构卷一 §3.4）：换模型时并入 CLEAR_AND_REEMBED 第 4 清。 */
     private val storyChapterIndex: StoryChapterVectorService,
+    /** 性能优化卷二：100% 无损 float32 聊天消息向量池 + Layer 1 复合游标分页入口。 */
+    private val embeddingPool: MessageEmbeddingMemoryPool,
 ) {
+    internal constructor(
+        messageDao: MessageDao,
+        conversationDao: ConversationDao,
+        embedder: TextEmbedder,
+        archiveIndex: MeetingArchiveVectorService,
+        ourDayIndex: OurDayVectorService,
+        storyChapterIndex: StoryChapterVectorService,
+    ) : this(messageDao, conversationDao, embedder, archiveIndex, ourDayIndex, storyChapterIndex, MessageEmbeddingMemoryPool.noop())
 
     private data class Candidate(
         val content: String,
@@ -107,8 +117,10 @@ class VectorMemoryService @Inject constructor(
             message.content, message.mediaMemorySummary, message.imageRelativePath != null,
         )
         val vector = generateEmbedding(renderable) ?: return
-        // 列级写（非整行 upsert）：messages 表无 D1 锁，整行写会覆盖并发的投递/恢复状态列（见 MessageDao.updateEmbedding）。
-        messageDao.updateEmbedding(message.messageUUID, serializeEmbedding(vector))
+        // 列级写（非整行 upsert）并同步 O(1) 追加至热池。
+        embeddingPool.runEmbeddingWrite(message, vector) {
+            messageDao.updateEmbedding(message.messageUUID, serializeEmbedding(vector))
+        }
         Log.i(TAG, "已嵌入并存储: dim=${vector.size} role=${message.roleRaw}")
     }
 
@@ -139,46 +151,46 @@ class VectorMemoryService @Inject constructor(
             return 0
         }
         var total = 0
-        while (true) {
-            val batch = messageDao.messagesMissingEmbedding(BACKFILL_BATCH)
-            if (batch.isEmpty()) break
-            var wroteThisBatch = 0
-            var transientSkips = 0
-            for (m in batch) {
-                // 结构化卡整条不嵌入（同 embedMessageIfNeeded·堵原文 JSON 含金额 / 逐字稿进向量库）。DAO
-                // messagesMissingEmbedding 谓词已把卡排除在批外，正常永不命中此 continue；保留为「与活路径同口径」的防御位
-                // ——注：此 continue 仅在 DAO 谓词同步排卡时才安全（否则被跳过的卡每轮重取→空转），两者必须成对存在。
-                if (MessageKind.fromRaw(m.messageKindRaw).isStructuredCard) continue
-                val renderable = MemoryService.renderMemoryContent(
-                    m.content, m.mediaMemorySummary, m.imageRelativePath != null,
-                )
-                val cleaned = renderable.trim()
-                if (cleaned.length < MIN_CONTENT_LENGTH) { // 永久不合格：照旧写哨兵
-                    messageDao.updateEmbedding(m.messageUUID, SENTINEL)
-                    total++
-                    wroteThisBatch++
-                    continue
-                }
-                when (val outcome = withContext(Dispatchers.Default) { embedder.embedDetailed(cleaned) }) {
-                    is TextEmbedder.EmbedOutcome.Ok -> {
-                        messageDao.updateEmbedding(m.messageUUID, serializeEmbedding(outcome.vector))
-                        total++
-                        wroteThisBatch++
-                    }
-                    TextEmbedder.EmbedOutcome.NoContent -> {
+        try {
+            while (true) {
+                val batch = messageDao.messagesMissingEmbedding(BACKFILL_BATCH)
+                if (batch.isEmpty()) break
+                var wroteThisBatch = 0
+                var transientSkips = 0
+                for (m in batch) {
+                    if (MessageKind.fromRaw(m.messageKindRaw).isStructuredCard) continue
+                    val renderable = MemoryService.renderMemoryContent(
+                        m.content, m.mediaMemorySummary, m.imageRelativePath != null,
+                    )
+                    val cleaned = renderable.trim()
+                    if (cleaned.length < MIN_CONTENT_LENGTH) { // 永久不合格：照旧写哨兵
                         messageDao.updateEmbedding(m.messageUUID, SENTINEL)
                         total++
                         wroteThisBatch++
+                        continue
                     }
-                    // 瞬态失败留 NULL 待下轮自愈——写哨兵会把「这次没嵌上」永久钉成「永远不该嵌」。
-                    TextEmbedder.EmbedOutcome.Failed -> transientSkips++
+                    when (val outcome = withContext(Dispatchers.Default) { embedder.embedDetailed(cleaned) }) {
+                        is TextEmbedder.EmbedOutcome.Ok -> {
+                            messageDao.updateEmbedding(m.messageUUID, serializeEmbedding(outcome.vector))
+                            total++
+                            wroteThisBatch++
+                        }
+                        TextEmbedder.EmbedOutcome.NoContent -> {
+                            messageDao.updateEmbedding(m.messageUUID, SENTINEL)
+                            total++
+                            wroteThisBatch++
+                        }
+                        TextEmbedder.EmbedOutcome.Failed -> transientSkips++
+                    }
                 }
+                if (wroteThisBatch == 0) {
+                    Log.w(TAG, "嵌入回填本批零写入（瞬态失败 $transientSkips 条），提前收工待下轮")
+                    break
+                }
+                delay(BACKFILL_YIELD_MS)
             }
-            if (wroteThisBatch == 0) { // 全批瞬态失败=嵌入器本轮病了；break 防同批死循环，下次触发再试
-                Log.w(TAG, "嵌入回填本批零写入（瞬态失败 $transientSkips 条），提前收工待下轮")
-                break
-            }
-            delay(BACKFILL_YIELD_MS)
+        } finally {
+            if (total > 0) embeddingPool.invalidateAll()
         }
         Log.i(TAG, "嵌入回填完成: 处理=$total 条")
         return total
@@ -193,6 +205,7 @@ class VectorMemoryService @Inject constructor(
     suspend fun washWronglySentineledOnce(context: Context): Int {
         if (EmbeddingModelSignatureStore.sentinelWashDone(context)) return 0
         val washed = messageDao.resetSentinelEmbeddings()
+        if (washed > 0) embeddingPool.invalidateAll()
         EmbeddingModelSignatureStore.markSentinelWashDone(context)
         Log.i(TAG, "哨兵洗白一次性迁移：重置 $washed 条待回填复评")
         return washed
@@ -236,6 +249,7 @@ class VectorMemoryService @Inject constructor(
             }
             SignatureAction.CLEAR_AND_REEMBED -> {
                 val cleared = messageDao.clearAllEmbeddings()
+                embeddingPool.invalidateAll()
                 val clearedArchive = archiveIndex.clearAll() // 四期：消息 + 档案双清（图纸 §3.2·计数并入日志）
                 val clearedOurDays = ourDayIndex.clearAll() // 卷二：三清含 our_days（E52）
                 val clearedStoryChapters = storyChapterIndex.clearAll() // 故事重构卷一：第 4 清含 story_chapters（E15）
@@ -312,54 +326,42 @@ class VectorMemoryService @Inject constructor(
             val ourDays = ourDayIndex.retrieval(queryEmbedding, characterUuid, effectiveThreshold, ourDaysCutoff)
 
             val candidates = ArrayList<Candidate>()
-            for (convUuid in conversationUuids) {
-                val isCurrent = convUuid == currentConversationUuid
-                // 批1修复：分页扫描该会话【全部】已嵌入消息（旧实现只看最新 200 条 → 第 201 条起的老消息永久不可召回）。
-                // 每页 [CANDIDATE_PAGE_SIZE] 条，页间只保留过阈值候选并修剪到 [CANDIDATE_KEEP_LIMIT]，内存恒定。
-                var offset = 0
-                while (true) {
-                    val messages = messageDao.getEmbeddedPage(convUuid, CANDIDATE_PAGE_SIZE, offset)
-                    if (messages.isEmpty()) break
-                    for (m in messages) {
-                        if (m.content.isEmpty() || m.roleRaw == ROLE_SYSTEM) continue
-                        val kind = MessageKind.fromRaw(m.messageKindRaw)
-                        // 结构化卡整条排除（isStructuredCard ⊋ isOfflineEventCard：额外覆盖 礼物/红包/通话/红包结算卡，
-                        // 其原文含 amount/cost/逐字稿）。写侧现已不再嵌卡，但旧版本可能嵌过 → 读时兜底覆盖历史已嵌入的卡。
-                        if (kind.isStructuredCard) continue
-                        // 系统耳语（如「取消见面」提示）= 只喂当轮模型的后台旁白，绝不沉淀为可检索的长期记忆
-                        // （与显示面「用户永不可见」同一不变量；其 roleRaw='user'+非脏，否则会漏过本循环被当记忆召回）。
-                        if (kind == MessageKind.SYSTEM_HINT) continue
-                        if (DirtyMessageDetector.isDirty(m.content, kind)) continue
-                        // top-N 场原文消息排除（记忆改造四期·部件⑥·「一事一形态」：该场完整档案卡已在场·图纸 §3.2）。
-                        if (m.offlineSessionId != null && m.offlineSessionId in archive.excludedSessionIds) continue
-                        if (isCurrent) {
-                            if (windowCutoff == null) continue
-                            if (m.timestamp >= windowCutoff) continue
+            val pooled = embeddingPool.getOrLoad(characterUuid, conversationUuids)
+            if (pooled != null) {
+                for (m in pooled) {
+                    if (m.offlineSessionId != null && m.offlineSessionId in archive.excludedSessionIds) continue
+                    if (m.conversationUuid == currentConversationUuid && (windowCutoff == null || m.timestamp >= windowCutoff)) continue
+                    if (m.embedding.size != queryEmbedding.size) continue
+                    val sim = cosineSimilarity(queryEmbedding, m.embedding)
+                    if (sim < effectiveThreshold) continue
+                    val rendered = MemoryService.renderMemoryContent(m.content, m.mediaMemorySummary, m.hasImageAttachment)
+                    val content = offlineCandidateContent(rendered, m.isOfflineMode) ?: continue
+                    candidates.add(Candidate(content, m.timestamp, m.roleRaw, sim, m.isOfflineMode))
+                    if (candidates.size > CANDIDATE_KEEP_LIMIT * 2) trimCandidates(candidates)
+                }
+                trimCandidates(candidates)
+            } else {
+                for (convUuid in conversationUuids) {
+                    val isCurrent = convUuid == currentConversationUuid
+                    if (isCurrent && windowCutoff == null) continue
+                    embeddingPool.forEachCursorPage(convUuid, CANDIDATE_PAGE_SIZE) { page ->
+                        for (m in page) {
+                            if (m.offlineSessionId != null && m.offlineSessionId in archive.excludedSessionIds) continue
+                            if (isCurrent && m.timestamp >= windowCutoff!!) continue
+                            if (m.content.isEmpty() || m.roleRaw == ROLE_SYSTEM) continue
+                            val kind = MessageKind.fromRaw(m.messageKindRaw)
+                            if (kind.isStructuredCard || kind == MessageKind.SYSTEM_HINT) continue
+                            val emb = deserializeEmbedding(m.embedding) ?: continue
+                            if (emb.size != queryEmbedding.size) continue
+                            val sim = cosineSimilarity(queryEmbedding, emb)
+                            if (sim < effectiveThreshold) continue
+                            if (DirtyMessageDetector.isDirty(m.content, kind)) continue
+                            val rendered = MemoryService.renderMemoryContent(m.content, m.mediaMemorySummary, m.imageRelativePath != null)
+                            val content = offlineCandidateContent(rendered, m.isOfflineMode) ?: continue
+                            candidates.add(Candidate(content, m.timestamp, m.roleRaw, sim, m.isOfflineMode))
                         }
-                        val data = m.embedding ?: continue
-                        val emb = deserializeEmbedding(data) ?: continue
-                        if (emb.size != queryEmbedding.size) continue
-                        val sim = cosineSimilarity(queryEmbedding, emb)
-                        if (sim < effectiveThreshold) continue
-                        // §3.8：见面消息剥线下标签（[环境]/[对话]… → 纯文本）再入候选；剥后为空 → 跳过（避免注入空片段·E10）。
-                        val rendered = MemoryService.renderMemoryContent(m.content, m.mediaMemorySummary, m.imageRelativePath != null)
-                        val content = offlineCandidateContent(rendered, m.isOfflineMode) ?: continue
-                        candidates.add(
-                            Candidate(
-                                content = content,
-                                timestamp = m.timestamp,
-                                roleRaw = m.roleRaw,
-                                similarity = sim,
-                                isOffline = m.isOfflineMode,
-                            ),
-                        )
+                        trimCandidates(candidates)
                     }
-                    if (candidates.size > CANDIDATE_KEEP_LIMIT) {
-                        candidates.sortByDescending { it.similarity }
-                        while (candidates.size > CANDIDATE_KEEP_LIMIT) candidates.removeAt(candidates.size - 1)
-                    }
-                    offset += messages.size
-                    if (messages.size < CANDIDATE_PAGE_SIZE) break
                 }
             }
 
@@ -375,6 +377,13 @@ class VectorMemoryService @Inject constructor(
                     "注入prompt=${result.size} 耗时=${(System.nanoTime() - startNanos) / 1_000_000}ms(后台)",
             )
             result
+        }
+    }
+
+    private fun trimCandidates(candidates: MutableList<Candidate>) {
+        if (candidates.size > CANDIDATE_KEEP_LIMIT) {
+            candidates.sortByDescending { it.similarity }
+            while (candidates.size > CANDIDATE_KEEP_LIMIT) candidates.removeAt(candidates.size - 1)
         }
     }
 

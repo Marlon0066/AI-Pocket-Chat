@@ -5,8 +5,6 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.camera.view.LifecycleCameraController
-import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,9 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.situ.aichat.R
 import com.situ.aichat.util.ImageScaler
 import com.situ.aichat.util.QrCodec
@@ -53,7 +48,7 @@ import com.situ.aichat.ui.liuli.glass.LiuliGlassRole
 import com.situ.aichat.ui.liuli.glass.liuliGlass
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
 import com.situ.aichat.ui.designsystem.AppTopBarIcons
-import com.situ.aichat.ui.settings.QrFrameAnalyzer
+import com.situ.aichat.ui.settings.QrCameraPreview
 import com.situ.aichat.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -129,7 +124,7 @@ fun LiuliQrScanScreen(
         active = false,
         content = {
             if (hasCamera) {
-                LiuliCameraPreview(onDecoded = deliver)
+                QrCameraPreview(onDecoded = deliver)
             } else {
                 // 内容层自画柔光底（宿主铁律·否则底下玻璃条切到透明底）。
                 Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
@@ -194,31 +189,5 @@ fun LiuliQrScanScreen(
             }
             LiuliSnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
         },
-    )
-}
-
-/**
- * CameraX 实时取景 + 逐帧 ZXing 解码（扫到即回调一次）。**逐字复制**暖陶的同名 private composable
- * ——它是 private 且 §2.2 只许提纯函数 / 类的可见性，故这二十行在两张脸各存一份；改一侧必须同步另一侧。
- */
-@Composable
-private fun LiuliCameraPreview(onDecoded: (String) -> Unit) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val controller = remember { LifecycleCameraController(context) }
-    val onDecodedState by rememberUpdatedState(onDecoded)
-
-    DisposableEffect(lifecycleOwner) {
-        controller.setImageAnalysisAnalyzer(
-            ContextCompat.getMainExecutor(context),
-            QrFrameAnalyzer { text -> onDecodedState(text) },
-        )
-        controller.bindToLifecycle(lifecycleOwner)
-        onDispose { controller.unbind() }
-    }
-
-    AndroidView(
-        factory = { ctx -> PreviewView(ctx).apply { this.controller = controller } },
-        modifier = Modifier.fillMaxSize(),
     )
 }

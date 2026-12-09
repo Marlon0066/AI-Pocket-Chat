@@ -3,6 +3,8 @@ package com.situ.aichat.data.repository
 import androidx.room.withTransaction
 import com.situ.aichat.data.local.AppDatabase
 import com.situ.aichat.data.local.dao.CharacterDao
+import com.situ.aichat.data.local.dao.CharacterIdentity
+import com.situ.aichat.data.local.dao.CharacterListItem
 import com.situ.aichat.data.local.dao.MilestoneDao
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.MilestoneEntity
@@ -48,8 +50,16 @@ class CharacterRepository @Inject constructor(
     // MARK: - Reads
 
     fun observeAll(): Flow<List<CharacterEntity>> = dao.observeAll()
+    fun observeIdentities(): Flow<List<CharacterIdentity>> = dao.observeIdentities()
+    fun observeListItems(): Flow<List<CharacterListItem>> = dao.observeListItems()
     fun observe(uuid: String): Flow<CharacterEntity?> = dao.observeByUuid(uuid)
     suspend fun get(uuid: String): CharacterEntity? = dao.getByUuid(uuid)
+    suspend fun getIdentitiesByUuids(uuids: List<String>): List<CharacterIdentity> {
+        if (uuids.isEmpty()) return emptyList()
+        val unique = uuids.distinct()
+        if (unique.size <= IDENTITY_IN_CHUNK_SIZE) return dao.getIdentitiesByUuids(unique)
+        return unique.chunked(IDENTITY_IN_CHUNK_SIZE).flatMap { dao.getIdentitiesByUuids(it) }
+    }
     suspend fun count(): Int = dao.count()
 
     /** All characters (one-shot). Used by diary settings' per-character comment selector (P7.1.5). */
@@ -327,5 +337,9 @@ class CharacterRepository @Inject constructor(
             applyCeilings = !relationshipSlidersTouched,
         )
         return true
+    }
+
+    private companion object {
+        const val IDENTITY_IN_CHUNK_SIZE = 500
     }
 }

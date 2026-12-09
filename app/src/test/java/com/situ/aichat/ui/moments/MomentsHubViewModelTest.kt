@@ -26,12 +26,14 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -68,10 +70,12 @@ class MomentsHubViewModelTest {
     private val feed = MutableStateFlow<List<MomentPostWithRelations>>(emptyList())
     private val unread = MutableStateFlow(0)
     private val diaries = MutableStateFlow<List<DiaryEntryWithComments>>(emptyList())
-    private val settings = MutableStateFlow(AppSettings())
+    private val settings = MutableStateFlow(AppSettings(worldSystemEnabled = true))
     private val latestStory = MutableStateFlow<StoryEntity?>(null) // 卷二 §3.2：动态页上游 = 最近一本轻列投影
 
     private val bootstrap = mockk<WorldBootstrap>()
+    private lateinit var worldNativeDao: WorldNativeDao
+    private lateinit var eggNestService: EggNestService
 
     private fun newVm(): MomentsHubViewModel {
         val momentRepo = mockk<MomentRepository> {
@@ -83,8 +87,8 @@ class MomentsHubViewModelTest {
         val settingsRepo = mockk<SettingsRepository> { every { appSettings } returns settings }
         val storyRepo = mockk<StoryRepository> { every { observeLatestStoryLite() } returns latestStory }
         val petRepo = mockk<PetRepository> { every { observeAll() } returns pets }
-        val worldNativeDao = mockk<WorldNativeDao> { every { observeAll() } returns natives }
-        val eggNestService = mockk<EggNestService> { every { observeState(any()) } returns eggState }
+        worldNativeDao = mockk<WorldNativeDao> { every { observeAll() } returns natives }
+        eggNestService = mockk<EggNestService> { every { observeState(any()) } returns eggState }
         coEvery { bootstrap.ensureCreated(any()) } returns WorldStateEntity(seed = SEED, createdAt = 100L)
         return MomentsHubViewModel(
             context, momentRepo, characterRepo, diaryRepo, settingsRepo, storyRepo, petRepo, worldNativeDao, eggNestService, bootstrap,
@@ -97,6 +101,7 @@ class MomentsHubViewModelTest {
     private fun <T> withSubscriptions(vm: MomentsHubViewModel, block: () -> T): T {
         val scope = CoroutineScope(Dispatchers.Main + Job())
         scope.launch { vm.state.collect {} }
+        scope.launch { vm.worldSystemEnabled.collect {} }
         scope.launch { vm.worldCard.collect {} }
         idle()
         return try { block() } finally { scope.coroutineContext[Job]?.cancel() }
@@ -183,7 +188,7 @@ class MomentsHubViewModelTest {
         val vm = newVm()
         withSubscriptions(vm) {
             unread.value = 5
-            await("未读=5") { vm.state.value.unreadCount == 5 }
+            await("未读=5且worldCard就绪") { vm.state.value.unreadCount == 5 && vm.worldCard.value != null }
             assertEquals(5, vm.state.value.unreadCount)
             assertNotNull(vm.worldCard.value)
         }
@@ -322,6 +327,32 @@ class MomentsHubViewModelTest {
             assertTrue(vm.state.value.petSprites.isEmpty())
             assertEquals(false, vm.state.value.petAllWell)
             assertNull(vm.state.value.petGlance)
+        }
+    }
+
+    @Test
+    fun `卷四_默认关闭态零建世零订阅_动态切开建世出卡_切关立刻回落null`() {
+        settings.value = AppSettings() // 默认 worldSystemEnabled = false
+        val vm = newVm()
+        withSubscriptions(vm) {
+            idle()
+            Thread.sleep(50)
+            idle()
+            assertFalse(vm.worldSystemEnabled.value)
+            assertNull(vm.worldCard.value)
+            coVerify(exactly = 0) { bootstrap.ensureCreated(any()) }
+            verify(exactly = 0) { worldNativeDao.observeAll() }
+            verify(exactly = 0) { eggNestService.observeState(any()) }
+
+            // 动态开启 → 建世并产出有效 worldCard
+            settings.value = AppSettings(worldSystemEnabled = true)
+            await("开启后 worldCard 就绪") { vm.worldSystemEnabled.value && vm.worldCard.value != null }
+            assertEquals(SEED, vm.worldCard.value!!.seed)
+            coVerify(exactly = 1) { bootstrap.ensureCreated(any()) }
+
+            // 再次切关 → 立刻退订回落 null
+            settings.value = AppSettings(worldSystemEnabled = false)
+            await("切关后 worldCard 回落 null") { !vm.worldSystemEnabled.value && vm.worldCard.value == null }
         }
     }
 }

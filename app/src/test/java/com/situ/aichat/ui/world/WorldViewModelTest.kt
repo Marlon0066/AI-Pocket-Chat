@@ -1,8 +1,11 @@
 package com.situ.aichat.ui.world
 
+import androidx.lifecycle.viewModelScope
 import com.situ.aichat.data.local.dao.WorldDao
 import com.situ.aichat.data.local.entity.WorldStateEntity
+import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.repository.ConversationRepository
+import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.ui.world.continent.ContinentCamSnapshot
 import com.situ.aichat.ui.world.planet.PlanetMath
 import com.situ.aichat.ui.world.town.TownCamSnapshot
@@ -18,7 +21,10 @@ import com.situ.aichat.world.travel.DepartResult
 import com.situ.aichat.world.travel.TravelOption
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -58,11 +64,21 @@ class WorldViewModelTest {
     private val lore = mockk<com.situ.aichat.world.live.WorldLoreService>(relaxed = true) // W12 C4（多数测试不触）
     private val resident = mockk<com.situ.aichat.world.cast.WorldResidentService>(relaxed = true) // 战役 B（多数测试不触）
 
-    private fun newVm(store: WorldNotifyStateStore): WorldViewModel {
-        val bootstrap = mockk<WorldBootstrap>()
-        coEvery { bootstrap.ensureCreated(any()) } returns
-            WorldStateEntity(seed = SEED, createdAt = 100L) // 默认 userHomeCityId = city_yunye
-        return WorldViewModel(bootstrap, store, WorldSceneStrings(context), stage, worldDao, travelVm, conv, eavesdrop, lore, resident, context)
+    private fun newVm(
+        store: WorldNotifyStateStore,
+        worldOn: Boolean = true,
+        bootstrapMock: WorldBootstrap = mockk<WorldBootstrap>().also {
+            coEvery { it.ensureCreated(any()) } returns WorldStateEntity(seed = SEED, createdAt = 100L)
+        },
+    ): WorldViewModel {
+        val settingsRepo = mockk<SettingsRepository> {
+            every { appSettings } returns flowOf(AppSettings(worldSystemEnabled = worldOn))
+            coEvery { getAppSettings() } returns AppSettings(worldSystemEnabled = worldOn)
+        }
+        return WorldViewModel(
+            bootstrapMock, store, WorldSceneStrings(context), stage, worldDao, travelVm, conv,
+            eavesdrop, lore, resident, settingsRepo, context,
+        )
     }
 
     private fun await(message: String, condition: () -> Boolean) {
@@ -77,9 +93,11 @@ class WorldViewModelTest {
     fun init_marksWorldEntered() {
         val store = WorldNotifyStateStore(context)
         val before = System.currentTimeMillis()
-        newVm(store)
-        // E10：进屏即写「上次进世界」时刻（回世界恢复通知封顶曲线）。
+        val vm = newVm(store)
+        // E10：开启态进屏即写「上次进世界」时刻（回世界恢复通知封顶曲线）。
+        await("markWorldEntered 已写") { store.lastWorldEnteredAt >= before }
         assertTrue("markWorldEntered 已写", store.lastWorldEnteredAt >= before)
+        vm.viewModelScope.cancel()
     }
 
     @Test
@@ -365,5 +383,34 @@ class WorldViewModelTest {
         vm.cancelDismissResident()
         assertNull(vm.pendingDismiss.value)
         coVerify(exactly = 0) { resident.deleteUnrecruited(any()) }
+    }
+
+    @Test
+    fun `卷四 世界总开关关闭_worldAccessState为false_零建世零记入屏零轮询`() {
+        context.getSharedPreferences("world_notify_state", 0).edit().clear().commit()
+        val store = WorldNotifyStateStore(context)
+        val bootstrap = mockk<WorldBootstrap>(relaxed = true)
+        val localStage = mockk<WorldStageService>(relaxed = true)
+        val settingsRepo = mockk<SettingsRepository> {
+            every { appSettings } returns flowOf(AppSettings(worldSystemEnabled = false))
+            coEvery { getAppSettings() } returns AppSettings(worldSystemEnabled = false)
+        }
+        val vm = WorldViewModel(
+            bootstrap, store, WorldSceneStrings(context), localStage, worldDao, travelVm, conv,
+            eavesdrop, lore, resident, settingsRepo, context,
+        )
+        try {
+            await("worldAccessState == false") { vm.worldAccessState.value == false }
+            vm.startCastRefresh("city_yunye")
+            Thread.sleep(60)
+            assertFalse("关闭态不得进入 ready", vm.ui.value.ready)
+            assertEquals("关闭态不得写 markWorldEntered", 0L, store.lastWorldEnteredAt)
+            coVerify(exactly = 0) { bootstrap.ensureCreated(any()) }
+            coVerify(exactly = 0) { localStage.userPresenceCityId(any()) }
+            coVerify(exactly = 0) { localStage.castOf(any(), any()) }
+        } finally {
+            vm.viewModelScope.cancel()
+            WorldViewModel::class.java.getDeclaredMethod("onCleared").apply { isAccessible = true }.invoke(vm)
+        }
     }
 }

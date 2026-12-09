@@ -213,8 +213,8 @@ class HotSessionCompactionService @Inject constructor(
         character: CharacterEntity, chatConfig: ApiConfigValues?, memoryConfig: ApiConfigValues,
         settings: AppSettings, userName: String, accumulatedNotes: String, nowMillis: Long, shouldYield: () -> Boolean,
     ) {
-        if (!settings.growthSystemEnabled) return
-        if (settings.structuredMemoryInterval > 0 && !shouldYield()) {
+        var ranRelationshipInThisCompaction = false
+        if (settings.growthSystemEnabled && settings.structuredMemoryInterval > 0 && !shouldYield()) {
             try {
                 val fresh = characterRepo.get(character.uuid)
                 val meta = fresh?.let { StructuredMemoryMetadata.decode(it.structuredMemoryMetadataJSON) }
@@ -229,31 +229,57 @@ class HotSessionCompactionService @Inject constructor(
                 Log.w(TAG, "闲时补跑结构化记忆失败: ${e.javaClass.simpleName}")
             }
         }
-        if (settings.growthAnalysisInterval > 0 && !shouldYield()) {
+        if (settings.growthSystemEnabled && settings.growthAnalysisInterval > 0 && !shouldYield()) {
             try {
-                val fresh = characterRepo.get(character.uuid) ?: return
-                val meta = fresh.growthMetadata
-                val due = meta.roundsSinceLastAnalysis >= AnalysisPacing.growthInterval(meta.totalAnalysisCount, settings.growthAnalysisInterval) &&
+                val fresh = characterRepo.get(character.uuid)
+                val meta = fresh?.growthMetadata
+                val due = fresh != null && meta != null &&
+                    meta.roundsSinceLastAnalysis >= AnalysisPacing.growthInterval(meta.totalAnalysisCount, settings.growthAnalysisInterval) &&
                     (meta.lastAnalysisDate == null || (nowMillis - meta.lastAnalysisDate) >= GROWTH_COOLDOWN_MS)
-                if (!due) return
-                val beforeQuality = fresh.relationshipQuality
-                val growthConfig = apiConfigRepo.resolveConfigValues(ApiFunction.GROWTH_ANALYSIS) ?: chatConfig ?: memoryConfig
-                val result = growthCoordinator.analyzeAndPersist(character.uuid, growthConfig, userName, settings)
-                if (settings.relationshipAutoAdvanceEnabled && !shouldYield()) {
-                    val afterChar = characterRepo.get(character.uuid) ?: return
-                    if (RelationshipAnalysisTrigger.shouldChainRelationshipAnalysis(
-                            result, beforeQuality, afterChar.relationshipQuality,
-                            afterChar.relationshipMessageCount, afterChar.lastRelationshipAnalysisDate,
-                        )
-                    ) {
-                        val relConfig = apiConfigRepo.resolveConfigValues(ApiFunction.RELATIONSHIP_ANALYSIS) ?: return
-                        relationshipCoordinator.analyzeAndPersist(character.uuid, relConfig, userName, "aiAutomatic")
+                if (due) {
+                    val beforeQuality = fresh.relationshipQuality
+                    val growthConfig = apiConfigRepo.resolveConfigValues(ApiFunction.GROWTH_ANALYSIS) ?: chatConfig ?: memoryConfig
+                    val result = growthCoordinator.analyzeAndPersist(character.uuid, growthConfig, userName, settings)
+                    if (settings.relationshipAutoAdvanceEnabled && !shouldYield()) {
+                        val afterChar = characterRepo.get(character.uuid)
+                        if (afterChar != null && RelationshipAnalysisTrigger.shouldChainRelationshipAnalysis(
+                                result, beforeQuality, afterChar.relationshipQuality,
+                                afterChar.relationshipMessageCount, afterChar.lastRelationshipAnalysisDate,
+                            )
+                        ) {
+                            val relConfig = apiConfigRepo.resolveConfigValues(ApiFunction.RELATIONSHIP_ANALYSIS)
+                            if (relConfig != null) {
+                                relationshipCoordinator.analyzeAndPersist(character.uuid, relConfig, userName, "aiAutomatic")
+                                ranRelationshipInThisCompaction = true
+                            }
+                        }
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "闲时补跑成长分析失败: ${e.javaClass.simpleName}")
+            }
+        }
+        if (settings.relationshipAutoAdvanceEnabled && !ranRelationshipInThisCompaction && !shouldYield()) {
+            try {
+                val fresh = characterRepo.get(character.uuid)
+                if (fresh != null && RelationshipAnalysisTrigger.shouldTriggerRelationshipFallback(
+                        messageCount = fresh.relationshipMessageCount,
+                        lastAnalysisDate = fresh.lastRelationshipAnalysisDate,
+                        creationDate = fresh.creationDate,
+                        now = nowMillis,
+                    )
+                ) {
+                    val relConfig = apiConfigRepo.resolveConfigValues(ApiFunction.RELATIONSHIP_ANALYSIS)
+                    if (relConfig != null) {
+                        relationshipCoordinator.analyzeAndPersist(character.uuid, relConfig, userName, "aiAutomatic")
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "闲时补跑保底关系评估失败: ${e.javaClass.simpleName}")
             }
         }
     }

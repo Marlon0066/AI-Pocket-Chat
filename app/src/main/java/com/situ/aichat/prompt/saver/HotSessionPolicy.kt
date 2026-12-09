@@ -1,11 +1,11 @@
 package com.situ.aichat.prompt.saver
 
+import com.situ.aichat.chat.image.ImageTokenEstimator
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.remote.llm.ApiConfigValues
 import com.situ.aichat.data.remote.llm.ProviderFamily
 import com.situ.aichat.prompt.PromptBuilder
-import com.situ.aichat.prompt.TokenEstimator
 
 /**
  * 热聊缓存冻结与闲时无损收口的纯规则与数值单源（图纸 §3.2 / §9 锁定）。
@@ -57,17 +57,32 @@ object HotSessionPolicy {
             IDLE_THRESHOLD_STANDARD_MS
         }
 
-    /** 复用单源 [TokenEstimator.estimate] 估算整段历史消息的正文 token 总量。 */
-    fun estimateHistoryTokens(messages: List<MessageEntity>): Int =
-        messages.sumOf { TokenEstimator.estimate(it.content) }
+    /** 复用单源 [ImageTokenEstimator] 估算历史消息 token：最近 3 张含图消息按视觉估值（1500），更早图按摘要文本估算。 */
+    fun estimateHistoryTokens(messages: List<MessageEntity>): Int {
+        val recentImageUuids = messages.asReversed()
+            .asSequence()
+            .filter { it.imageRelativePath != null }
+            .take(RECENT_ATTACHED_IMAGE_ESTIMATE_COUNT)
+            .mapTo(HashSet()) { it.messageUUID }
+        return messages.sumOf {
+            ImageTokenEstimator.estimateHistoryMessageTokens(
+                message = it,
+                countAsAttachedImage = it.messageUUID in recentImageUuids,
+            )
+        }
+    }
 
-    /** 双护栏判定：达到 1,200 条消息或有效 Token 上限任一即触发大跨步收口。 */
+    private const val RECENT_ATTACHED_IMAGE_ESTIMATE_COUNT = 3
+
+    /** 双护栏判定：达到 1,200 条消息或（历史 + 非历史开销）达到有效 Token 上限任一即触发大跨步收口。 */
     fun isOverBudget(
         messages: List<MessageEntity>,
         config: ApiConfigValues,
         knownContextLength: Int? = null,
+        overheadTokens: Int = 0,
     ): Boolean = messages.size >= MAX_HOT_SESSION_MESSAGES ||
-        estimateHistoryTokens(messages) >= effectiveTokenBudget(config, knownContextLength)
+        (estimateHistoryTokens(messages) + overheadTokens.coerceAtLeast(0)) >=
+        effectiveTokenBudget(config, knownContextLength)
 
     /** 闲置资格判定：时钟回拨（`nowMillis < lastMessageDate`）或无消息时刻均返回 false。 */
     fun isIdleEligible(lastMessageDate: Long?, nowMillis: Long, idleThresholdMs: Long): Boolean =

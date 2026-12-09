@@ -19,10 +19,11 @@ class DeepSeekReasoningPlaceholderTest {
     private fun config(
         provider: ApiProviderType = ApiProviderType.DEEPSEEK,
         baseUrl: String = "https://api.deepseek.com",
+        modelName: String = "deepseek-v4-flash",
         thinkingModel: Boolean = true,
         level: ThinkingBudgetLevel = ThinkingBudgetLevel.AUTO,
     ) = ApiConfigValues(
-        providerType = provider, apiKey = "", baseUrl = baseUrl, modelName = "deepseek-v4-flash",
+        providerType = provider, apiKey = "", baseUrl = baseUrl, modelName = modelName,
         thinkingBudgetLevel = level, isThinkingModel = thinkingModel, toolCallingEnabled = true,
     )
 
@@ -47,20 +48,30 @@ class DeepSeekReasoningPlaceholderTest {
     }
 
     @Test
-    fun 门控_其他服务商与其他host_不生效() {
-        assertFalse(DeepSeekReasoningPlaceholder.applies(config(provider = ApiProviderType.OPENAI_COMPATIBLE, baseUrl = "https://api.openai.com/v1")))
-        assertFalse(DeepSeekReasoningPlaceholder.applies(config(provider = ApiProviderType.OPENAI_COMPATIBLE, baseUrl = "https://api.moonshot.cn/v1")))
-        assertFalse(DeepSeekReasoningPlaceholder.applies(config(provider = ApiProviderType.OPENROUTER, baseUrl = "https://openrouter.ai/api/v1")))
-        assertFalse(DeepSeekReasoningPlaceholder.applies(config(provider = ApiProviderType.ANTHROPIC, baseUrl = "https://api.anthropic.com/v1")))
-        assertFalse(DeepSeekReasoningPlaceholder.applies(config(provider = ApiProviderType.OPENAI_COMPATIBLE, baseUrl = "不是网址")))
+    fun 门控_其他服务商与其他非DeepSeekKimi模型_不生效() {
+        assertFalse(DeepSeekReasoningPlaceholder.applies(config(provider = ApiProviderType.OPENAI_COMPATIBLE, baseUrl = "https://api.openai.com/v1", modelName = "gpt-4o")))
+        assertFalse(DeepSeekReasoningPlaceholder.applies(config(provider = ApiProviderType.OPENROUTER, baseUrl = "https://openrouter.ai/api/v1", modelName = "anthropic/claude-sonnet-4-5")))
+        assertFalse(DeepSeekReasoningPlaceholder.applies(config(provider = ApiProviderType.ANTHROPIC, baseUrl = "https://api.anthropic.com/v1", modelName = "claude-sonnet-4-5")))
+        assertFalse(DeepSeekReasoningPlaceholder.applies(config(provider = ApiProviderType.OPENAI_COMPATIBLE, baseUrl = "不是网址", modelName = "gpt-4o")))
     }
 
     @Test
-    fun 门控_选了DeepSeek但地址是中转站或仿冒域名_不生效() {
-        // 2026-09-26 用户拍板收紧：只认请求真的发往官方地址，不看服务商类型。
-        assertFalse(DeepSeekReasoningPlaceholder.applies(config(baseUrl = "https://relay.example.com/v1")))
-        assertFalse(DeepSeekReasoningPlaceholder.applies(config(baseUrl = "https://api.deepseek.com.example.com/v1")))
-        assertFalse(DeepSeekReasoningPlaceholder.applies(config(baseUrl = "https://example.com/api.deepseek.com")))
+    fun 门控_中转DeepSeek与KimiK2与Moonshot未关思考_生效() {
+        assertTrue(DeepSeekReasoningPlaceholder.applies(config(provider = ApiProviderType.OPENAI_COMPATIBLE, baseUrl = "https://relay.example.com/v1", modelName = "deepseek-r1")))
+        assertTrue(DeepSeekReasoningPlaceholder.applies(config(provider = ApiProviderType.OPENROUTER, baseUrl = "https://openrouter.ai/api/v1", modelName = "deepseek/deepseek-r1")))
+        assertTrue(DeepSeekReasoningPlaceholder.applies(config(provider = ApiProviderType.OPENAI_COMPATIBLE, baseUrl = "https://api.moonshot.cn/v1", modelName = "kimi-k2.5")))
+        assertTrue(DeepSeekReasoningPlaceholder.applies(config(provider = ApiProviderType.OPENAI_COMPATIBLE, baseUrl = "https://relay.example.com/v1", modelName = "moonshot-v1-128k")))
+    }
+
+    @Test
+    fun 门控_MiniMax即使模型名以deepseek或kimi开头_绝不生效() {
+        assertFalse(DeepSeekReasoningPlaceholder.applies(config(provider = ApiProviderType.MINIMAX, baseUrl = "https://api.minimax.chat/v1", modelName = "deepseek-r1")))
+        assertFalse(DeepSeekReasoningPlaceholder.applies(config(provider = ApiProviderType.MINIMAX, baseUrl = "https://api.deepseek.com/v1", modelName = "kimi-k2.5")))
+    }
+
+    @Test
+    fun 门控_中转DeepSeek或Kimi显式关思考_不生效() {
+        assertFalse(DeepSeekReasoningPlaceholder.applies(config(provider = ApiProviderType.DEEPSEEK, baseUrl = "https://relay.example.com/v1", modelName = "deepseek-r1", level = ThinkingBudgetLevel.OFF)))
     }
 
     @Test
@@ -132,6 +143,7 @@ class DeepSeekReasoningPlaceholderTest {
     fun 门控不过_原样返回同一实例() {
         val messages = listOf(user("在吗"), assistant("[系统记录：收下了红包]"))
         assertSame(messages, DeepSeekReasoningPlaceholder.fill(messages, config(level = ThinkingBudgetLevel.OFF)))
-        assertSame(messages, DeepSeekReasoningPlaceholder.fill(messages, config(provider = ApiProviderType.OPENAI_COMPATIBLE, baseUrl = "https://api.openai.com/v1")))
+        assertSame(messages, DeepSeekReasoningPlaceholder.fill(messages, config(provider = ApiProviderType.OPENAI_COMPATIBLE, baseUrl = "https://api.openai.com/v1", modelName = "gpt-4o")))
+        assertSame(messages, DeepSeekReasoningPlaceholder.fill(messages, config(provider = ApiProviderType.MINIMAX, baseUrl = "https://api.minimax.chat/v1", modelName = "deepseek-r1")))
     }
 }

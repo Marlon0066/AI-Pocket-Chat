@@ -3,18 +3,8 @@ package com.situ.aichat.ui.character
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.situ.aichat.data.local.dao.CurrencyDao
-import com.situ.aichat.data.local.dao.GiftDao
-import com.situ.aichat.data.local.dao.MeetingAppointmentDao
-import com.situ.aichat.data.local.dao.MessageDao
-import com.situ.aichat.data.local.dao.ScheduleDao
-import com.situ.aichat.data.local.entity.CharacterDailyScheduleEntity
-import com.situ.aichat.data.local.entity.CharacterEntity
-import com.situ.aichat.data.local.entity.MeetingAppointmentEntity
-import com.situ.aichat.data.local.entity.CharacterWalletEntity
-import com.situ.aichat.data.local.entity.GiftRecordEntity
-import com.situ.aichat.data.local.entity.MilestoneEntity
-import com.situ.aichat.data.local.entity.ScheduleEventEntity
+import com.situ.aichat.data.local.dao.*
+import com.situ.aichat.data.local.entity.*
 import com.situ.aichat.data.model.DynamicInterest
 import com.situ.aichat.data.model.GiftImpressionTag
 import com.situ.aichat.data.model.GrowthLogEntry
@@ -65,6 +55,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -104,6 +95,10 @@ class CharacterProfileViewModel @Inject constructor(
     val characterUuid: String = savedStateHandle.get<String>(ARG_CHARACTER_UUID).orEmpty()
 
     private val characterFlow = characterRepo.observe(characterUuid)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    private val nonSystemMessageCountFlow = messageDao.observeNonSystemForCharacter(characterUuid)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     val character: StateFlow<CharacterEntity?> =
         characterFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -116,13 +111,14 @@ class CharacterProfileViewModel @Inject constructor(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val stats: StateFlow<CompanionStats?> =
-        combine(characterFlow, messageDao.observeNonSystemForCharacter(characterUuid)) { ch, _ -> ch }
+        combine(characterFlow, nonSystemMessageCountFlow) { ch, _ -> ch }
             .map { ch -> ch?.let { companionStatsService.compute(it) } }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     // 亲友账卡（14.1b·关系账户「TA 眼里的你」）：收礼列表 + 印象标签（标签从同一份记录纯函数算，避免二次查询）。
     private val receivedGiftsFlow = giftDao.observeUserGiftsToCharacterDesc(characterUuid)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     val receivedGifts: StateFlow<List<GiftRecordEntity>> =
         receivedGiftsFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -186,21 +182,25 @@ class CharacterProfileViewModel @Inject constructor(
         }
     }
 
-    // 成长智能卡族（14.1d）：兴趣热度 / 成长日志 / 双雷达（性格·关系），均从角色 Flow 解码 JSON 列。
+    // 成长智能卡族（14.1d）：兴趣热度 / 成长日志 / 双雷达（性格·关系），均从共享角色流在 Default 线程解码 JSON 列。
     val dynamicInterests: StateFlow<List<DynamicInterest>> =
         characterFlow.map { it?.dynamicInterests ?: emptyList() }
+            .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val growthLog: StateFlow<List<GrowthLogEntry>> =
         characterFlow.map { it?.growthLog ?: emptyList() }
+            .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val personalitySpectrum: StateFlow<PersonalitySpectrum> =
         characterFlow.map { it?.personalitySpectrum ?: PersonalitySpectrum.NEUTRAL }
+            .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PersonalitySpectrum.NEUTRAL)
 
     val relationshipQuality: StateFlow<RelationshipQuality> =
         characterFlow.map { it?.relationshipQuality ?: RelationshipQuality.INITIAL }
+            .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RelationshipQuality.INITIAL)
 
     // 关系历程卡（14.1c-2）：里程碑按确立日期升序（最新在最后，时间轴默认滚到最右）。
@@ -209,14 +209,15 @@ class CharacterProfileViewModel @Inject constructor(
             .map { list -> list.sortedBy { it.establishedDate } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    // 共同记忆卡（14.1c）：10 字段结构化记忆（角色 Flow 解码）+ 5 项档案统计（消息时间戳实时算）。
+    // 共同记忆卡（14.1c）：10 字段结构化记忆（角色 Flow 于 Default 线程解码）+ 5 项档案统计（消息时间戳实时算）。
     val structuredMemory: StateFlow<StructuredMemory> =
         characterFlow
             .map { it?.let { c -> StructuredMemory.decode(c.structuredMemoryJSON) } ?: StructuredMemory.EMPTY }
+            .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StructuredMemory.EMPTY)
 
     val memoryStats: StateFlow<StructuredMemoryStats.Result> =
-        combine(characterFlow, messageDao.observeNonSystemForCharacter(characterUuid)) { ch, _ -> ch }
+        combine(characterFlow, nonSystemMessageCountFlow) { ch, _ -> ch }
             .map { ch ->
                 ch?.let {
                     StructuredMemoryStats.compute(messageDao.nonEmptyTimestampsForCharacter(it.uuid), it.firstMessageDate)
@@ -229,7 +230,7 @@ class CharacterProfileViewModel @Inject constructor(
     private val sessionRefresh = MutableStateFlow(0)
 
     val offlineSessions: StateFlow<List<OfflineMeetingSession>> =
-        combine(characterFlow, messageDao.observeNonSystemForCharacter(characterUuid), sessionRefresh) { ch, _, _ -> ch }
+        combine(characterFlow, nonSystemMessageCountFlow, sessionRefresh) { ch, _, _ -> ch }
             .map { ch ->
                 val sessions = ch?.let { offlineExtractor.extractSessions(it) } ?: return@map emptyList()
                 // 卷一 F4：摘要/简版徽章从**行**override（与回忆屏 OfflineMeetingMemoryViewModel.reload 同模板）——

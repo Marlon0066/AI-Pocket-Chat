@@ -11,10 +11,13 @@ import com.situ.aichat.pet.PetJson
 import com.situ.aichat.pet.PetMetadata
 import com.situ.aichat.pet.PetWalkPostcard
 import io.mockk.mockk
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /**
  * T1-2：`PromptBuilderPet` 卷三灵魂注入（4 槽装扮、24h 共育纸条、24h 散步明信片、摸宠小习惯）与
@@ -24,12 +27,16 @@ class PromptBuilderPetVol3Test {
 
     private val now = 1_764_576_000_000L
 
-    private fun buildCtx(pet: CharacterPetEntity): PromptBuilder.BuildContext = PromptBuilder.BuildContext(
+    private fun buildCtx(
+        pet: CharacterPetEntity,
+        cacheSaverEnabled: Boolean = true,
+        nowMillis: Long = now,
+    ): PromptBuilder.BuildContext = PromptBuilder.BuildContext(
         character = CharacterEntity(uuid = "c1", name = "小雨", creationDate = 0L),
         milestones = emptyList(),
         pet = pet,
         userProfile = UserProfileEntity(nickname = "阿哲"),
-        appSettings = AppSettings(petSystemEnabled = true),
+        appSettings = AppSettings(petSystemEnabled = true, cacheSaverEnabled = cacheSaverEnabled),
         structuredMemory = StructuredMemory(),
         retrievedMemorySnippets = emptyList(),
         assistantDeliveryMode = PromptBuilder.AssistantDeliveryMode.TEXT,
@@ -40,7 +47,7 @@ class PromptBuilderPetVol3Test {
         timeSnapshot = mockk(relaxed = true),
         scene = PromptScene.ONLINE_CHAT,
         extraMacros = emptyMap(),
-        now = Instant.ofEpochMilli(now),
+        now = Instant.ofEpochMilli(nowMillis),
         strings = mockk(relaxed = true),
     )
 
@@ -86,17 +93,19 @@ class PromptBuilderPetVol3Test {
 
     @Test
     fun 免费夜灯和超24h记录及不足3次摸宠均省略() {
-        val oldTs = now - 86_400_001L
+        val zone = ZoneId.of("Asia/Shanghai")
+        val nowLocal = LocalDateTime.of(2026, 12, 8, 15, 0).atZone(zone).toInstant().toEpochMilli()
+        val twoDaysAgo = LocalDateTime.of(2026, 12, 6, 23, 59).atZone(zone).toInstant().toEpochMilli()
         val md = PetMetadata(
             equippedPropId = "lamp", // 免费自带夜灯应排除
             coParentNotes = listOf(
-                PetCoParentNote(id = "n1", timestamp = now - 1_000L, characterName = "小雨", actionKind = "adopt", summary = "刚领养"),
-                PetCoParentNote(id = "n2", timestamp = oldTs, characterName = "小雨", actionKind = "play", summary = "昨天玩的"),
+                PetCoParentNote(id = "n1", timestamp = nowLocal - 1_000L, characterName = "小雨", actionKind = "adopt", summary = "刚领养"),
+                PetCoParentNote(id = "n2", timestamp = twoDaysAgo, characterName = "小雨", actionKind = "play", summary = "前天玩的"),
             ),
             walkPostcards = listOf(
                 PetWalkPostcard(
                     id = "w1",
-                    timestamp = oldTs,
+                    timestamp = twoDaysAgo,
                     landmarkId = "lm1",
                     landmarkName = "旧桥",
                     landmarkRegion = "云泽镇",
@@ -112,12 +121,35 @@ class PromptBuilderPetVol3Test {
             petMetadataJson = PetJson.encodeMetadata(md), characterUuid = "c1",
         )
 
-        val out = buildPetContent(buildCtx(pet), nowMillis = now)
+        val out = buildPetContent(buildCtx(pet, cacheSaverEnabled = true, nowMillis = nowLocal), nowMillis = nowLocal, zone = zone)
 
         assertFalse("免费夜灯不注入小窝摆件行", out.contains("小窝里摆着："))
-        assertFalse("adopt 与超 24h 共育纸条不注入", out.contains("最近你替"))
-        assertFalse("超 24h 明信片不注入", out.contains("超时的散步"))
+        assertFalse("adopt 与超自然日共育纸条不注入", out.contains("最近你替"))
+        assertFalse("超自然日明信片不注入", out.contains("超时的散步"))
         assertFalse("不足 3 次摸宠不注入", out.contains("最喜欢被摸"))
         assertFalse("全输出绝不能触发 DirtyMessageDetector", DirtyMessageDetector.isDirty(out, MessageKind.PLAIN_TEXT))
+
+        // cacheSaverEnabled = false 时恢复精确 24h 毫秒边界（昨日早间超过 24h 应被排除）；
+        // cacheSaverEnabled = true 时同一自然日早晚输出完全一致（昨日早间落昨日零点起仍保留）
+        val yesterdayMorning = LocalDateTime.of(2026, 12, 7, 8, 0).atZone(zone).toInstant().toEpochMilli()
+        val morningNow = LocalDateTime.of(2026, 12, 8, 9, 0).atZone(zone).toInstant().toEpochMilli()
+        val nightNow = LocalDateTime.of(2026, 12, 8, 23, 50).atZone(zone).toInstant().toEpochMilli()
+        val boundaryPet = pet.copy(
+            petMetadataJson = PetJson.encodeMetadata(
+                PetMetadata(
+                    coParentNotes = listOf(
+                        PetCoParentNote(id = "nb", timestamp = yesterdayMorning, characterName = "小雨", actionKind = "feed", summary = "昨天一早喂了奶"),
+                    ),
+                ),
+            ),
+        )
+        val offOut = buildPetContent(buildCtx(boundaryPet, cacheSaverEnabled = false, nowMillis = nightNow), nowMillis = nightNow, zone = zone)
+        assertFalse("关智能缓存时超 24h 的昨日清晨纸条应省略", offOut.contains("昨天一早喂了奶"))
+
+        val onMorning = buildPetContent(buildCtx(boundaryPet, cacheSaverEnabled = true, nowMillis = morningNow), nowMillis = morningNow, zone = zone)
+        val onNight = buildPetContent(buildCtx(boundaryPet, cacheSaverEnabled = true, nowMillis = nightNow), nowMillis = nightNow, zone = zone)
+        assertEquals("开智能缓存时同日早晚宠物状态输出必须逐字节一致", onMorning, onNight)
+        assertTrue("开智能缓存时昨日清晨纸条应落入今昨两日窗", onNight.contains("昨天一早喂了奶"))
+        assertFalse("全输出绝不能触发 DirtyMessageDetector", DirtyMessageDetector.isDirty(onNight, MessageKind.PLAIN_TEXT))
     }
 }

@@ -77,23 +77,17 @@ internal class AssistantTurnController(
     private val errorFlow: MutableStateFlow<String?>,
     private val isDelivering: MutableStateFlow<Boolean>,
     private val replyTarget: MutableStateFlow<MessageEntity?>,
+    private val infoToastFlow: MutableStateFlow<String?>? = null,
+    private val shouldDeferImageSummary: () -> Boolean = { false },
 ) {
+    init { dispatcher.onReadyToSend = { launchWindowTurn() } }
 
-    init {
-        dispatcher.onReadyToSend = { launchWindowTurn() }
-    }
-
-    /** 发图落库链（图片多模态一期）：落盘 + 建消息 + 摘要触发；落库/受理仍复用本类既有实现。 */
     private val imageSender = ChatImageSender(
-        appContext = appContext,
-        conversationUuid = conversationUuid,
-        conversationRepo = conversationRepo,
-        characterRepo = characterRepo,
-        imageMemorySummaryService = imageMemorySummaryService,
-        errorFlow = errorFlow,
-        storeUserMessage = ::storeUserMessage,
-        acceptStoredUserMessage = ::acceptStoredUserMessage,
+        appContext = appContext, conversationUuid = conversationUuid, conversationRepo = conversationRepo,
+        characterRepo = characterRepo, imageMemorySummaryService = imageMemorySummaryService, errorFlow = errorFlow,
+        storeUserMessage = ::storeUserMessage, acceptStoredUserMessage = ::acceptStoredUserMessage,
         embedImageMessage = { uuid -> messageRepo.get(uuid)?.let { vectorMemory.embedImageMessageAfterSummary(it) } },
+        infoToastFlow = infoToastFlow, shouldDeferSummaryToTurnBridge = shouldDeferImageSummary,
     )
 
     /** 当前助手回合 job（发消息/重生成/线下触发）——线下结束时打断在投递/流式的回合（对齐 iOS streamingTask.cancel）。 */

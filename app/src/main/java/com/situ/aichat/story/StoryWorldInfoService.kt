@@ -5,6 +5,7 @@ import com.situ.aichat.data.local.dao.WorldBookDao
 import com.situ.aichat.data.local.entity.StoryChapterEntity
 import com.situ.aichat.data.local.entity.StoryCharacterRoleEntity
 import com.situ.aichat.data.local.entity.StoryEntity
+import com.situ.aichat.data.local.entity.WorldBookEntity
 import com.situ.aichat.data.local.entity.WorldBookEntryEntity
 import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.worldbook.ScanMessage
@@ -103,6 +104,13 @@ class StoryWorldInfoService @Inject constructor(
         }
     }
 
+    private suspend fun activeBooks(characterUuid: String, worldOn: Boolean): List<WorldBookEntity> =
+        if (worldOn) {
+            worldBookDao.activeBooksForCharacter(characterUuid)
+        } else {
+            worldBookDao.activeBooksForCharacterIgnoringWorld(characterUuid)
+        }
+
     private suspend fun activateSplit(
         story: StoryEntity,
         roles: List<StoryCharacterRoleEntity>,
@@ -110,8 +118,10 @@ class StoryWorldInfoService @Inject constructor(
         latestChapter: StoryChapterEntity?,
         userDirection: String?,
     ): StoryWorldInfoSplit {
+        val appSettings = settingsRepository.getAppSettings()
+        val worldOn = appSettings.worldSystemEnabled
         val books = characterIds
-            .flatMap { worldBookDao.activeBooksForCharacter(it) }
+            .flatMap { activeBooks(it, worldOn) }
             .distinctBy { it.uuid }
         if (books.isEmpty()) return StoryWorldInfoSplit()
         val entries = worldBookDao.entriesForBooks(books.map { it.uuid })
@@ -152,7 +162,6 @@ class StoryWorldInfoService @Inject constructor(
                 listOfNotNull(tailSegment, userDirection)
             }.filter { it.isNotBlank() }.joinToString("\n")
 
-            val appSettings = settingsRepository.getAppSettings()
             val settings = appSettings.toWorldInfoSettings().copy(
                 scanDepth = 1,
                 budgetChars = DYNAMIC_BUDGET_CHARS,
@@ -208,7 +217,9 @@ class StoryWorldInfoService @Inject constructor(
      */
     suspend fun hasWorldBooks(roles: List<StoryCharacterRoleEntity>): Boolean {
         val characterIds = roles.mapNotNull { role -> role.characterId?.takeIf { it.isNotBlank() } }.distinct()
-        return characterIds.any { worldBookDao.activeBooksForCharacter(it).isNotEmpty() }
+        if (characterIds.isEmpty()) return false
+        val worldOn = settingsRepository.getAppSettings().worldSystemEnabled
+        return characterIds.any { activeBooks(it, worldOn).isNotEmpty() }
     }
 
     private suspend fun activate(
@@ -216,8 +227,10 @@ class StoryWorldInfoService @Inject constructor(
         characterIds: List<String>,
         latestChapter: StoryChapterEntity?,
     ): String? {
+        val appSettings = settingsRepository.getAppSettings()
+        val worldOn = appSettings.worldSystemEnabled
         val books = characterIds
-            .flatMap { worldBookDao.activeBooksForCharacter(it) }
+            .flatMap { activeBooks(it, worldOn) }
             .distinctBy { it.uuid }
         if (books.isEmpty()) return null
         val entries = worldBookDao.entriesForBooks(books.map { it.uuid })
@@ -231,7 +244,6 @@ class StoryWorldInfoService @Inject constructor(
             listOfNotNull(tailSegment, latestChapter.userChoice, story.pendingChapterBeats)
         }.filter { it.isNotBlank() }.joinToString("\n")
 
-        val appSettings = settingsRepository.getAppSettings()
         val settings = appSettings.toWorldInfoSettings().copy(
             scanDepth = 1, // 缓冲整体 1 条 ScanMessage，与全局聊天扫描深度解耦
             budgetChars = BUDGET_CHARS, // 契约 §4：故事侧独立预算，不吃聊天侧全局设置

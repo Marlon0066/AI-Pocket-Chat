@@ -34,14 +34,17 @@ data class LogToolInfo(
     val sentTools: List<String> = emptyList(),
     /** 模型实际发起的调用（按流内顺序）；空 = 带了工具但模型本轮没调用。 */
     val calls: List<LogToolCall> = emptyList(),
-    /** 解析产出计数：日历动作 / 线下见面动作 / 约见面候选。 */
+    /** 解析产出计数：日历动作 / 线下见面动作 / 约见面候选 / 约定动作。 */
     val parsedCalendarActions: Int = 0,
     val parsedOfflineActions: Int = 0,
     val parsedMeetingCandidates: Int = 0,
+    val parsedPromiseActions: Int = 0,
     /** 工具流异常、或调用全军覆没（有失败且零可用产出）→ 整轮已降级纯文本重发。 */
     val fellBackToPlainText: Boolean = false,
     /** 模型只回调用无正文 → 已回喂工具结果取回文字（fetchToolCallFollowUp）。 */
     val usedTextFollowUp: Boolean = false,
+    /** 卷三轻量 Agent 自主只读查阅步数（0 = 普通单步，兼容旧日志 JSON）。 */
+    val agentLookupSteps: Int = 0,
 ) {
 
     /** detail 关 → 剥参数预览（元数据恒存、内容按开关，与 fullContext 同一隐私口径）。detail 开原样返回。 */
@@ -73,8 +76,10 @@ data class LogToolInfo(
             parsedCalendarActions: Int = 0,
             parsedOfflineActions: Int = 0,
             parsedMeetingCandidates: Int = 0,
+            parsedPromiseActions: Int = 0,
             fellBackToPlainText: Boolean = false,
             usedTextFollowUp: Boolean = false,
+            agentLookupSteps: Int = 0,
         ): LogToolInfo = LogToolInfo(
             mode = MODE_TOOL,
             sentTools = sentToolNames,
@@ -84,8 +89,10 @@ data class LogToolInfo(
             parsedCalendarActions = parsedCalendarActions,
             parsedOfflineActions = parsedOfflineActions,
             parsedMeetingCandidates = parsedMeetingCandidates,
+            parsedPromiseActions = parsedPromiseActions,
             fellBackToPlainText = fellBackToPlainText,
             usedTextFollowUp = usedTextFollowUp,
+            agentLookupSteps = agentLookupSteps,
         )
 
         /** 反序列化（空串=旧行/无遥测、损坏 → null，调用方整节隐藏，绝不崩）。 */

@@ -7,6 +7,8 @@ import androidx.work.Configuration
 import com.situ.aichat.diagnostics.ContextLogService
 import com.situ.aichat.diagnostics.StrictModeGuard
 import com.situ.aichat.notification.NotificationChannels
+import com.situ.aichat.prompt.memory.MessageEmbeddingMemoryPool
+import com.situ.aichat.prompt.memory.TextEmbedder
 import com.situ.aichat.sticker.StickerRenderCache
 import com.situ.aichat.ui.gift.GiftImageStore
 import com.situ.aichat.ui.pet.PetSnapshotStore
@@ -26,6 +28,9 @@ class AIChatApplication : Application(), Configuration.Provider {
 
     /** 上下文日志记录器（批 D）：仅在启动时跑一次失败率审计；写入接线在各 LLM 调用站。 */
     @Inject lateinit var contextLogService: ContextLogService
+
+    @Inject lateinit var textEmbedder: TextEmbedder
+    @Inject lateinit var messageEmbeddingMemoryPool: MessageEmbeddingMemoryPool
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(LocaleManager.wrap(base))
@@ -59,6 +64,8 @@ class AIChatApplication : Application(), Configuration.Provider {
         PetSnapshotStore.onTrimMemory(level)
         BundledArtStore.onTrimMemory(level)
         StickerRenderCache.onTrimMemory(level)
+        if (::textEmbedder.isInitialized) textEmbedder.onTrimMemory(level)
+        if (::messageEmbeddingMemoryPool.isInitialized) messageEmbeddingMemoryPool.onTrimMemory(level)
     }
 
     /**

@@ -35,7 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
-import com.situ.aichat.data.local.entity.CharacterEntity
+import com.situ.aichat.data.local.dao.CharacterListItem
 import com.situ.aichat.ui.components.CharacterAvatar
 import com.situ.aichat.ui.components.clickableScale
 import com.situ.aichat.ui.designsystem.AppListDivider
@@ -58,8 +58,8 @@ import com.situ.aichat.ui.designsystem.AppTypography
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewConversationPickerSheet(
-    characters: List<CharacterEntity>,
-    onPick: (CharacterEntity) -> Unit,
+    characters: List<CharacterListItem>,
+    onPick: (CharacterListItem) -> Unit,
     onCreateNew: () -> Unit,
     onDismiss: () -> Unit,
     // 琉璃传「即现」态（首帧在位、不滑入·用户 2026-09-06）；暖陶默认不变。
@@ -137,7 +137,7 @@ private fun CreateNewRow(onCreateNew: () -> Unit) {
 
 /** 单个角色行：头像 + 名字 + 一行人设副标题，整行点击发起/进入对话。 */
 @Composable
-private fun CharacterPickRow(character: CharacterEntity, onPick: () -> Unit) {
+private fun CharacterPickRow(character: CharacterListItem, onPick: () -> Unit) {
     val colors = AppTheme.colors
     val openLabel = stringResource(R.string.a11y_contact_open_chat)
     Row(

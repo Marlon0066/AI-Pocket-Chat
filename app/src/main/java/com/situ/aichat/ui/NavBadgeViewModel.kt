@@ -3,11 +3,15 @@ package com.situ.aichat.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.situ.aichat.data.local.SettingsPreferences
+import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.repository.ConversationRepository
 import com.situ.aichat.data.repository.MomentRepository
+import com.situ.aichat.data.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
@@ -24,6 +28,7 @@ class NavBadgeViewModel @Inject constructor(
     conversationRepo: ConversationRepository,
     momentRepo: MomentRepository,
     settings: SettingsPreferences,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
     val chatsUnread: StateFlow<Int> =
         conversationRepo.observeTotalUnread()
@@ -37,4 +42,14 @@ class NavBadgeViewModel @Inject constructor(
     val bottomNavOpacity: StateFlow<Float> =
         settings.bottomNavOpacity
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsPreferences.DEFAULT_BOTTOM_NAV_OPACITY)
+
+    /** 世界系统一键总开关状态（卷四·默认关闭）。 */
+    val worldSystemEnabled: StateFlow<Boolean> =
+        settingsRepository.appSettings
+            .map { it.worldSystemEnabled }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings.DEFAULT_WORLD_SYSTEM_ENABLED)
+
+    /** 冷启通知深链专用：挂起直读持久化值，杜绝 stateIn 初始默认值 false 误吞开启用户的世界通知深链（卷四 §3.4）。 */
+    suspend fun isWorldSystemEnabledNow(): Boolean = settingsRepository.getAppSettings().worldSystemEnabled
 }

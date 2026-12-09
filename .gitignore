@@ -24,12 +24,12 @@ local.properties
 *.log
 .DS_Store
 
-# 正式签名密钥与口令（绝不进版本库；keystore 实体在仓库外 ~/keystores/）
+# 正式签名密钥与口令（绝不进版本库；本地签名文件绝不入库）
 keystore.properties
 *.jks
 *.keystore
 
-# Antigravity 工作区配置（skills 是项目常驻工作流，放行进版本库）
+# 本地工作区配置
 .agents/*
 !.agents/skills/
 

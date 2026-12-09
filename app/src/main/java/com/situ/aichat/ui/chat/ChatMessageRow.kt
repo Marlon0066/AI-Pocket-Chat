@@ -240,7 +240,7 @@ internal fun MessageRow(
         // 图片消息的正文是内部哨兵 `[图片]`——直接念出来读屏用户只会听到三个字符。IM5 把哨兵在五条
         // 提示词旁路上都堵了，这里是漏掉的第六条（读屏）。有图片理解摘要就一并念出来。
         val clean = remember(message.content, message.imageRelativePath, message.mediaMemorySummary) {
-            if (message.imageRelativePath != null) {
+            if (com.situ.aichat.chat.image.ImageDualSummaryParser.isImageMessageRow(message)) {
                 MemoryService.renderImageSemantics(message.content, message.mediaMemorySummary)
             } else {
                 StickerTagParser.replaceStickerTagsForDisplay(CalendarItemParser.stripCalendarRefs(message.content))
@@ -438,7 +438,11 @@ internal fun MessageRow(
                 // 用户气泡恒已显形、无变身，走普通 Bubble。
                 isUser -> Bubble(
                     isUser = true,
-                    text = message.content,
+                    text = if (com.situ.aichat.chat.image.ImageDualSummaryParser.isTextOnlyRestoredImage(message.content, message.mediaMemorySummary)) {
+                        MemoryService.renderImageSemantics(message.content, message.mediaMemorySummary)
+                    } else {
+                        message.content
+                    },
                     quotedContent = message.quotedContent,
                     quotedSender = message.quotedSenderRole?.let { if (it == "user") "你" else characterName },
                     shape = bubbleShape,

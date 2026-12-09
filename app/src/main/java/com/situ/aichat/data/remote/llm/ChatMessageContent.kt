@@ -11,6 +11,7 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -53,6 +54,7 @@ object ChatMessageDtoSerializer : KSerializer<ChatMessageDto> {
         element<String>("reasoning_content", isOptional = true)
         element<String>("tool_calls", isOptional = true)
         element<String>("tool_call_id", isOptional = true)
+        element<String>("reasoning_details", isOptional = true)
     }
 
     override fun serialize(encoder: Encoder, value: ChatMessageDto) {
@@ -71,6 +73,7 @@ object ChatMessageDtoSerializer : KSerializer<ChatMessageDto> {
                 put("tool_calls", jsonEncoder.json.encodeToJsonElement(ListSerializer(RequestToolCallDto.serializer()), it))
             }
             value.toolCallId?.let { put("tool_call_id", JsonPrimitive(it)) }
+            value.reasoningDetails?.let { put("reasoning_details", it) }
         }
         jsonEncoder.encodeJsonElement(obj)
     }
@@ -96,6 +99,7 @@ object ChatMessageDtoSerializer : KSerializer<ChatMessageDto> {
                 jsonDecoder.json.decodeFromJsonElement(ListSerializer(RequestToolCallDto.serializer()), it)
             },
             toolCallId = obj["tool_call_id"]?.jsonPrimitive?.contentOrNull,
+            reasoningDetails = obj["reasoning_details"]?.takeUnless { it is JsonNull },
         )
     }
 

@@ -43,6 +43,7 @@ import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.components.SettingsInfoNote
 import com.situ.aichat.ui.components.SettingsSection
 import com.situ.aichat.ui.components.SettingsSliderRow
+import com.situ.aichat.ui.components.SettingsSwitchRow
 import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.ui.designsystem.AppActionIcons
 import com.situ.aichat.ui.designsystem.AppShapes
@@ -59,6 +60,7 @@ import kotlin.math.roundToInt
 @Composable
 fun MemorySettingsSections(viewModel: MemorySettingsViewModel = hiltViewModel()) {
     val s by viewModel.state.collectAsStateWithLifecycle()
+    val chatSupportsFullTools by viewModel.chatSupportsFullTools.collectAsStateWithLifecycle()
     MemorySettingsContent(
         s = s,
         onApplyPreset = viewModel::applyPreset,
@@ -69,6 +71,8 @@ fun MemorySettingsSections(viewModel: MemorySettingsViewModel = hiltViewModel())
         onSetVectorThreshold = viewModel::setVectorSearchThreshold,
         onSetMeetingMemoryInjectCount = viewModel::setMeetingMemoryInjectCount,
         onSetMeetingMemoryMaxLength = viewModel::setMeetingMemoryMaxLength,
+        chatSupportsFullTools = chatSupportsFullTools,
+        onSetAgentHistoryRecallEnabled = viewModel::setAgentHistoryRecallEnabled,
     )
 }
 
@@ -83,6 +87,8 @@ internal fun MemorySettingsContent(
     onSetVectorThreshold: (Int) -> Unit,
     onSetMeetingMemoryInjectCount: (Int) -> Unit,
     onSetMeetingMemoryMaxLength: (Int) -> Unit,
+    chatSupportsFullTools: Boolean = false,
+    onSetAgentHistoryRecallEnabled: (Boolean) -> Unit = {},
 ) {
     val activePreset = MemoryPreset.detectOrNull(s)
     var drawerExpanded by rememberSaveable { mutableStateOf(false) }
@@ -107,6 +113,45 @@ internal fun MemorySettingsContent(
                         onApplyPreset(preset)
                     },
                 )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 4.dp)
+                .appCardSurface(),
+        ) {
+            SettingsSwitchRow(
+                title = stringResource(R.string.mem_agent_recall_title),
+                checked = s.agentHistoryRecallEnabled,
+                onCheckedChange = onSetAgentHistoryRecallEnabled,
+                subtitle = stringResource(R.string.mem_agent_recall_subtitle),
+            )
+            Row(
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                if (chatSupportsFullTools) {
+                    Icon(
+                        imageVector = AppActionIcons.Check,
+                        contentDescription = null,
+                        tint = colors.status.onSuccess,
+                        modifier = Modifier.size(14.dp).padding(top = 2.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.mem_agent_recall_model_ok),
+                        style = AppTypography.caption,
+                        color = colors.status.onSuccess,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.mem_agent_recall_model_warn),
+                        style = AppTypography.caption,
+                        color = colors.status.onWarning,
+                    )
+                }
             }
         }
 

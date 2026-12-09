@@ -1,5 +1,6 @@
 package com.situ.aichat.prompt
 
+import com.situ.aichat.chat.image.ImageDualSummaryParser
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.model.FutureMeetingChangeJson
 import com.situ.aichat.data.model.FutureMeetingProposalJson
@@ -38,7 +39,7 @@ internal fun messageLlmSafeText(message: MessageEntity, userName: String = "用�
     //（= PLAIN_TEXT + 侧车 imageRelativePath），穷举 when 拦不住它，若这里不处理，日记/日程/主动通知/
     // 故事/见面记忆五条旁路拿到的就是三个字符的 `[图片]` 噪音，而同一条消息在记忆链路里却是有语义的。
     MessageKind.PLAIN_TEXT ->
-        if (message.imageRelativePath != null) {
+        if (ImageDualSummaryParser.isImageMessageRow(message)) {
             MemoryService.renderImageSemantics(message.content, message.mediaMemorySummary)
         } else {
             message.content

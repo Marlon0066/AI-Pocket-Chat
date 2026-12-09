@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.situ.aichat.data.local.entity.CharacterPetEntity
 import com.situ.aichat.pet.PetAppearanceCatalog
+import com.situ.aichat.util.ImageScaler
 import com.situ.aichat.util.trimForMemoryLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -99,12 +100,28 @@ object PetSnapshotStore {
         }
     }
 
-    /** 供 `PetGlanceWidget.provideGlance` 同步读取 3D 证件照；缺失或异常静默返回 null。 */
-    fun loadPortraitBitmapSync(context: Context, petUuid: String, appearanceHash: String): Bitmap? {
+    /**
+     * 供 `PetGlanceWidget.provideGlance` 同步读取 3D 证件照；缺失或异常静默返回 null。
+     * [maxEdgePx] `<= 0` 原样解码；`> 0` 时流式两遍采样并缩放至长边不超过上限（绝不放大、防 Android 17 小组件位图超限）。
+     */
+    fun loadPortraitBitmapSync(
+        context: Context,
+        petUuid: String,
+        appearanceHash: String,
+        maxEdgePx: Int = 0,
+    ): Bitmap? {
         if (petUuid.isBlank() || !isValidHash(appearanceHash)) return null
         val file = fileFor(context, petUuid, SnapshotKind.PORTRAIT, appearanceHash)
         if (!file.isFile || file.length() <= 0L) return null
-        return runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+        if (maxEdgePx <= 0) {
+            return runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+        }
+        return runCatching {
+            val sampled = ImageScaler.decodeSampled({ file.inputStream() }, maxEdgePx) ?: return null
+            val scaled = ImageScaler.scaleToMaxEdge(sampled.bitmap, maxEdgePx)
+            if (scaled !== sampled.bitmap) sampled.bitmap.recycle()
+            scaled
+        }.getOrNull()
     }
 
     suspend fun saveSnapshots(

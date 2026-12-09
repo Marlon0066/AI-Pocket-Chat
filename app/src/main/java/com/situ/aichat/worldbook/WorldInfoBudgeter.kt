@@ -1,5 +1,8 @@
 package com.situ.aichat.worldbook
 
+import com.situ.aichat.data.local.entity.WorldBookEntryEntity
+import com.situ.aichat.prompt.PromptMacros
+
 /**
  * 预算裁剪 + 分桶输出（WB3·契约 §4.2 第 7/8 步）。
  * - 预算顺位：常驻优先保，再按 insertionOrder **降序**（数值大 = 优先级高，ST 文档语义）；
@@ -60,7 +63,16 @@ internal object WorldInfoBudgeter {
         return Triple(before, after, suffix)
     }
 
-    /** 按 `entry.constant` 拆出常驻 / 触发型前后锚点（复用同一 [bucketComparator]）。 */
+    /** 判断常驻条目是否足够稳定可留前缀（排除含 {{now}}、概率 <100% 或带 delay/cooldown/sticky 时效门的易变条目）。 */
+    internal fun isCacheStableConstant(entry: WorldBookEntryEntity): Boolean =
+        entry.constant &&
+            !entry.content.contains(PromptMacros.NOW, ignoreCase = true) &&
+            (!entry.useProbability || entry.probability >= 100) &&
+            (entry.delay ?: 0) <= 0 &&
+            (entry.cooldown ?: 0) <= 0 &&
+            (entry.sticky ?: 0) <= 0
+
+    /** 按 [isCacheStableConstant] 拆出稳定常驻 / 动态前后锚点（复用同一 [bucketComparator]）。 */
     fun assembleSplitBuckets(
         kept: List<ActivatedCandidate>,
         strategy: WorldInfoInsertionStrategy,
@@ -68,11 +80,13 @@ internal object WorldInfoBudgeter {
         val sorted = kept.sortedWith(bucketComparator(strategy))
         val beforeAll = sorted.filter { it.entry.position == 0 }
         val afterAll = sorted.filter { it.entry.position in setOf(1, 5, 6) }
+        val (constBefore, dynBefore) = beforeAll.partition { isCacheStableConstant(it.entry) }
+        val (constAfter, dynAfter) = afterAll.partition { isCacheStableConstant(it.entry) }
         return SplitBuckets(
-            constantBefore = joinContents(beforeAll.filter { it.entry.constant }),
-            dynamicBefore = joinContents(beforeAll.filter { !it.entry.constant }),
-            constantAfter = joinContents(afterAll.filter { it.entry.constant }),
-            dynamicAfter = joinContents(afterAll.filter { !it.entry.constant }),
+            constantBefore = joinContents(constBefore),
+            dynamicBefore = joinContents(dynBefore),
+            constantAfter = joinContents(constAfter),
+            dynamicAfter = joinContents(dynAfter),
         )
     }
 

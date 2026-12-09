@@ -70,7 +70,10 @@ internal object ProviderMessageAdapter {
                 val lastUser = out.indexOfLast { it.role == USER }
                 when {
                     m.role == USER -> m = prepend(m, frame + "\n")
-                    lastUser >= 0 && (lastUser == out.lastIndex || m.role == TOOL) -> out[lastUser] = append(out[lastUser], "\n" + frame)
+                    lastUser >= 0 && (lastUser == out.lastIndex || m.role == TOOL) -> {
+                        val block = "\n\n" + NOTE_OPEN + "\n" + pending.joinToString("\n\n") + "\n" + NOTE_CLOSE
+                        out[lastUser] = append(out[lastUser], block)
+                    }
                     else -> out += ChatMessageDto(role = USER, content = frame)
                 }
                 midMerged += pending.size

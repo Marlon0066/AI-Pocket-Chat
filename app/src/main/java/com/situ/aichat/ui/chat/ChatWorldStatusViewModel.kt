@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.situ.aichat.R
+import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.world.stage.WorldPresenceLine
 import com.situ.aichat.world.stage.WorldStageResolver.PlaceType
 import com.situ.aichat.world.stage.WorldStageService
@@ -12,6 +13,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -26,15 +29,31 @@ data class ChatWorldPill(val emoji: String, val text: String, val focusSpec: Str
 @HiltViewModel
 class ChatWorldStatusViewModel @Inject constructor(
     private val stageService: WorldStageService,
+    private val settingsRepository: SettingsRepository,
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
     private val _pill = MutableStateFlow<ChatWorldPill?>(null)
     val pill: StateFlow<ChatWorldPill?> = _pill.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            settingsRepository.appSettings
+                .map { it.worldSystemEnabled }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    if (!enabled) _pill.value = null
+                }
+        }
+    }
+
     /** 由 ChatScreen 的 LaunchedEffect(characterUuid) + ON_RESUME 各调一次（图纸 §3.6·无轮询）。 */
     fun refresh(characterUuid: String) {
         viewModelScope.launch {
+            if (!settingsRepository.getAppSettings().worldSystemEnabled) {
+                _pill.value = null
+                return@launch
+            }
             _pill.value = stageService.presenceLineFor(characterUuid, System.currentTimeMillis())?.toPill()
         }
     }

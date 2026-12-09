@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.situ.aichat.data.local.dao.CharacterListItem
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.ui.components.AppHaptics
@@ -49,7 +50,15 @@ class LiuliHomeSheetsTest {
         personalityDescription = personality,
     )
 
-    private fun showPicker(characters: List<CharacterEntity>) {
+    private fun pickerItem(uuid: String, name: String, personality: String = "") = CharacterListItem(
+        uuid = uuid,
+        name = name,
+        avatarPath = null,
+        personalityDescription = personality,
+        chatWallpaperPath = null,
+    )
+
+    private fun showPicker(characters: List<CharacterListItem>) {
         compose.setContent {
             AIPocketChatTheme(darkTheme = false, skin = AppSkin.LIULI) {
                 CompositionLocalProvider(LocalAppHaptics provides haptics) {
@@ -75,7 +84,7 @@ class LiuliHomeSheetsTest {
     }
 
     @Test fun 选择器有角色时新建行与角色行各回各的() {
-        showPicker(listOf(character("a", "小满", "爱下雨天"), character("b", "林晚")))
+        showPicker(listOf(pickerItem("a", "小满", "爱下雨天"), pickerItem("b", "林晚")))
         compose.onNodeWithText("爱下雨天").assertExists()
         compose.onNodeWithText("新建角色").performClick()
         compose.waitForIdle()

@@ -2,6 +2,8 @@ package com.situ.aichat.data.remote.llm
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 /**
  * OpenAI-compatible chat/completions wire types (mirrors iOS LLMServiceTypes).
@@ -54,6 +56,8 @@ data class ChatMessageDto(
     @SerialName("tool_calls") val toolCalls: List<RequestToolCallDto>? = null,
     /** tool 角色消息归属的工具调用 ID（follow-up 工具结果用，1:1 iOS ChatMessage.tool_call_id）；null 时省略。 */
     @SerialName("tool_call_id") val toolCallId: String? = null,
+    /** OpenRouter Claude/Gemini 加密思考块原样透传（null 时省略，旧线格式零变）。 */
+    @SerialName("reasoning_details") val reasoningDetails: JsonElement? = null,
 )
 
 /**
@@ -66,6 +70,8 @@ data class RequestToolCallDto(
     val id: String,
     val type: String, // "function"
     val function: RequestToolCallFunctionDto,
+    /** Gemini 思考签名扩展块（如 `{"google":{"thought_signature":"..."}}`）；null 时省略。 */
+    @SerialName("extra_content") val extraContent: JsonObject? = null,
 )
 
 /** 请求侧工具调用函数信息（1:1 iOS `LLMService.ToolCallFunction`）。 */
@@ -164,6 +170,8 @@ data class StreamDeltaDto(
     // OpenRouter / LiteLLM / some relays use this field name
     val reasoning: String? = null,
     @SerialName("tool_calls") val toolCalls: List<StreamToolCallDeltaDto>? = null,
+    /** OpenRouter 流式加密思考块增量（Claude/Gemini 工具续轮需原样回传）。 */
+    @SerialName("reasoning_details") val reasoningDetails: JsonElement? = null,
 )
 
 /**
@@ -178,6 +186,8 @@ data class StreamToolCallDeltaDto(
     val id: String? = null,
     val type: String? = null,
     val function: StreamFunctionDeltaDto? = null,
+    /** Gemini 扩展字段（如 `extra_content.google.thought_signature`），续轮原样回传。 */
+    @SerialName("extra_content") val extraContent: JsonObject? = null,
 )
 
 /** 流式函数调用增量（1:1 iOS StreamFunctionDelta）。 */

@@ -230,4 +230,27 @@ class WorldBookDaoTest {
         dao.unbindAllForCharacter("c-world")
         assertEquals(listOf("global-on"), dao.activeBooksForCharacter("c-world").map { it.uuid })
     }
+
+    @Test
+    fun 世界关闭期旁路查询_已入世角色返回启用全局书与绑定书_排除停用与未绑定书() = runBlocking {
+        db.characterDao().upsert(
+            CharacterEntity(uuid = "c-world-off", name = "入世角色", creationDate = 0L, joinedWorld = true),
+        )
+        dao.upsertBook(book("global-on", global = true, enabled = true))
+        dao.upsertBook(book("global-off", global = true, enabled = false))
+        dao.upsertBook(book("bound-on", global = false, enabled = true))
+        dao.upsertBook(book("bound-off", global = false, enabled = false))
+        dao.upsertBook(book("stranger", global = false, enabled = true))
+        dao.bind(WorldBookBindingEntity("c-world-off", "bound-on"))
+        dao.bind(WorldBookBindingEntity("c-world-off", "bound-off"))
+
+        // 世界开启期原查询严格隔离
+        assertEquals(emptyList<String>(), dao.activeBooksForCharacter("c-world-off").map { it.uuid })
+
+        // 世界关闭期旁路查询跳过 joinedWorld 过滤，仅返回启用的全局书 ∪ 绑定书
+        assertEquals(
+            setOf("global-on", "bound-on"),
+            dao.activeBooksForCharacterIgnoringWorld("c-world-off").map { it.uuid }.toSet(),
+        )
+    }
 }

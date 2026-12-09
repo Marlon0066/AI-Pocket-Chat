@@ -1,6 +1,7 @@
 package com.situ.aichat.prompt
 
 import com.situ.aichat.data.local.entity.CharacterPetEntity
+import com.situ.aichat.pet.OtherPetInfo
 import com.situ.aichat.pet.PetAppearanceCatalog
 import com.situ.aichat.pet.PetEquipSlot
 import com.situ.aichat.pet.PetGrowthStage
@@ -14,6 +15,8 @@ import com.situ.aichat.pet.neglectPhase
 import com.situ.aichat.pet.personalityType
 import com.situ.aichat.pet.species
 import com.situ.aichat.pet.growthStage
+import com.situ.aichat.prompt.saver.CacheDayWindow
+import java.time.ZoneId
 
 private const val RECENT_WINDOW_MS = 86_400_000L
 
@@ -25,13 +28,27 @@ private const val RECENT_WINDOW_MS = 86_400_000L
  * （其他角色宠物社交信息）传入。卷三同步注入 4 槽装扮、近 24h 共育纸条、散步明信片与摸宠小习惯。
  */
 internal fun buildPetContent(ctx: PromptBuilder.BuildContext): String =
-    buildPetContent(ctx, System.currentTimeMillis())
+    buildPetContent(ctx, ctx.now.toEpochMilli())
 
-internal fun buildPetContent(ctx: PromptBuilder.BuildContext, nowMillis: Long): String {
+internal fun buildPetContent(
+    ctx: PromptBuilder.BuildContext,
+    nowMillis: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): String {
     if (!ctx.appSettings.petSystemEnabled) return ""
     val pet = ctx.pet ?: return ""
-    val user = ctx.resolvedUserName
+    if (ctx.thinBaseMode) return AgentThinBasePrompt.buildPetSignpost(pet, ctx.resolvedUserName, ctx.voiceCall)
+    return renderPetDetail(
+        pet, ctx.resolvedUserName, ctx.otherPets, ctx.petRecentPurchaseNames,
+        nowMillis, ctx.appSettings.cacheSaverEnabled, ctx.voiceCall, zone,
+    )
+}
 
+/** 宠物全量明细单源纯渲染（卷三 §3.2 #3）：被动注入与 `get_life_context(pet)` 共用。 */
+internal fun renderPetDetail(
+    pet: CharacterPetEntity, user: String, otherPets: List<OtherPetInfo>, recentPurchaseNames: List<String>,
+    nowMillis: Long, alignToCalendarDay: Boolean = false, voiceCall: Boolean = false, zone: ZoneId = ZoneId.systemDefault(),
+): String {
     if (pet.neglectPhase == PetNeglectPhase.RAN_AWAY) return buildRunAwayContent(pet.name, pet.species.displayName, pet.metadata.searchAttempts, user)
 
     val lines = ArrayList<String>()
@@ -79,20 +96,20 @@ internal fun buildPetContent(ctx: PromptBuilder.BuildContext, nowMillis: Long): 
     }
 
     // 用品状态（正佩戴 4 槽装扮/摆件 + 最近 24h 购入）
-    val inventoryLines = buildPetInventoryLines(pet, ctx)
+    val inventoryLines = buildPetInventoryLines(pet, user, recentPurchaseNames)
     if (inventoryLines.isNotEmpty()) {
         lines.add("")
         lines.addAll(inventoryLines)
     }
 
     // 卷三灵魂注入：近 24h 共育纸条 / 散步明信片 / 摸宠小习惯（均以 "- " 开头，零触碰 DirtyMessageDetector）
-    val lifeLines = buildPetRecentLifeLines(pet, user, nowMillis)
+    val lifeLines = buildPetRecentLifeLines(pet, user, nowMillis, alignToCalendarDay, zone)
     if (lifeLines.isNotEmpty()) {
         lines.add("")
         lines.addAll(lifeLines)
     }
 
-    val otherPetsInfo = buildOtherPetsInfo(ctx)
+    val otherPetsInfo = buildOtherPetsInfo(otherPets)
     if (otherPetsInfo.isNotEmpty()) {
         lines.add("")
         lines.add(otherPetsInfo)
@@ -115,7 +132,7 @@ internal fun buildPetContent(ctx: PromptBuilder.BuildContext, nowMillis: Long): 
         lines.add("- 偶尔自豪地提到 ${pet.name} 的才艺——这些都是 $user 耐心教出来的")
     }
     // 通话回合不教 [PET:…]（2026-09-18）：通话侧无人提取宠物发言，写了就会被 TTS 念出来 + 原样落库；宠物状态其余照注。
-    if (!ctx.voiceCall) {
+    if (!voiceCall) {
         lines.add("- 可以用 [PET:内容] 让宠物简短说话。例：[PET:喵~] 或 [PET:汪汪！]。节制使用（最多每 4-5 次回复一次），15 字以内，符合物种的声音特点。")
     }
 
@@ -123,7 +140,7 @@ internal fun buildPetContent(ctx: PromptBuilder.BuildContext, nowMillis: Long): 
 }
 
 /** 离家出走特殊提示（1:1 iOS `buildRunAwayContent`）。 */
-private fun buildRunAwayContent(petName: String, speciesName: String, searchAttempts: Int, user: String): String {
+internal fun buildRunAwayContent(petName: String, speciesName: String, searchAttempts: Int, user: String): String {
     val lines = ArrayList<String>()
     lines.add("[宠物状态 - 紧急]")
     lines.add("${petName}（你们共同的${speciesName}）因为被长期忽视，已经离家出走了。")
@@ -136,8 +153,7 @@ private fun buildRunAwayContent(petName: String, speciesName: String, searchAtte
 }
 
 /** 其他角色宠物社交（前 5 个），1:1 iOS `buildOtherPetsInfo`。 */
-private fun buildOtherPetsInfo(ctx: PromptBuilder.BuildContext): String {
-    val others = ctx.otherPets
+private fun buildOtherPetsInfo(others: List<OtherPetInfo>): String {
     if (others.isEmpty()) return ""
     val lines = ArrayList<String>()
     lines.add("其他角色也养了宠物：")
@@ -153,10 +169,10 @@ private fun buildOtherPetsInfo(ctx: PromptBuilder.BuildContext): String {
  */
 private fun buildPetInventoryLines(
     pet: CharacterPetEntity,
-    ctx: PromptBuilder.BuildContext,
+    user: String,
+    recentItems: List<String>,
 ): List<String> {
     val lines = ArrayList<String>()
-    val user = ctx.resolvedUserName
     val resolved = PetAppearanceCatalog.resolve(pet)
 
     val wornNames = listOfNotNull(
@@ -176,7 +192,6 @@ private fun buildPetInventoryLines(
     }
 
     // 最近 24 小时用户给宠物买的东西（已去重 isPetMessage 提过的）
-    val recentItems = ctx.petRecentPurchaseNames
     if (recentItems.isNotEmpty()) {
         lines.add("- 最近 24 小时 $user 给 ${pet.name} 买的东西：${recentItems.joinToString("、")}。你可以自然地提到，表示你注意到了。")
     }
@@ -188,19 +203,26 @@ private fun buildPetRecentLifeLines(
     pet: CharacterPetEntity,
     user: String,
     nowMillis: Long,
+    alignToCalendarDay: Boolean,
+    zone: ZoneId,
 ): List<String> {
     val lines = ArrayList<String>()
     val md = pet.metadata
+    val cutoff = if (alignToCalendarDay) {
+        CacheDayWindow.startOfCalendarDaysAgo(nowMillis, 1L, zone)
+    } else {
+        nowMillis - RECENT_WINDOW_MS
+    }
 
     md.coParentNotes
-        .lastOrNull { it.actionKind != "adopt" && nowMillis - it.timestamp in 0L..RECENT_WINDOW_MS }
+        .lastOrNull { it.actionKind != "adopt" && it.timestamp in cutoff..nowMillis }
         ?.takeIf { it.summary.isNotBlank() }
         ?.let { note ->
             lines.add("- 最近你替${user}照看过${pet.name}：${note.summary}（聊天时可以顺口提一句）")
         }
 
     md.walkPostcards
-        .lastOrNull { nowMillis - it.timestamp in 0L..RECENT_WINDOW_MS }
+        .lastOrNull { it.timestamp in cutoff..nowMillis }
         ?.takeIf { it.eventDescription.isNotBlank() }
         ?.let { pc ->
             lines.add("- ${pet.name}最近去了${pc.landmarkRegion}·${pc.landmarkName}散步：${pc.eventDescription}")

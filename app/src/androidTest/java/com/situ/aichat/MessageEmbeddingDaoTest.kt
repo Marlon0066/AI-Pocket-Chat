@@ -5,15 +5,20 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.situ.aichat.data.local.AppDatabase
 import com.situ.aichat.data.local.dao.MessageDao
+import com.situ.aichat.data.local.dao.MessageTableFingerprint
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.ConversationEntity
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.repository.MessageRepository
+import com.situ.aichat.di.DatabaseModule
+import com.situ.aichat.prompt.memory.MessageEmbeddingMemoryPool
+import com.situ.aichat.prompt.memory.VectorMemoryService
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -124,5 +129,86 @@ class MessageEmbeddingDaoTest {
         // 仓库层 reverse 成 ASC 显示顺序（最旧在前、最新在后）。
         val windowAsc = MessageRepository(dao).observeVisibleWindowed(convUuid, 3).first()
         assertEquals(listOf("d4", "d5", "d6"), windowAsc.map { it.messageUUID })
+    }
+
+    @Test
+    fun sqlitePerformanceCallback_appliesSafePragmas_withoutDowngradingSynchronous() {
+        val perfDb = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            AppDatabase::class.java,
+        )
+            .addCallback(DatabaseModule.SQLITE_PERFORMANCE_CALLBACK)
+            .build()
+        try {
+            val sqlite = perfDb.openHelper.writableDatabase
+            val cacheSize = sqlite.query("PRAGMA cache_size").use { c -> c.moveToFirst(); c.getInt(0) }
+            val tempStore = sqlite.query("PRAGMA temp_store").use { c -> c.moveToFirst(); c.getInt(0) }
+            val synchronous = sqlite.query("PRAGMA synchronous").use { c -> c.moveToFirst(); c.getInt(0) }
+            assertEquals(DatabaseModule.SQLITE_CACHE_SIZE_KIB, cacheSize)
+            assertEquals(2, tempStore)
+            assertNotEquals("真实 SQLite 绝不可关闭 PRAGMA synchronous", 0, synchronous)
+        } finally {
+            perfDb.close()
+        }
+    }
+
+    @Test
+    fun cursorPagination_sameMillisecondMessages_zeroDropZeroDuplicate_andExcludesSentinel() = runBlocking {
+        val embBytes = VectorMemoryService.serializeEmbedding(floatArrayOf(0.6f, 0.8f, 0f, 0f))
+        val ids = listOf("u1", "u2", "u3", "u4", "u5", "u6")
+        for (id in ids) {
+            dao.upsert(
+                MessageEntity(
+                    messageUUID = id,
+                    conversationUuid = convUuid,
+                    roleRaw = "user",
+                    content = "同毫秒消息内容 $id",
+                    timestamp = 5000L,
+                    embedding = embBytes,
+                ),
+            )
+        }
+        dao.upsert(
+            MessageEntity(
+                messageUUID = "u-sentinel",
+                conversationUuid = convUuid,
+                roleRaw = "user",
+                content = "哨兵消息",
+                timestamp = 5000L,
+                embedding = ByteArray(0),
+            ),
+        )
+
+        val collected = ArrayList<String>()
+        MessageEmbeddingMemoryPool.cursorOnly(db.messageEmbeddingDao())
+            .forEachCursorPage(convUuid, pageSize = 2) { page ->
+                collected.addAll(page.map { it.messageUUID })
+            }
+
+        assertEquals(listOf("u6", "u5", "u4", "u3", "u2", "u1"), collected)
+        assertEquals(6, collected.toSet().size)
+    }
+
+    @Test
+    fun tableFingerprint_reflectsInsertAndDeleteAccurately() = runBlocking {
+        val embDao = db.messageEmbeddingDao()
+        assertEquals(MessageTableFingerprint(0L, 0L, 0L), embDao.tableFingerprint(listOf(convUuid)))
+
+        insert("f1", 10L)
+        insert("f2", 20L)
+        insert("f3", 30L)
+        val r1 = embDao.rowIdByUuid("f1")!!
+        val r2 = embDao.rowIdByUuid("f2")!!
+        val r3 = embDao.rowIdByUuid("f3")!!
+        assertEquals(
+            MessageTableFingerprint(3L, maxOf(r1, r2, r3), r1 + r2 + r3),
+            embDao.tableFingerprint(listOf(convUuid)),
+        )
+
+        dao.deleteByUuid("f2")
+        assertEquals(
+            MessageTableFingerprint(2L, maxOf(r1, r3), r1 + r3),
+            embDao.tableFingerprint(listOf(convUuid)),
+        )
     }
 }

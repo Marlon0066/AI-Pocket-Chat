@@ -55,7 +55,15 @@ class VectorMemoryRetrievalTest {
         db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        service = VectorMemoryService(db.messageDao(), db.conversationDao(), embedder, archiveIndex, ourDayIndex, mockk(relaxed = true))
+        service = VectorMemoryService(
+            db.messageDao(),
+            db.conversationDao(),
+            embedder,
+            archiveIndex,
+            ourDayIndex,
+            mockk(relaxed = true),
+            MessageEmbeddingMemoryPool(db, db.messageEmbeddingDao(), db.conversationDao()),
+        )
         every { embedder.embed(queryText) } returns queryVec
         // 默认第二路空（既有断言零改）；档案合并/排除专测各自覆盖 retrieval 桩。
         coEvery { archiveIndex.retrieval(any(), any(), any()) } returns

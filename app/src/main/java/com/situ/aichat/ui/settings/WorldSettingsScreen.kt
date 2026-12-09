@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +82,10 @@ fun WorldSettingsScreen(
     onBack: () -> Unit,
     viewModel: WorldSettingsViewModel = hiltViewModel(),
 ) {
+    val worldAccessState by viewModel.worldAccessState.collectAsStateWithLifecycle()
+    LaunchedEffect(worldAccessState) {
+        if (worldAccessState == false) onBack()
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showTzSheet by remember { mutableStateOf(false) }
     var showResidentSheet by remember { mutableStateOf(false) }

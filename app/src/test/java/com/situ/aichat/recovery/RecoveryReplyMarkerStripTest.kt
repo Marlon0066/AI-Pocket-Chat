@@ -61,6 +61,7 @@ class RecoveryReplyMarkerStripTest {
     private val settingsRepo = mockk<SettingsRepository>(relaxed = true)
     private val offlineMemoryRepo = mockk<OfflineMeetingMemoryRepository>(relaxed = true)
     private val hotSessionCoordinator = mockk<com.situ.aichat.prompt.memory.HotSessionCompactionCoordinator>(relaxed = true)
+    private val worldChatContextProvider = mockk<com.situ.aichat.world.link.WorldChatContextProvider>(relaxed = true)
     private lateinit var db: AppDatabase
     private lateinit var generator: RecoveryReplyGenerator
     private val sentMessages = slot<List<ChatMessageDto>>()
@@ -85,7 +86,8 @@ class RecoveryReplyMarkerStripTest {
         )
         coEvery { apiConfigRepo.resolveConfigValues(any()) } returns mockk<ApiConfigValues>(relaxed = true)
         coEvery { settingsRepo.getAppSettings() } returns AppSettings()
-        coEvery { offlineMemoryRepo.renderedForInjection(any()) } returns ""
+        coEvery { offlineMemoryRepo.renderedForInjection(any(), any()) } returns ""
+        coEvery { worldChatContextProvider.forTurn(any(), any(), any()) } returns null
         coEvery {
             contextLog.completion(
                 source = any(), characterName = any(), config = any(), messages = capture(sentMessages),
@@ -114,6 +116,7 @@ class RecoveryReplyMarkerStripTest {
             db = db,
             worldBookPromptService = mockk(relaxed = true),
             hotSessionCoordinator = hotSessionCoordinator,
+            worldChatContextProvider = worldChatContextProvider,
         )
     }
 
@@ -206,5 +209,52 @@ class RecoveryReplyMarkerStripTest {
         io.mockk.verify(exactly = 1) { hotSessionCoordinator.notifyTurnFinished("conv-1") }
         val system = sentMessages.captured.filter { it.role == "system" }.joinToString("\n") { it.content.orEmpty() }
         assertTrue("重读最新角色记忆必须进提示词", system.contains("刚落盘的最新长期记忆标记XYZ"))
+    }
+
+    @Test
+    fun `T2_5_补回复透传worldContext与线下inSceneRecap_剥系统记录回声_小窗超预算回退基准窗`() = runBlocking {
+        // 1) 入世角色 + 线下快捷回复 → 注入 worldContext 与匹配本场的 inSceneRecap，且剥 [系统记录：…]
+        coEvery { conversationRepo.get("conv-1") } returns ConversationEntity(
+            uuid = "conv-1", title = "标题", characterUuid = "c1", creationDate = 0L,
+            isInOfflineMode = true, currentOfflineSessionId = "s-off",
+            inSceneRecapSessionKey = "s-off", inSceneRecapText = "场内早段提要哨兵_RECAP",
+        )
+        coEvery { worldChatContextProvider.forTurn(any(), any(), any()) } returns "【世界近况】今天在云泽镇碰到林雾。"
+        coEvery {
+            contextLog.completion(any(), any(), any(), capture(sentMessages), any(), any(), any(), any(), any())
+        } returns "[对话]嗯嗯我们继续聊呀[系统记录：阿哲送出礼物 | 名称=奶茶 | 分量=小礼][/对话]"
+
+        assertTrue(generator.generateAndPersist("conv-1"))
+        val allSent = sentMessages.captured.joinToString("\n") { it.content.orEmpty() }
+        assertTrue("补回复须透传 worldContext", allSent.contains("今天在云泽镇碰到林雾"))
+        assertTrue("线下补回复须透传匹配本场的 inSceneRecap", allSent.contains("场内早段提要哨兵_RECAP"))
+        val stored = mutableListOf<MessageEntity>()
+        coVerify { messageRepo.upsert(capture(stored)) }
+        assertFalse("落库正文不得残留 [系统记录：…]", stored.last().content.contains("[系统记录："))
+
+        // 2) 小窗 16K + 锚定长历史超预算 → 回退基准窗裁掉早期轮
+        coEvery { settingsRepo.getAppSettings() } returns AppSettings(cacheSaverEnabled = true, autoSummarizeInterval = 10, shortTermMemoryLength = 1)
+        coEvery { apiConfigRepo.resolveConfigValues(any()) } returns ApiConfigValues(
+            providerType = com.situ.aichat.data.model.ApiProviderType.OPENAI_COMPATIBLE,
+            baseUrl = "https://api.example.com/v1", apiKey = "k", modelName = "custom-16k",
+        )
+        coEvery { conversationRepo.get("conv-1") } returns ConversationEntity(
+            uuid = "conv-1", title = "标题", characterUuid = "c1", creationDate = 0L, pinnedWindowStartTs = 100L,
+        )
+        val bigPinnedHistory = (1..5).flatMap { i ->
+            listOf(
+                MessageEntity(messageUUID = "hu$i", conversationUuid = "conv-1", roleRaw = "user", content = "超窗旧消息U$i-" + "汉".repeat(2_000), timestamp = i * 1_000L),
+                MessageEntity(messageUUID = "ha$i", conversationUuid = "conv-1", roleRaw = "assistant", content = "回$i", timestamp = i * 1_000L + 500L),
+            )
+        }
+        coEvery { messageRepo.recentSinceChronological("conv-1", 100L, any()) } returns bigPinnedHistory
+        coEvery {
+            contextLog.completion(any(), any(), any(), capture(sentMessages), any(), any(), any(), any(), any())
+        } returns "收到啦"
+
+        assertTrue(generator.generateAndPersist("conv-1"))
+        val userSent = sentMessages.captured.filter { it.role == "user" }.joinToString("\n") { it.content.orEmpty() }
+        assertFalse("小窗超预算回退基准窗应裁掉早期 U1", userSent.contains("超窗旧消息U1-"))
+        assertTrue("最新轮 U5 必须保留", userSent.contains("超窗旧消息U5-"))
     }
 }

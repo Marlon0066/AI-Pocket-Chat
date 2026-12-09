@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.situ.aichat.R
 import com.situ.aichat.chat.image.ImageMemorySummaryService
+import com.situ.aichat.chat.image.ImageTokenEstimator
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.model.MessageContentSentinels
 import com.situ.aichat.data.repository.CharacterRepository
@@ -11,20 +12,23 @@ import com.situ.aichat.data.repository.ConversationRepository
 import com.situ.aichat.diagnostics.LogTrace
 import com.situ.aichat.offline.outgoingOfflineSessionId
 import com.situ.aichat.util.ContentImageStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
- * 发图落库链（自 [AssistantTurnController] 抽出——加进去会把控制器顶过 600 行硬上限）。
- *
- * 一次「选完即发」（拍板③）做三件事：逐张落盘（EXIF 摆正 + 长边 1568 + 512 缩略图）→ **每张一条消息**
- * （`PLAIN_TEXT` + 正文哨兵 + 侧车路径，照 iOS 口径不新增 MessageKind）→ 交回控制器受理入窗。
- *
- * 落库与受理仍走控制器的既有实现（[storeUserMessage] / [acceptStoredUserMessage] 注入），
- * 与文字/表情/语音三路**同一条路**：单事务 NonCancellable、见面标记、嵌入/火花/通知反馈、合并等待窗。
+ * 发图落库链（自 [AssistantTurnController] 抽出）：
+ * - `sendMutex` 串行化连续快速选图批，配合单调递增时间戳防乱序与竞态；
+ * - 流式采样解码 + 透明白底落盘（原图 1568px + 缩略图 1024px）；
+ * - 检测长截图（比例 ≥ 3:1 且长边 ≥ 1500px）经 [infoToastFlow] 给一次温和轻提示；
+ * - 若 [storeUserMessage] 落库抛错，立刻回滚删除刚落盘的原图与缩略图防孤儿文件；
+ * - 多模态原生模式（非借眼）在后台协程串行做双层识图与向量嵌入（不阻塞 1.8s 合并窗）；
+ *   纯文本借眼模式由 [shouldDeferSummaryToTurnBridge] 跳过抢跑，交 `TurnVisionBridge` 在回合前带焦点统一补看。
  */
 internal class ChatImageSender(
     private val appContext: Context,
@@ -37,54 +41,77 @@ internal class ChatImageSender(
     private val storeUserMessage: suspend (MessageEntity, String, Boolean) -> Unit,
     /** 控制器的受理尾段（嵌入 + 火花 + 通知反馈 + 入合并等待窗）。 */
     private val acceptStoredUserMessage: suspend (MessageEntity, String) -> Unit,
-    /** 摘要落库后按 uuid 重取最新实体并嵌入（图片向量必须等摘要，见循环里的说明）。 */
+    /** 摘要落库后按 uuid 重取最新实体并嵌入（图片向量必须等摘要，跳过推迟闸）。 */
     private val embedImageMessage: suspend (String) -> Unit,
+    /** 温和轻提示通道（长截图提示走此通道，复用暖陶/琉璃既有 SnackbarHost）。 */
+    private val infoToastFlow: MutableStateFlow<String?>? = null,
+    /** true = 当前为纯文本借眼模式（BRIDGE_VISION），不抢跑无焦点后台识图。 */
+    private val shouldDeferSummaryToTurnBridge: () -> Boolean = { false },
 ) {
+    private val sendMutex = Mutex()
+    private var lastTimestamp = 0L
 
-    suspend fun send(scope: CoroutineScope, uris: List<Uri>) {
-        val convo = conversationRepo.get(conversationUuid) ?: return
+    suspend fun send(scope: CoroutineScope, uris: List<Uri>) = sendMutex.withLock {
+        val convo = conversationRepo.get(conversationUuid) ?: return@withLock
         val characterName = characterRepo.get(convo.characterUuid)?.name.orEmpty()
         val offlineSessionId = outgoingOfflineSessionId(convo.isInOfflineMode, convo.currentOfflineSessionId)
         var lastStored: MessageEntity? = null
+        var hasLongScreenshot = false
         val pendingSummaries = mutableListOf<Pair<String, String>>() // uuid → 原图路径
 
         for (uri in uris) {
             val stored = ContentImageStore.saveWithThumbnail(appContext, uri)
             if (stored == null) {
-                // 落盘失败（URI 失效 / 解不了码 / 空间不足）：明确告知并跳过这一张，其余照发。
                 errorFlow.value = appContext.getString(R.string.chat_image_save_failed)
                 continue
             }
+            if (ImageTokenEstimator.isLongScreenshot(stored.sourceWidth, stored.sourceHeight)) {
+                hasLongScreenshot = true
+            }
+            val ts = maxOf(System.currentTimeMillis(), lastTimestamp + 1L)
+            lastTimestamp = ts
             val message = MessageEntity(
                 messageUUID = UUID.randomUUID().toString(),
                 conversationUuid = conversationUuid,
                 roleRaw = "user",
                 content = MessageContentSentinels.IMAGE_PLACEHOLDER,
-                timestamp = System.currentTimeMillis(),
+                timestamp = ts,
                 imageRelativePath = stored.path,
                 imageThumbnailRelativePath = stored.thumbnailPath,
                 isOfflineMode = offlineSessionId != null,
                 offlineSessionId = offlineSessionId,
             )
-            storeUserMessage(message, MessageContentSentinels.IMAGE_PLACEHOLDER, offlineSessionId != null)
+            try {
+                storeUserMessage(message, MessageContentSentinels.IMAGE_PLACEHOLDER, offlineSessionId != null)
+            } catch (e: CancellationException) {
+                ContentImageStore.delete(stored.path)
+                ContentImageStore.delete(stored.thumbnailPath)
+                throw e
+            } catch (e: Exception) {
+                ContentImageStore.delete(stored.path)
+                ContentImageStore.delete(stored.thumbnailPath)
+                throw e
+            }
             lastStored = message
             pendingSummaries += message.messageUUID to stored.path
         }
 
-        // 图片理解摘要 fire-and-forget，但**串行**跑：一次选 9 张若各起一个协程，就是 9 个并发视觉请求、
-        // 每个带几百 KB 的 base64，瞬时内存与配额都不好看。摘要只喂「不带图时的语义占位」与长期记忆，
-        // 晚几秒毫无影响，没有并发的必要。
-        if (pendingSummaries.isNotEmpty()) {
+        if (hasLongScreenshot) {
+            infoToastFlow?.value = appContext.getString(R.string.chat_image_long_screenshot_tip)
+        }
+
+        // 原生视觉态后台串行跑双层识图（填 DB 简述 + ImageDetailCache 细节 → 嵌入）；
+        // 纯文本借眼态不抢跑无焦点异步，由 TurnVisionBridge 在合并窗结束时带用户配文焦点同步补看。
+        if (pendingSummaries.isNotEmpty() && !shouldDeferSummaryToTurnBridge()) {
             scope.launch {
                 for ((uuid, path) in pendingSummaries) {
-                    runCatching { withContext(LogTrace.forMessage(conversationUuid, convo.characterUuid, uuid)) { imageMemorySummaryService.summarize(uuid, path, characterName) } } // 四期·图纸三：日志挂在这条图片消息上
-                        .onFailure { android.util.Log.w(TAG, "图片摘要失败(不影响主流程): ${it.message}") }
-                    // 摘要落库后**才**嵌入这一条（VectorMemoryService 对「有图且无摘要」有意推迟）：
-                    // 这样每条图片消息恰好嵌一次、且嵌的是带描述那版；同批多图也每条都嵌，
-                    // 不再是「受理只跑最后一张 → 最后那张永远最差」。
-                    // ⚠️ 这里走的是 `embedImageMessageAfterSummary`（**跳过推迟闸**）而不是 `embedMessageIfNeeded`：
-                    // 摘要失败的兜底写的就是空串，而推迟谓词判的正是 isBlank——用后者的话，
-                    // 契约 §B5 那三条兜底路径上这句 100% 空转，消息要等下次冷启动回填才进索引（R3 🟡-7）。
+                    runCatching {
+                        withContext(LogTrace.forMessage(conversationUuid, convo.characterUuid, uuid)) {
+                            imageMemorySummaryService.summarize(uuid, path, characterName)
+                        }
+                    }.onFailure {
+                        android.util.Log.w(TAG, "图片摘要失败(不影响主流程): ${it.message}")
+                    }
                     runCatching { embedImageMessage(uuid) }
                         .onFailure { android.util.Log.w(TAG, "图片嵌入失败(不影响主流程): ${it.message}") }
                 }

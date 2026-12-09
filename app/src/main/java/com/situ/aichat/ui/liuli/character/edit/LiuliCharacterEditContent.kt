@@ -39,7 +39,7 @@ internal fun ColumnScope.LiuliCharacterEditContent(
     onEditModules: () -> Unit,
     onOpenMeetings: () -> Unit,
     onVoiceSectionY: (Int) -> Unit,
-    worldGroup: @Composable () -> Unit,
+    worldGroup: (@Composable () -> Unit)?,
     worldBookGroup: (@Composable () -> Unit)?,
 ) {
     // 卷五 §11 D-2（复核 R1 核准）：§4.1 的滚动列没有左右页边，组卡会贴屏边；琉璃二级页统一左右 gutter 20（§11 D-2），逐项给。
@@ -109,7 +109,7 @@ internal fun ColumnScope.LiuliCharacterEditContent(
             modifier = gutter,
         )
     }
-    Box(gutter) { worldGroup() }
+    worldGroup?.let { Box(gutter) { it() } }
     worldBookGroup?.let { Box(gutter) { it() } }
     if (isEditing) LiuliEditMeetingsGroup(onOpenMeetings = onOpenMeetings, modifier = gutter)
 }

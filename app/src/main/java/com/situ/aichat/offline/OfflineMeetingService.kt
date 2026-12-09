@@ -303,6 +303,7 @@ class OfflineMeetingService @Inject constructor(
      */
     suspend fun handleSuggestMeeting(conversationUuid: String, action: OfflineMeetingAction, emotionTag: String?) {
         db.withTransaction {
+            if (conversationRepo.get(conversationUuid)?.isInOfflineMode == true) return@withTransaction
             val now = System.currentTimeMillis()
             val json = OfflineInviteJson.makeInvite(
                 location = action.location ?: "",
@@ -334,27 +335,36 @@ class OfflineMeetingService @Inject constructor(
      * AI 提议结束（1:1 iOS handleOfflineMeetingAction .endMeeting）：插结束确认卡（**不直接退出**），
      * 用户点「结束见面」才走 [finalizeOfflineMode]。卡标 isOfflineMode+sessionId（留在见面流、从正常聊天过滤）。
      */
-    suspend fun handleEndMeeting(conversationUuid: String, action: OfflineMeetingAction, emotionTag: String?) {
+    suspend fun handleEndMeeting(
+        conversationUuid: String,
+        action: OfflineMeetingAction,
+        emotionTag: String?,
+        minTimestampMillis: Long = 0L,
+    ) {
         db.withTransaction {
             val convo = conversationRepo.get(conversationUuid) ?: return@withTransaction
             // 散场硬闸执行层（图纸 2026-09-06 七件 §3.E·J5）：用户刚点过「再待一会儿」→ 本次结束动作直接丢弃，
             // 不插卡、不改预览。覆盖工具调用与 [offline_end] 文本暗号两条路（此处是结束动作唯一落库口）。
             if (convo.offlineEndHoldTurns > 0) return@withTransaction
-            val now = System.currentTimeMillis()
+            val ts = maxOf(System.currentTimeMillis(), minTimestampMillis)
             messageRepo.upsert(
                 MessageEntity(
                     messageUUID = UUID.randomUUID().toString(),
                     conversationUuid = conversationUuid,
                     roleRaw = "assistant",
                     content = OfflineInviteJson.makeEnd(finalMood = action.finalMood, farewell = action.farewell),
-                    timestamp = now,
+                    timestamp = ts,
                     emotionTag = emotionTag,
                     isOfflineMode = true,
                     offlineSessionId = convo.currentOfflineSessionId,
                     messageKindRaw = MessageKind.OFFLINE_END_CARD.raw,
                 ),
             )
-            conversationRepo.recordLastMessage(conversationUuid, PREVIEW_END_CARD, "assistant", now)
+            if (convo.isInOfflineMode) {
+                conversationRepo.touchLastMessageDate(conversationUuid, ts)
+            } else {
+                conversationRepo.recordLastMessage(conversationUuid, PREVIEW_END_CARD, "assistant", ts)
+            }
         }
     }
 

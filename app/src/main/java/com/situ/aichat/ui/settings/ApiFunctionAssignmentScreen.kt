@@ -178,18 +178,19 @@ internal fun ApiFunctionAssignmentContent(
     }
 }
 
-/** 「聊天对话」行的联动提示（暖陶与琉璃共用单源）。 */
+/** 「聊天对话」行的联动提示（暖陶与琉璃共用单源，含纯文本借眼态）。 */
 @Composable
 internal fun chatVisionFootnote(hint: FunctionVisionHint): String? = when (hint) {
     FunctionVisionHint.NO_CONFIG -> null
     FunctionVisionHint.HAS_VISION -> stringResource(R.string.api_fn_chat_vision_on)
+    FunctionVisionHint.BRIDGED_BY_IMAGE_MODEL -> stringResource(R.string.api_fn_chat_vision_bridged)
     FunctionVisionHint.NO_VISION -> stringResource(R.string.api_fn_chat_vision_off)
 }
 
 /** 「图片理解」行的联动提示（暖陶与琉璃共用单源）。 */
 @Composable
 internal fun imageVisionFootnote(hint: FunctionVisionHint): String? = when (hint) {
-    FunctionVisionHint.NO_CONFIG -> null
+    FunctionVisionHint.NO_CONFIG, FunctionVisionHint.BRIDGED_BY_IMAGE_MODEL -> null
     FunctionVisionHint.HAS_VISION -> stringResource(R.string.api_fn_image_vision_on)
     FunctionVisionHint.NO_VISION -> stringResource(R.string.api_fn_image_vision_off)
 }

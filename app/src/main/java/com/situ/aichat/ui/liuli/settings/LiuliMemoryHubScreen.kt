@@ -37,6 +37,7 @@ fun LiuliMemoryHubScreen(
     memoryViewModel: MemorySettingsViewModel = hiltViewModel(),
 ) {
     val settings by memoryViewModel.state.collectAsStateWithLifecycle()
+    val chatSupportsFullTools by memoryViewModel.chatSupportsFullTools.collectAsStateWithLifecycle()
     LiuliMemoryHubContent(
         settings = settings,
         memoryCallbacks = LiuliMemoryCallbacks(
@@ -48,9 +49,11 @@ fun LiuliMemoryHubScreen(
             onSetVectorThreshold = memoryViewModel::setVectorSearchThreshold,
             onSetMeetingMemoryInjectCount = memoryViewModel::setMeetingMemoryInjectCount,
             onSetMeetingMemoryMaxLength = memoryViewModel::setMeetingMemoryMaxLength,
+            onSetAgentHistoryRecallEnabled = memoryViewModel::setAgentHistoryRecallEnabled,
         ),
         onBack = onBack,
         modifier = modifier,
+        chatSupportsFullTools = chatSupportsFullTools,
     )
 }
 
@@ -61,6 +64,7 @@ internal fun LiuliMemoryHubContent(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    chatSupportsFullTools: Boolean = false,
 ) {
     val title = stringResource(R.string.mem_settings_title)
     val bottomInset = LiuliPageGeometry.pageBottom + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -82,7 +86,7 @@ internal fun LiuliMemoryHubContent(
                         .fillMaxWidth()
                         .padding(horizontal = LiuliPageGeometry.gutter, vertical = LiuliPageGeometry.titleGap),
                 ) {
-                    liuliMemoryParamGroups(settings, memoryCallbacks)
+                    liuliMemoryParamGroups(settings, memoryCallbacks, chatSupportsFullTools)
                 }
             }
         }

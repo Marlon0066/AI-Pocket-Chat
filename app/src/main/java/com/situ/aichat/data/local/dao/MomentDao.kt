@@ -391,4 +391,17 @@ interface MomentDao {
         startMillis: Long,
         endMillis: Long,
     ): Flow<List<MomentPostWithRelations>>
+
+    /** 卷三轻量 Agent 自主翻查朋友圈（非软删·严格限定该角色自发帖或用户帖，零关系全拉）。 */
+    @Query(
+        "SELECT * FROM moment_post WHERE isSoftDeleted = 0 " +
+            "AND ((authorTypeRaw = 'character' AND characterUuid = :characterUuid) OR authorTypeRaw = 'user') " +
+            "AND timestamp >= :startMillis AND timestamp < :endMillis ORDER BY timestamp DESC LIMIT :limit",
+    )
+    suspend fun searchablePostsForCharacter(
+        characterUuid: String,
+        startMillis: Long,
+        endMillis: Long,
+        limit: Int,
+    ): List<MomentPostEntity>
 }

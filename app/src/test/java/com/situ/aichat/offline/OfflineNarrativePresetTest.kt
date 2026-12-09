@@ -153,12 +153,38 @@ class OfflineNarrativePresetTest {
         }
     }
 
-    /** 规则 15 新文本逐字（§4.2·重新打字）：告别判据改为「场景自然推进 + 至少 3 轮」。 */
-    @Test fun build_prompt_rule15_end_condition_is_scene_driven() {
-        val expected = "15. 当见面场景走到告别时，先完整输出告别段落（至少 1 个 [场景] 或 [环境] + 1 个 [动作] + 1 个 [对话]），" +
-            "然后调用 end_offline_meeting 工具。是否该告别由场景自然推进决定：见面至少进行了 3 轮、并且已经说到告别、" +
-            "天晚了或准备离开时才收束。如果你的模型不支持工具调用，请在回复末尾附上 [offline_end] 标记"
-        assertTrue(prompt(seed = null, directive = null).contains(expected))
+    /** 规则 15 三态条件化：工具模式只提工具、暗号模式只提 [offline_end]、散场硬闸期禁提结束。 */
+    @Test fun build_prompt_rule15_conditioned_by_tool_mode_and_hold() {
+        val toolMode = OfflineNarrativePreset.buildPrompt(
+            currentTimeText = "2026-06-03 15:30",
+            userName = "小美", meetingLocation = null, meetingActivity = null,
+            tensionSeed = null, perTurnDirective = null,
+            preset = OfflineNarrativePreset.PLAIN,
+            toolCallingEnabled = true, allowEndMeeting = true,
+        )
+        assertTrue(toolMode.contains("然后调用 end_offline_meeting 工具"))
+        assertFalse("工具模式绝不同时广告 [offline_end]", toolMode.contains("[offline_end]"))
+
+        val markerMode = OfflineNarrativePreset.buildPrompt(
+            currentTimeText = "2026-06-03 15:30",
+            userName = "小美", meetingLocation = null, meetingActivity = null,
+            tensionSeed = null, perTurnDirective = null,
+            preset = OfflineNarrativePreset.PLAIN,
+            toolCallingEnabled = false, allowEndMeeting = true,
+        )
+        assertTrue(markerMode.contains("然后在回复末尾附上 [offline_end] 标记"))
+        assertFalse("暗号模式不广告 end_offline_meeting 工具", markerMode.contains("end_offline_meeting"))
+
+        val holdMode = OfflineNarrativePreset.buildPrompt(
+            currentTimeText = "2026-06-03 15:30",
+            userName = "小美", meetingLocation = null, meetingActivity = null,
+            tensionSeed = null, perTurnDirective = null,
+            preset = OfflineNarrativePreset.PLAIN,
+            toolCallingEnabled = true, allowEndMeeting = false,
+        )
+        assertTrue(holdMode.contains("15. 对方刚表示想再多待一会儿，继续自然延续当前场景，本轮不要提议结束见面"))
+        assertFalse(holdMode.contains("end_offline_meeting"))
+        assertFalse(holdMode.contains("[offline_end]"))
     }
 
     @Test fun build_prompt_omits_optional_blocks_when_absent() {

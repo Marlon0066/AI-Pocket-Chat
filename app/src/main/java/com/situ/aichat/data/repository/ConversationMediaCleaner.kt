@@ -1,5 +1,7 @@
 package com.situ.aichat.data.repository
 
+import com.situ.aichat.chat.image.ImageDetailCache
+import com.situ.aichat.data.calendar.PendingCalendarActionStore
 import com.situ.aichat.data.local.dao.MessageDao
 import com.situ.aichat.util.AudioStore
 import com.situ.aichat.util.ContentImageStore
@@ -22,9 +24,16 @@ import javax.inject.Singleton
 @Singleton
 class ConversationMediaCleaner @Inject constructor(
     private val messageDao: MessageDao,
+    private val imageDetailCache: ImageDetailCache,
+    private val pendingCalendarActionStore: PendingCalendarActionStore,
 ) {
-    /** 清理会话 [conversationUuid] 全部消息的磁盘媒体文件。须在删会话库行之前调用。 */
+    internal constructor(messageDao: MessageDao) : this(messageDao, ImageDetailCache(), PendingCalendarActionStore())
+    internal constructor(messageDao: MessageDao, imageDetailCache: ImageDetailCache) :
+        this(messageDao, imageDetailCache, PendingCalendarActionStore())
+
+    /** 清理会话 [conversationUuid] 待确认日历队列、全部磁盘媒体文件并同步清除 [ImageDetailCache]。须在删会话库行之前调用。 */
     suspend fun cleanup(conversationUuid: String) {
+        pendingCalendarActionStore.clearConversation(conversationUuid)
         val media = messageDao.mediaPathsForConversation(conversationUuid)
         if (media.isEmpty()) return
         withContext(Dispatchers.IO) {
@@ -34,5 +43,6 @@ class ConversationMediaCleaner @Inject constructor(
                 ContentImageStore.delete(m.imageThumbnailRelativePath)
             }
         }
+        imageDetailCache.evictAll(media.mapNotNull { it.messageUUID.ifBlank { null } })
     }
 }

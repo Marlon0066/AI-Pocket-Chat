@@ -2,6 +2,7 @@ package com.situ.aichat.world.social
 
 import androidx.room.withTransaction
 import com.situ.aichat.data.local.AppDatabase
+import com.situ.aichat.data.local.dao.eventsByPairs
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.WorldRelationshipEventEntity
 import com.situ.aichat.data.local.entity.WorldStateEntity
@@ -61,6 +62,15 @@ class WorldRelationshipEngine @Inject constructor(
         // Phase A：只读分类——每对建流、掷签，归入弧线推进 / 命中出事 / 渐远漂移。
         // hasEdge / 弧线 / 漂移一律从「截至当日正午」的事件推（happenedAt ≤ noon）——重跑更早的日子时不被后续
         // 天的事件污染（掷签阈值/命中集/日上限稳定 → 已产出者经幂等门跳过 = 进程死重跑不双扣·E2）。
+        val edgeByDir = dao.getAllEdges().associateBy { it.fromId to it.toId }
+        val allPairKeys = ArrayList<String>(sorted.size * (sorted.size - 1) / 2)
+        for (i in sorted.indices) {
+            for (j in i + 1 until sorted.size) {
+                allPairKeys += WorldIds.pairKey(sorted[i].uuid, sorted[j].uuid)
+            }
+        }
+        val eventsByPair = dao.eventsByPairs(allPairKeys)
+
         val arcs = mutableListOf<Plan>()
         val drifts = mutableListOf<Plan>()
         val hits = mutableListOf<Plan>()
@@ -71,10 +81,10 @@ class WorldRelationshipEngine @Inject constructor(
                 val pairKey = WorldIds.pairKey(a.uuid, b.uuid) // a.uuid|b.uuid（a<b）
                 val fnv = WorldSeeds.fnv1a64(pairKey)
                 val rand = WorldSeeds.randomOf(WorldSeeds.derive(state.seed, "rel", fnv xor day.epochDay))
-                if (dao.getEdge(a.uuid, b.uuid)?.dormant == true || dao.getEdge(b.uuid, a.uuid)?.dormant == true) {
+                if (edgeByDir[a.uuid to b.uuid]?.dormant == true || edgeByDir[b.uuid to a.uuid]?.dormant == true) {
                     continue // 休眠边整对跳过
                 }
-                val asOf = dao.eventsForPair(pairKey).filter { it.happenedAt <= noon }
+                val asOf = eventsByPair[pairKey].orEmpty().filter { it.happenedAt <= noon }
                 val hasEdge = asOf.isNotEmpty()
                 if (hasEdge && isArcInProgress(asOf)) {
                     arcs += Plan(a, b, pairKey, rand, hasEdge, fnv)

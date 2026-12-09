@@ -4,6 +4,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Android 17+（API 37）按需局域网权限（性能卷三）：仅用户配置本地局域网模型/TTS 时按需申请。 -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 升格持续通知为 Android 16「灵动药丸」(Live Update·⑤)：语音通话 + 故事生成进度。普通权限自动授予；
          无此权限则 setRequestPromotedOngoing 不生效、通知优雅退化为普通常驻通知。HyperOS 超级岛走同一原生 API。 -->
@@ -53,6 +55,7 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

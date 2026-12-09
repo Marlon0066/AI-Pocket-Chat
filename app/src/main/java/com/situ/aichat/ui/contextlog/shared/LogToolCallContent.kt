@@ -100,5 +100,13 @@ fun LogToolCallContent(
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
+        if (info.agentLookupSteps > 0) {
+            Text(
+                text = stringResource(R.string.logv2_tool_agent_steps, info.agentLookupSteps),
+                style = AppTypography.caption,
+                color = colors.text.secondary,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
     }
 }

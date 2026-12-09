@@ -169,7 +169,8 @@ internal fun buildCharacterMemoryContent(ctx: PromptBuilder.BuildContext): Strin
     // 第五层：惦记的事（活人感一期 P2·§4.3）——注入选择 + 格式化在此完成（用 ctx.timeSnapshot/now/strings）。
     val openLoopBlock = buildOpenLoopInjectionBlock(ctx)
     // 第 2.5 层：我们的约定（记忆改造一期·部件①·§3.3）——选择/排序/软上限/渲染在此完成（用 ctx.promises/now）。
-    val promiseBlock = buildPromiseInjectionBlock(ctx)
+    // 开启智能缓存迁入 P4 时只隐藏此处的重复渲染，ctx.promises 保持完整供上方 buildOpenLoopInjectionBlock 去重。
+    val promiseBlock = if (ctx.suppressPromisesInMemory) "" else buildPromiseInjectionBlock(ctx)
 
     if (!sm.hasAnyData && memorySummary.isEmpty() && snippets.isEmpty() && worldContext.isNullOrBlank() &&
         openLoopBlock.isEmpty() && promiseBlock.isEmpty()
@@ -259,7 +260,7 @@ internal fun buildOpenLoopInjectionBlock(ctx: PromptBuilder.BuildContext): Strin
  * 【我们的约定】注入块（记忆改造一期·部件①·§3.3）：从 ctx.promises 经 [PromiseInjectionRenderer.render]
  * 完成选择 / 排序 / 软上限 / 年龄标签 / 到期后缀 / 指引行。空 → ""。now/zone 照 [buildOpenLoopInjectionBlock] 用法。
  */
-private fun buildPromiseInjectionBlock(ctx: PromptBuilder.BuildContext): String {
+internal fun buildPromiseInjectionBlock(ctx: PromptBuilder.BuildContext): String {
     val promises = ctx.promises
     if (promises.isEmpty()) return ""
     return PromiseInjectionRenderer.render(promises, ctx.now.toEpochMilli(), java.time.ZoneId.systemDefault())
@@ -351,6 +352,7 @@ internal fun busyReplyTemplate(): String =
 internal fun buildOfflineMeetingMemoryContent(ctx: PromptBuilder.BuildContext): String {
     val raw = ctx.offlineMeetingMemoryText
     if (raw.isBlank()) return ""
+    val body = if (ctx.thinBaseMode) AgentThinBasePrompt.slimMeetingMemoryText(raw) else raw
     return ctx.strings.s(R.string.pb_meeting_memory_frame, ctx.resolvedCharacterName, ctx.resolvedUserName) +
-        "\n\n" + raw
+        "\n\n" + body
 }

@@ -338,6 +338,196 @@ class ChatPromiseToolHandlerTest {
         assertEquals(1500L, ChatPromiseToolHandler.UNDONE_MILLIS)
         assertEquals(8000L, ChatPromiseToolHandler.BLOCKED_WAIT_CAP_MILLIS)
     }
+
+    // ── Agent 卷二 T1-5：executeSingleInLoop 全矩阵 ──
+
+    @Test fun t1_5_executeSingleInLoop_recordMatrix() = runBlocking {
+        val seen = HashSet<Int>()
+        val saved = open("new-1", "周六一起去看展")
+        coEvery { ledger.register(any(), any(), any(), any(), any(), any(), any()) } returns saved
+
+        // 1) 命中证据即刻落库
+        val ok = handler.executeSingleInLoop(
+            PromiseToolAction.Record("周六一起去看展", 123L, "那就周六一起去看展吧"),
+            numbered, haystack, "c1", now, 0, 0, seen,
+        )
+        assertEquals(PromiseExecStatus.RECORDED, ok.status)
+        assertEquals(saved, ok.entity)
+
+        // 2) 仅缺证据且 ≥6 字 → DEFERRED_EVIDENCE（不写库）
+        val deferred = handler.executeSingleInLoop(
+            PromiseToolAction.Record("明天一起吃午饭", null, "好呀那明天中午我一定陪你去吃"),
+            numbered, haystack, "c1", now, 0, 0, seen,
+        )
+        assertEquals(PromiseExecStatus.DEFERRED_EVIDENCE, deferred.status)
+        assertEquals("明天一起吃午饭", (deferred.deferredAction as PromiseToolAction.Record).content)
+
+        // 3) 证据 <6 字 → REJECTED
+        val shortEv = handler.executeSingleInLoop(
+            PromiseToolAction.Record("周六一起去看展", null, "好呀说定"),
+            numbered, haystack, "c1", now, 0, 0, seen,
+        )
+        assertEquals(PromiseExecStatus.REJECTED, shortEv.status)
+        assertTrue(shortEv.reason.contains("不足 6 字"))
+
+        // 4) 金额守卫 → REJECTED（即使证据未入历史也先于证据闸被拦）
+        val money = handler.executeSingleInLoop(
+            PromiseToolAction.Record("发你一个200元红包", null, "好呀我发你一个两百元红包"),
+            numbered, haystack, "c1", now, 0, 0, seen,
+        )
+        assertEquals(PromiseExecStatus.REJECTED, money.status)
+        assertTrue(money.reason.contains("红包"))
+
+        // 5) 空内容或超 60 字 → REJECTED
+        val overlong = handler.executeSingleInLoop(
+            PromiseToolAction.Record("看展".repeat(31), null, "那就周六一起去看展吧"),
+            numbered, haystack, "c1", now, 0, 0, seen,
+        )
+        assertEquals(PromiseExecStatus.REJECTED, overlong.status)
+
+        // 6) 超单轮上限（usedRecords >= 2）→ REJECTED
+        val cap = handler.executeSingleInLoop(
+            PromiseToolAction.Record("第三条约定", null, "那就周六一起去看展吧"),
+            numbered, haystack, "c1", now, 2, 0, seen,
+        )
+        assertEquals(PromiseExecStatus.REJECTED, cap.status)
+        assertTrue(cap.reason.contains("最多 2 条"))
+
+        // 7) 重复（register 返 null）→ REJECTED
+        coEvery { ledger.register(any(), any(), any(), any(), any(), any(), any()) } returns null
+        val dup = handler.executeSingleInLoop(
+            PromiseToolAction.Record("周六一起去看展", null, "那就周六一起去看展吧"),
+            numbered, haystack, "c1", now, 0, 0, seen,
+        )
+        assertEquals(PromiseExecStatus.REJECTED, dup.status)
+        assertTrue(dup.reason.contains("已有相同约定"))
+
+        // 8) 线下见面中 → REJECTED
+        coEvery { conversationRepo.get(conv) } returns ConversationEntity(
+            uuid = conv, title = "标题", characterUuid = "c1", creationDate = 0L, isInOfflineMode = true,
+        )
+        val offline = handler.executeSingleInLoop(
+            PromiseToolAction.Record("周六一起去看展", null, "那就周六一起去看展吧"),
+            numbered, haystack, "c1", now, 0, 0, seen,
+        )
+        assertEquals(PromiseExecStatus.REJECTED, offline.status)
+        assertTrue(offline.reason.contains("线下见面"))
+    }
+
+    @Test fun t1_5_executeSingleInLoop_resolveMatrixAndCancellation() = runBlocking {
+        val seen = HashSet<Int>()
+        coEvery { ledger.applyChange(any(), any()) } returns true
+
+        // 1) 命中证据即刻了结并记录 seenResolveNos
+        val ok = handler.executeSingleInLoop(
+            PromiseToolAction.Resolve(2, PromiseStatus.FULFILLED, "简历我已经改好发你了"),
+            numbered, haystack, "c1", now, 0, 0, seen,
+        )
+        assertEquals(PromiseExecStatus.RESOLVED, ok.status)
+        assertEquals("p2", ok.entity?.uuid)
+        assertEquals(PromiseStatus.FULFILLED, ok.resolvedStatus)
+        assertTrue(2 in seen)
+
+        // 2) 同轮同号重复 → REJECTED
+        val dupNo = handler.executeSingleInLoop(
+            PromiseToolAction.Resolve(2, PromiseStatus.CANCELLED, "简历我已经改好发你了"),
+            numbered, haystack, "c1", now, 0, 1, seen,
+        )
+        assertEquals(PromiseExecStatus.REJECTED, dupNo.status)
+        assertTrue(dupNo.reason.contains("已处理过"))
+
+        // 3) 编号越界 → REJECTED
+        val oob = handler.executeSingleInLoop(
+            PromiseToolAction.Resolve(5, PromiseStatus.FULFILLED, "简历我已经改好发你了"),
+            numbered, haystack, "c1", now, 0, 0, seen,
+        )
+        assertEquals(PromiseExecStatus.REJECTED, oob.status)
+        assertTrue(oob.reason.contains("超出"))
+
+        // 4) 状态非法 → REJECTED
+        val badStatus = handler.executeSingleInLoop(
+            PromiseToolAction.Resolve(1, "done", "简历我已经改好发你了"),
+            numbered, haystack, "c1", now, 0, 0, seen,
+        )
+        assertEquals(PromiseExecStatus.REJECTED, badStatus.status)
+
+        // 5) 超上限 → REJECTED
+        val cap = handler.executeSingleInLoop(
+            PromiseToolAction.Resolve(1, PromiseStatus.FULFILLED, "简历我已经改好发你了"),
+            numbered, haystack, "c1", now, 0, 3, seen,
+        )
+        assertEquals(PromiseExecStatus.REJECTED, cap.status)
+        assertTrue(cap.reason.contains("最多 3 条"))
+
+        // 6) 仅缺证据且 ≥6 字 → DEFERRED_EVIDENCE
+        val def = handler.executeSingleInLoop(
+            PromiseToolAction.Resolve(1, PromiseStatus.CANCELLED, "那这次画展我们就先不去了吧"),
+            numbered, haystack, "c1", now, 0, 0, seen,
+        )
+        assertEquals(PromiseExecStatus.DEFERRED_EVIDENCE, def.status)
+
+        // 7) 账本返回 false（已了结）→ REJECTED
+        coEvery { ledger.applyChange(any(), any()) } returns false
+        val stale = handler.executeSingleInLoop(
+            PromiseToolAction.Resolve(1, PromiseStatus.FULFILLED, "那就周六一起去看展吧"),
+            numbered, haystack, "c1", now, 0, 0, seen,
+        )
+        assertEquals(PromiseExecStatus.REJECTED, stale.status)
+        assertTrue(stale.reason.contains("已了结或不存在"))
+
+        // 8) CancellationException 必须立即重抛
+        coEvery { ledger.applyChange(any(), any()) } throws CancellationException("interrupted")
+        var rethrown = false
+        try {
+            handler.executeSingleInLoop(
+                PromiseToolAction.Resolve(1, PromiseStatus.FULFILLED, "那就周六一起去看展吧"),
+                numbered, haystack, "c1", now, 0, 0, seen,
+            )
+        } catch (_: CancellationException) {
+            rethrown = true
+        }
+        assertTrue(rethrown)
+    }
+
+    // ── Agent 卷二 T2-2：终步合并共享配额与已了结去重 ──
+
+    @Test fun t2_2_applyDeferredAndShowMerged_sharesRecordCapAndSkipsAlreadyResolvedUuid() = runBlocking {
+        val inLoopRec = open("r1", "循环内第一条")
+        val inLoopFul = open("p1", "一起去看画展")
+        val deferredSaved = open("r2", "终步第二条")
+        coEvery { ledger.register(any(), any(), eq("终步第二条"), any(), any(), any(), any()) } returns deferredSaved
+        coEvery { ledger.applyChange(any(), any()) } returns true
+
+        val deferred = listOf(
+            PromiseToolAction.Record("终步第二条", null, "那就周六一起去看展吧"),
+            PromiseToolAction.Record("终步超限第三条", null, "那就周六一起去看展吧"),
+            PromiseToolAction.Resolve(1, PromiseStatus.FULFILLED, "简历我已经改好发你了"), // p1 已在循环内了结 → 跳过
+            PromiseToolAction.Resolve(2, PromiseStatus.FULFILLED, "简历我已经改好发你了"), // p2 允许补录
+        )
+
+        handler.applyDeferredAndShowMerged(
+            inLoopOutcome = PromiseApplyOutcome(recorded = listOf(inLoopRec), fulfilled = listOf(inLoopFul), cancelled = emptyList()),
+            deferredActions = deferred,
+            numberedOpen = numbered,
+            characterUuid = "c1",
+            haystack = haystack,
+            now = now,
+        )
+
+        // 共享 RECORD_CAP=2：只允许补录 1 条（"终步第二条"），"终步超限第三条"被截断
+        coVerify(exactly = 1) { ledger.register(any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { ledger.register(any(), any(), eq("终步第二条"), any(), any(), any(), any()) }
+        // p1 不重复调用，只补录 p2
+        coVerify(exactly = 1) { ledger.applyChange(match { it.promiseUuid == "p2" }, now) }
+        coVerify(exactly = 0) { ledger.applyChange(match { it.promiseUuid == "p1" }, any()) }
+
+        // 合发唯一一条 MERGED 提示（recorded=2, fulfilled=2）
+        val hint = requireNotNull(handler.hint.value)
+        assertEquals(PromiseHint.Kind.MERGED, hint.kind)
+        assertEquals(2, hint.recorded)
+        assertEquals(2, hint.fulfilled)
+        assertEquals(0, hint.cancelled)
+    }
 }
 
 private fun msg(content: String) = MessageEntity(

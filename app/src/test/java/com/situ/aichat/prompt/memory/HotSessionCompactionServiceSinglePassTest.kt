@@ -224,4 +224,27 @@ class HotSessionCompactionServiceSinglePassTest {
         val outcome = service.compactConversation("conv1", nowMillis = now)
         assertEquals(CompactionOutcome.COMPLETED, outcome)
     }
+
+    @Test
+    fun `T2-2 成长未到轮次时闲时收口仍补跑保底关系评估`() = runBlocking {
+        val outside = rounds(12)
+        val relNow = 10L * 86_400_000L // 距 creationDate=0L 已 ≥7 天，命中关系保底
+        coEvery { conversationRepo.get("conv1") } returns ConversationEntity(
+            uuid = "conv1", title = "t", characterUuid = "char1", creationDate = 0L,
+            pinnedWindowStartTs = 1_000L, lastMessageDate = relNow - 30L * 60 * 1000,
+        )
+        coEvery { characterRepo.get("char1") } returns baseCharacter(structuredRounds = 0, growthRounds = 1).copy(
+            relationshipMessageCount = 105,
+            lastRelationshipAnalysisDate = 0L,
+        )
+        coEvery { settingsRepo.getAppSettings() } returns settings.copy(relationshipAutoAdvanceEnabled = true)
+        coEvery { apiConfigRepo.resolveConfigValues(ApiFunction.RELATIONSHIP_ANALYSIS) } returns deepSeekConfig
+        coEvery { messageRepo.summarizableRange("conv1", null, 500_000L, 500) } returns outside
+        coEvery { digestCoordinator.digestAndReconcile(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns "新摘要"
+
+        val outcome = service.compactConversation("conv1", nowMillis = relNow)
+        assertEquals(CompactionOutcome.COMPLETED, outcome)
+        coVerify(exactly = 0) { growthCoordinator.analyzeAndPersist(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { relationshipCoordinator.analyzeAndPersist("char1", deepSeekConfig, "阿远", "aiAutomatic") }
+    }
 }
