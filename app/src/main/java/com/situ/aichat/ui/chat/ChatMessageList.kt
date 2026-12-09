@@ -139,10 +139,11 @@ internal fun ChatMessageList(
         }
         val placementSpec: FiniteAnimationSpec<IntOffset>? =
             if (removalSpringWindow) AppMotion.messageReceiveSpring(IntOffset.VisibilityThreshold) else null
-        // 卷四 §0.2-7：有壁纸时泡下时间戳换壁纸上的玻璃主字色 + 描边（无壁纸 = null = 原样）。
+        // 卷四 §0.2-7：有壁纸时泡下时间戳换壁纸上的玻璃主字色 + 描边（无壁纸 = null = 原样）；整表只包一次。
         val stampTone = remember(wallpaper) { wallpaper?.let(::warmBubbleStampTone) }
         val settledImePx = imeMotion?.settledImePxState?.value ?: 0
         val settledImeDp = with(LocalDensity.current) { settledImePx.toDp() }
+        CompositionLocalProvider(LocalBubbleStampTone provides stampTone) {
         LazyColumn(
             state = listState,
             // 底部锚定（契约 REVERSE_LIST §2 ①）：index 0=最新钉在底边，视口缩放（键盘/面板）天然钉底。
@@ -263,33 +264,32 @@ internal fun ChatMessageList(
                                 // M3b：飞行期整行由覆盖层代画（含时间戳·落地帧像素一致交还）；只挡绘制不挂 alpha(0f) 避免读屏隐身。
                                 .then(if (flightRow) Modifier.drawWithContent { } else Modifier),
                         ) {
-                            CompositionLocalProvider(LocalBubbleStampTone provides stampTone) {
-                                MessageRow(
-                                    message = msg,
-                                    topPadding = renderItem.topPadding,
-                                    characterName = characterName,
-                                    avatarPath = avatarPath,
-                                    userName = userName,
-                                    userAvatarPath = userAvatarPath,
-                                    customStickers = customStickers,
-                                    isVoicePlaying = voicePlaying,
-                                    // 审计 P3：只有播放中那一行拿到真 progress lambda；其余拿零常量（无快照依赖=绝不失效）。
-                                    voiceProgress = if (voicePlaying) voiceProgress else ZeroProgress,
-                                    actions = actions,
-                                    canRegenerate = RegenerableTurn.canRegenerate(msg.messageUUID, regenerableUuids, isSending),
-                                    deliveryRead = if (msg.roleRaw == "user") msg.messageUUID in readUserMessageUuids else null,
-                                    voiceCascadePlay = voiceCascadePlay,
-                                    flightTracking = flightRow,
-                                    voiceSetupNeeded = voiceSetupNeeded,
-                                    dividerEntryAnimation = newArrival, // 卷三 V3：离场分隔条落成只在新到达那一刻播
-                                    pet = pet,
-                                    onOpenPet = onOpenPet,
-                                )
-                            }
+                            MessageRow(
+                                message = msg,
+                                topPadding = renderItem.topPadding,
+                                characterName = characterName,
+                                avatarPath = avatarPath,
+                                userName = userName,
+                                userAvatarPath = userAvatarPath,
+                                customStickers = customStickers,
+                                isVoicePlaying = voicePlaying,
+                                // 审计 P3：只有播放中那一行拿到真 progress lambda；其余拿零常量（无快照依赖=绝不失效）。
+                                voiceProgress = if (voicePlaying) voiceProgress else ZeroProgress,
+                                actions = actions,
+                                canRegenerate = RegenerableTurn.canRegenerate(msg.messageUUID, regenerableUuids, isSending),
+                                deliveryRead = if (msg.roleRaw == "user") msg.messageUUID in readUserMessageUuids else null,
+                                voiceCascadePlay = voiceCascadePlay,
+                                flightTracking = flightRow,
+                                voiceSetupNeeded = voiceSetupNeeded,
+                                dividerEntryAnimation = newArrival, // 卷三 V3：离场分隔条落成只在新到达那一刻播
+                                pet = pet,
+                                onOpenPet = onOpenPet,
+                            )
                         }
                     }
                 }
             }
+        }
         }
 
         // 等待期倒数条/赴约钮状态提前收集：浮动日期胶囊要在横幅声明序**之前**（=横幅压其上），且需知晓

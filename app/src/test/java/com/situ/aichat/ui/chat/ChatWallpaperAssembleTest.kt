@@ -88,7 +88,12 @@ class ChatWallpaperAssembleTest {
 
         @Suppress("DEPRECATION")
         WallpaperStore.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        val afterUiHidden = getOrAssembleChatWallpaper(path, sharp, frosted, needFrosted = true)
+        assertSame("UI_HIDDEN(20) 切后台不清空壁纸组装缓存", afterDelete, afterUiHidden)
+
+        @Suppress("DEPRECATION")
+        WallpaperStore.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_MODERATE)
         val afterTrim = getOrAssembleChatWallpaper(path, sharp, frosted, needFrosted = true)
-        assertNotSame("WallpaperStore.onTrimMemory(UI_HIDDEN) 后组装缓存须随系统内存压力清空", afterDelete, afterTrim)
+        assertNotSame("WallpaperStore.onTrimMemory(MODERATE) 后组装缓存须随系统内存压力清空", afterDelete, afterTrim)
     }
 }

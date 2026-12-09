@@ -39,12 +39,15 @@ class PetSpriteLoaderTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun `trim on memory pressure evicts so next load redecodes`() {
         val path = firstAssetPath()
         val before = PetSpriteLoader.load(context, path)
         assertNotNull(before)
-        // UI_HIDDEN(20) 非弃用等级，且 ≥ RUNNING_CRITICAL(15) 走全清分支（ImageCacheTrim 收缩表）。
+        // UI_HIDDEN(20) 仅切桌面，保持温热缓存不清空；MODERATE(60) 真正系统吃紧才全清（卷一 §3.1）。
         PetSpriteLoader.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        assertSame(before, PetSpriteLoader.load(context, path))
+        PetSpriteLoader.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_MODERATE)
         val after = PetSpriteLoader.load(context, path)
         assertNotNull(after)
         assertNotSame(before, after) // 已被收缩淘汰 → 重新解码出新实例

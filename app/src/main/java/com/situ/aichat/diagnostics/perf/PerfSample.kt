@@ -26,8 +26,8 @@ object PerfSampleKind {
 }
 
 /**
- * 被观测场景名（图纸 §9② 锁定恰 6 个·**不许增删**）。只有这几屏会挂帧监听——
- * 它们是「GL 自绘 / 长驻动画 / 长列表」这三类最可能掉帧的屏，其余屏挂了也是白烧电。
+ * 被观测场景名（卷二扩至 7 个，新增 [CHAT] 仅用于聊天页帧率采集，不改变 `PerfChecklist` 既有 6 项）。
+ * 只有这几屏会挂帧监听——它们是「GL 自绘 / 长驻动画 / 长列表」这三类最可能掉帧的屏，其余屏挂了也是白烧电。
  */
 object PerfScenes {
     const val WORLD_PLANET = "world_planet"
@@ -36,6 +36,7 @@ object PerfScenes {
     const val VOICE_CALL = "voice_call"
     const val MEMORY_STARFIELD = "memory_starfield"
     const val STORY_READER = "story_reader"
+    const val CHAT = "chat"
 }
 
 /** 尺 4 埋点位置（`settings_write` 样本的 `screen` / `key` 取值）。 */

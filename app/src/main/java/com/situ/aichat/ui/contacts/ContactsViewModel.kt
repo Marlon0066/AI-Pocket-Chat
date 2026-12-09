@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -76,6 +77,10 @@ class ContactsViewModel @Inject constructor(
     /** 纪事窗粗筛下界（VM init 算一次·J1 粗筛；精筛以 [pickRecentEvent] 当刻 now 为准）。 */
     private val recentEventSince: Long = System.currentTimeMillis() - RECENT_EVENT_WINDOW_MILLIS
 
+    private val _loaded = MutableStateFlow(false)
+    /** 首帧 Room 发射前为 false（防空态插画闪烁）；首次发射后恒为 true。 */
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
     /**
      * 联系人列表行：按搜索词（防抖）过滤 + 并入每角色最新关系称谓（iOS filteredCharacters 超集）。
      * 排序（#6③「最近互动优先」）：有活跃会话的角色按最近消息倒序在前、无会话者保持 observeAll 的 newest-first
@@ -117,7 +122,8 @@ class ContactsViewModel @Inject constructor(
                     recentEvent = pickRecentEvent(latest, latestMeetingByCharacter[c.uuid], System.currentTimeMillis()),
                 )
             }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        }.onEach { _loaded.value = true }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** 有「简版」见面摘要兜底的角色 uuid 集（联系人头像红点·1:1 iOS hasFallbackSummaries），实时刷新。 */
     val fallbackCharacterUuids: StateFlow<Set<String>> =

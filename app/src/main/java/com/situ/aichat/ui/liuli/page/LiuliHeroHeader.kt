@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,9 +66,21 @@ fun LiuliHeroHeader(
     modifier: Modifier = Modifier,
     /** 头像解码（测试可注入·默认 `AvatarStore.load`）。 */
     loadAvatar: suspend (String) -> ImageBitmap? = { AvatarStore.load(it)?.asImageBitmap() },
+    /** 首帧同步查暖缓存（测试可注入·默认 `AvatarStore.peek`），命中直接渲染不闪渐变加载态。 */
+    peekAvatar: (String) -> ImageBitmap? = { AvatarStore.peek(it)?.asImageBitmap() },
 ) {
     // 三态：加载中（只渐变）/ 解出图 / 解不出（路径坏了）→ 回落 monogram（复核 R1 🟡-7：别让坏路径把头图永远留成空渐变）。
-    val image by produceState<HeroImage>(initialValue = HeroImage.Loading, avatarPath) {
+    val initial = remember(avatarPath) {
+        when {
+            avatarPath.isNullOrEmpty() -> HeroImage.Done(null)
+            else -> peekAvatar(avatarPath)?.let { HeroImage.Done(it) } ?: HeroImage.Loading
+        }
+    }
+    val image by produceState<HeroImage>(initialValue = initial, avatarPath) {
+        if (initial is HeroImage.Done) {
+            value = initial
+            return@produceState
+        }
         value = HeroImage.Done(if (avatarPath.isNullOrEmpty()) null else loadAvatar(avatarPath))
     }
     val colors = AppTheme.colors

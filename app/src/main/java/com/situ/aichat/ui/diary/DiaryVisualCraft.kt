@@ -131,6 +131,7 @@ internal fun DiaryPolaroidPreview(
                 path = path,
                 modifier = Modifier.fillMaxWidth().height(imageHeight),
                 corner = 4.dp,
+                targetPx = 720,
             )
         }
         // 顶边半透明条纹纸胶带

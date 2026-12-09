@@ -66,6 +66,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
+import com.situ.aichat.diagnostics.perf.FrameSceneObserver
+import com.situ.aichat.diagnostics.perf.PerfScenes
 import com.situ.aichat.ui.components.AppMotion
 import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.components.rememberReduceMotion
@@ -93,6 +95,7 @@ fun ChatScreen(
     onOpenPromises: (String) -> Unit = {},
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
+    FrameSceneObserver(PerfScenes.CHAT)
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     // 过渡丝滑化·B1：首屏消息是否已从 DB 首次返回（区分加载中 vs 真·空会话），用于门控空会话引导，避免开会话闪一下引导。
     val messagesLoaded by viewModel.messagesLoaded.collectAsStateWithLifecycle()
@@ -100,12 +103,17 @@ fun ChatScreen(
     // B1：打字占位槽（替代旧 assistantTyping 布尔）——渲染层据此合成「会变身的占位气泡」与首段同 key。
     val typingSlot by viewModel.pendingAssistantSlot.collectAsStateWithLifecycle(null)
     val isSending by viewModel.isSending.collectAsStateWithLifecycle()
-    val coinBalance by viewModel.coinBalance.collectAsStateWithLifecycle()
     // 过渡丝滑化：会话 + 壁纸路径从同一合并查询单流读、本地派生二者 → 进会话时壁纸(含状态栏/底部手势条)与内容同帧（不再割裂）。
     val conversationWithWallpaper by viewModel.conversationWithWallpaper.collectAsStateWithLifecycle()
     val conversation = conversationWithWallpaper?.conversation
     val character by viewModel.character.collectAsStateWithLifecycle()
-    val scheduleStatus by viewModel.currentScheduleStatus.collectAsStateWithLifecycle()
+    val canStartCall by viewModel.canStartCall.collectAsStateWithLifecycle()
+    val reduceMotion = rememberReduceMotion()
+    var entrySettled by remember { mutableStateOf(reduceMotion) }
+    LaunchedEffect(reduceMotion) {
+        if (!reduceMotion) { val d = chatEntrySettleDelayMs(false); if (d > 0L) delay(d); entrySettled = true }
+    }
+    val scheduleStatus by if (entrySettled) viewModel.currentScheduleStatus.collectAsStateWithLifecycle() else remember { mutableStateOf(viewModel.initialScheduleStatus) }
     val networkConnected by viewModel.networkConnected.collectAsStateWithLifecycle()
     val networkStatusChanged by viewModel.networkStatusChanged.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
@@ -122,42 +130,28 @@ fun ChatScreen(
     val infoToast by viewModel.infoToast.collectAsStateWithLifecycle()
     val offlineRecoveryVisible by viewModel.offlineRecoveryPromptVisible.collectAsStateWithLifecycle()
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
-    // P13.4b 语音消息录制状态
-    val voiceRecording by viewModel.voiceRecording.collectAsStateWithLifecycle()
-    val voiceRecordingDurationMs by viewModel.voiceRecordingDurationMs.collectAsStateWithLifecycle()
-    val voiceRecordingLevel by viewModel.voiceRecordingLevel.collectAsStateWithLifecycle()
-    val voiceRecordingCancelling by viewModel.voiceRecordingCancelling.collectAsStateWithLifecycle()
-    val voiceDraft by viewModel.voiceDraft.collectAsStateWithLifecycle()
     // offline-1：点「线下见面结束」分隔条 → 只读见面回顾覆盖层。
     val offlineReviewInfo by viewModel.offlineReviewInfo.collectAsStateWithLifecycle()
     val offlineReviewMessages by viewModel.offlineReviewMessages.collectAsStateWithLifecycle()
 
-    // Prefer the live character name (reflects edits); fall back to the conversation title.
-    val characterName = character?.name?.takeIf { it.isNotBlank() } ?: conversation?.title.orEmpty()
-    val avatarPath = character?.avatarPath
-    // 过渡丝滑化·B2：会话/角色都未就绪前不渲染顶栏占位（不闪假「聊天」+占位字母圈），就绪后即填真名/真头像。
-    // conversation 由合并查询 conversationWithWallpaper 派生、一旦非空即单向稳定；character 是其下游，故 conversation 非空时已可判定。
+    val characterName = character?.name?.takeIf { it.isNotBlank() } ?: conversation?.title?.takeIf { it.isNotBlank() } ?: viewModel.initialHeaderName
+    val avatarPath = character?.avatarPath ?: if (character == null) viewModel.initialHeaderAvatarPath else null
     val headerLoading = conversation == null && character == null
     val userName = userProfile?.nickname.orEmpty()
     val userAvatarPath = userProfile?.avatarPath
     val characterUuid = conversation?.characterUuid
-
-    // W13 聊天世界状态行（图纸 §3.6）：refresh 驱动·无轮询（LaunchedEffect 首刷 + 下方 observer ON_RESUME 复刷）。
-    val worldStatusVm: ChatWorldStatusViewModel = hiltViewModel()
-    val worldPill by worldStatusVm.pill.collectAsStateWithLifecycle()
-    LaunchedEffect(characterUuid) { characterUuid?.let(worldStatusVm::refresh) }
-
-    // VU1 门 + VU3 尾巴自愈的判定单源（同 owner 单实例·绝不进 ChatViewModel·J5）；setupNeed=首刷+ON_START 复刷。
-    val reduceMotion = rememberReduceMotion()
+    val offlineChrome = conversation?.isInOfflineMode == true
+    val (worldPill, onRefreshWorld) = rememberDeferredChatWorldStatus(appSettings.worldSystemEnabled && !offlineChrome && entrySettled, characterUuid)
     val preflightVm: VoiceCallPreflightViewModel = hiltViewModel()
     val voiceSetupNeed by preflightVm.setupNeed.collectAsStateWithLifecycle()
-    LaunchedEffect(character?.uuid) {
-        val uuid = character?.uuid ?: return@LaunchedEffect
-        val settleDelay = chatEntrySettleDelayMs(reduceMotion); if (settleDelay > 0L) delay(settleDelay); preflightVm.refresh(uuid)
+    val hasCallRecordCards = remember(messages) { messages.any { it.messageKindRaw == com.situ.aichat.data.model.MessageKind.CALL_RECORD_CARD.raw } }
+    LaunchedEffect(character?.uuid, entrySettled, hasCallRecordCards) {
+        if (entrySettled && hasCallRecordCards) character?.uuid?.let(preflightVm::refresh)
     }
-    val chatPetVm: ChatPetViewModel = hiltViewModel()
-    val chatPet by chatPetVm.pet.collectAsStateWithLifecycle()
-    LaunchedEffect(characterUuid) { chatPetVm.bindCharacter(characterUuid) }
+    val hasPetMessages = remember(messages) { messages.any { it.isPetMessage } }
+    val chatPetVm: ChatPetViewModel? = if (entrySettled && hasPetMessages) hiltViewModel() else null
+    val chatPet by chatPetVm?.pet?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
+    LaunchedEffect(chatPetVm, characterUuid) { if (chatPetVm != null && characterUuid != null) chatPetVm.bindCharacter(characterUuid) }
 
     // chunk3 聊天壁纸：per-角色壁纸（清晰+磨砂+亮度），为空时不构造、聊天逐像素保持现状（契约 §3.4）。
     // 过渡丝滑化：壁纸路径与 conversation 同出一次合并查询（conversationWithWallpaper），二者**同帧到**——
@@ -173,15 +167,10 @@ fun ChatScreen(
     // A4 剧场态 chrome（§4.8）：见面态 chrome 恒深玻璃——顶栏强制深向；非见面态传参逐字不动（仍按壁纸亮度自适应）。
     // 全屏恒暗舞台（2026-07-06 拍板修订）：见面态玻璃源**恒取**舞台源（不再优先亮壁纸磨砂）——舞台已铺满 chrome
     // 背后（下方窗口层），亮磨砂会与暗幕布割裂。底栏见面态玻璃源/深向由 ChatBottomBar 内部接线（§2.2）。
-    val offlineChrome = conversation?.isInOfflineMode == true
     val offlineStageBackdrop = OfflineTheater.rememberStageBackdrop()
     val chromeFrosted = if (offlineChrome) offlineStageBackdrop else chatWallpaper?.frosted
     val chromeTopDark = if (offlineChrome) true else (chatWallpaper?.topDark == true)
     ChatSystemBarsEffect(chatWallpaper = chatWallpaper, offlineChrome = offlineChrome)
-
-    // M16 线下沉浸：当前 session 的可见消息（排除入场/离场标记与系统提示），供沉浸剧场渲染。
-    // 12.3：常规列表已窗口化到最新 50 条，沉浸剧场改用 VM 的【全 session 不窗口化】流，避免长会话(>窗口)丢见面开头。
-    val offlineMessages by viewModel.offlineSessionMessages.collectAsStateWithLifecycle()
 
     val snackbarHost = remember { SnackbarHostState() }
     // C3-haptics（契约 §2 触觉口径）：聊天屏全链路改经 LocalAppHaptics 分级语义，不再直调 LocalHapticFeedback。
@@ -244,6 +233,10 @@ fun ChatScreen(
     // (iOS 由手势中断自然收尾、无需此)。释放麦/清状态/丢半截草稿，避免悬空录音线程。顶层放置避免与录音手势 owner 冲突。
     // P1-4（批1）：同一观察者顺带喂视图可见性（=iOS isViewVisible）——组合存在且 STARTED 才算可见；
     // 退后台(ON_STOP)/退组合(onDispose) → 不可见，分段递送跳过打字节奏逐段即时插入。
+    val latestCharUuid by androidx.compose.runtime.rememberUpdatedState(characterUuid)
+    val latestVoiceUuid by androidx.compose.runtime.rememberUpdatedState(character?.uuid)
+    val latestHasCallCards by androidx.compose.runtime.rememberUpdatedState(hasCallRecordCards)
+    val latestRefreshWorld by androidx.compose.runtime.rememberUpdatedState(onRefreshWorld)
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val initiallyStarted = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
@@ -253,14 +246,14 @@ fun ChatScreen(
         var emotionHiddenSince: Long? = if (initiallyStarted) null else System.currentTimeMillis()
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> characterUuid?.let(worldStatusVm::refresh) // W13：回聊天页复刷世界位置行
+                Lifecycle.Event.ON_RESUME -> latestCharUuid?.let(latestRefreshWorld) // W13：回聊天页复刷世界位置行
                 Lifecycle.Event.ON_START -> {
                     viewModel.setViewVisible(true)
                     animateArrivalsSinceMillis = System.currentTimeMillis()
                     // 观察者派发先于恢复帧重组 → 区间闭合先于任何 item 门控求值，无竞态。
                     emotionHiddenSince?.let { emotionHiddenIntervals.add(it..System.currentTimeMillis()) }
                     emotionHiddenSince = null
-                    character?.uuid?.let(preflightVm::refresh) // VU3：从设置页修好返回聊天即刷 setupNeed→撤尾巴
+                    if (latestHasCallCards) latestVoiceUuid?.let(preflightVm::refresh) // VU3：从设置页修好返回聊天即刷 setupNeed→撤尾巴
                 }
                 Lifecycle.Event.ON_STOP -> {
                     viewModel.setViewVisible(false)
@@ -421,9 +414,9 @@ fun ChatScreen(
     LaunchedEffect(lastMessageId, typingSlot) {
         if (itemCount > 0 && (!userHasScrolled || isNearBottom)) {
             // 首次定位瞬时落底、其后动画滚（减弱动画→仍瞬时）；统一交协调员单飞合并，杜绝连发竞速（P2·G4）。
-            // 落点恒 index 0（反转列表·内化在协调员）。
+            // 落点恒 index 0（反转列表·内化在协调员）；仅当消息已到达时标 didInitialScroll 防冷进空列表+打字占位误判。
             scrollCoordinator.stickToBottom(animate = didInitialScroll && !reduceMotion)
-            didInitialScroll = true
+            if (messages.isNotEmpty()) didInitialScroll = true
         }
     }
     // 图纸 2026-11-29 §3.2：零重排 GPU 输入法动画句柄（组合期绝不读 ime，零 ExcludeInsets 分配）。
@@ -524,13 +517,16 @@ fun ChatScreen(
                 wallpaperFrosted = chromeFrosted,
                 wallpaperDark = chromeTopDark,
                 onBack = onBack,
-                onOpenProfile = onOpenProfile,
+                onOpenProfile = { uuid ->
+                    character?.takeIf { it.uuid == uuid }?.let(com.situ.aichat.ui.character.CharacterProfileSnapshotCache::put)
+                    onOpenProfile(uuid)
+                },
                 onEndMeeting = { viewModel.exitOfflineMode() },
-                canStartCall = conversation != null && character != null,
+                canStartCall = canStartCall,
                 onStartCall = {
                     val convo = conversation
-                    val char = character
-                    if (convo != null && char != null) startVoiceCall(convo.uuid, char.uuid)
+                    val charUuid = character?.uuid ?: convo?.characterUuid
+                    if (convo != null && charUuid != null) startVoiceCall(convo.uuid, charUuid)
                 },
             )
         },
@@ -566,17 +562,11 @@ fun ChatScreen(
                 characterName = characterName,
                 avatarPath = avatarPath,
                 customStickers = customStickers,
-                coinBalance = coinBalance,
                 isOfflineMode = conversation?.isInOfflineMode == true,
                 offlineImmersiveInputEnabled = appSettings.offlineImmersiveInputEnabled,
                 offlineThemeColorHex = character?.offlineThemeColorHex,
                 replyTarget = replyTarget,
-                voiceDraft = voiceDraft,
                 playingVoiceId = playingVoiceId,
-                voiceRecording = voiceRecording,
-                voiceRecordingLevel = voiceRecordingLevel,
-                voiceRecordingDurationMs = voiceRecordingDurationMs,
-                voiceRecordingCancelling = voiceRecordingCancelling,
                 offlineRecoveryVisible = offlineRecoveryVisible,
                 onOpenStickerManagement = onOpenStickerManagement,
                 reduceMotion = reduceMotion,
@@ -620,6 +610,8 @@ fun ChatScreen(
                 label = "offlineExitTransition",
             ) { inOffline ->
                 if (inOffline) {
+                    // M16 线下沉浸：仅在见面态按需收集全 session 线下消息流，常规聊天不背额外 Room 订阅。
+                    val offlineMessages by viewModel.offlineSessionMessages.collectAsStateWithLifecycle()
                     val settledImeDp = with(density) { imeMotion.settledImePxState.value.toDp() }
                     OfflineModeView(
                         offlineMessages = offlineMessages,
@@ -688,7 +680,7 @@ fun ChatScreen(
                         wallpaper = chatWallpaper,
                         voiceSetupNeeded = voiceSetupNeed != null, // VU3：当前仍缺可用音色 → 失败通话卡长琥珀尾巴
                         imeMotion = imeMotion,
-                        pet = chatPet, onOpenPet = chatPetVm::openPetDetail,
+                        pet = chatPet, onOpenPet = chatPetVm?.let { vm -> vm::openPetDetail },
                     )
                 }
             }
@@ -722,7 +714,6 @@ fun ChatScreen(
             replyTarget = replyTarget,
             quoteHint = quoteHint,
             isOfflineMode = offlineChrome,
-            chatModelHasVision = imageState.chatModelHasVision,
             wpFrosted = chromeFrosted,
             wpBottomDark = if (offlineChrome) true else (chatWallpaper?.bottomDark == true),
             reduceMotion = reduceMotion,

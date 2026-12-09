@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
 /*
  * NavHost 四个非手势常规转场（图纸 docs/handoff/2026-11-27-页面返回与全局转场丝滑化.md §3.1 / §3.2 / §4.2 / §4.4）：
  * 1. TabCrossfade：主栏互切 160ms 交叉淡入淡出；
- * 2. LateralParallax：主干详情页推入 300ms / 按钮返回 260ms，纯视差（-28%）+ AppMotion.EaseOutQuint，零 fade 消除文字重影；
+ * 2. LateralParallax：主干详情页推入 300ms / 按钮返回 260ms，纯视差（-28%）+ AppMotion.NavCalmSpring，零 fade 消除文字重影；
  * 3. VerticalSheet：10 条便签创作/工具页自下而上托起（300ms）/ 关闭向下收落（260ms），底页 0.965 微缩；
  * 4. TheaterVeil：3 条 3D 世界/剧场页微缩柔和淡入（280ms）/ 退出（260ms），零横滑防撕裂。
  */
@@ -40,11 +40,11 @@ internal fun AnimatedContentTransitionScope<NavBackStackEntry>.appEnterTransitio
     return when (family) {
         NavTransitionFamily.TabCrossfade -> fadeIn(tween(BackCardSpec.TAB_FADE_MS))
         NavTransitionFamily.LateralParallax ->
-            slideInHorizontally(tween(BackCardSpec.PUSH_MS, easing = AppMotion.EaseOutQuint)) { it }
+            slideInHorizontally(tween(BackCardSpec.PUSH_MS, easing = AppMotion.NavCalmSpring)) { it }
         NavTransitionFamily.VerticalSheet ->
-            slideInVertically(tween(BackCardSpec.PUSH_MS, easing = AppMotion.EaseOutQuint)) { it }
+            slideInVertically(tween(BackCardSpec.PUSH_MS, easing = AppMotion.NavCalmSpring)) { it }
         NavTransitionFamily.TheaterVeil -> {
-            val spec = tween<Float>(BackCardSpec.THEATER_ENTER_MS, easing = AppMotion.EaseOutQuint)
+            val spec = tween<Float>(BackCardSpec.THEATER_ENTER_MS, easing = AppMotion.NavCalmSpring)
             scaleIn(spec, initialScale = BackCardSpec.THEATER_ENTER_SCALE) + fadeIn(spec)
         }
     }
@@ -65,7 +65,7 @@ internal fun AnimatedContentTransitionScope<NavBackStackEntry>.appExitTransition
     return when (family) {
         NavTransitionFamily.TabCrossfade -> fadeOut(tween(BackCardSpec.TAB_FADE_MS))
         NavTransitionFamily.LateralParallax ->
-            slideOutHorizontally(tween(BackCardSpec.PUSH_MS, easing = AppMotion.EaseOutQuint)) {
+            slideOutHorizontally(tween(BackCardSpec.PUSH_MS, easing = AppMotion.NavCalmSpring)) {
                 -(it * BackCardSpec.PARALLAX_FACTOR).roundToInt()
             }
         NavTransitionFamily.VerticalSheet ->
@@ -90,7 +90,7 @@ internal fun AnimatedContentTransitionScope<NavBackStackEntry>.appPopEnterTransi
     return when (family) {
         NavTransitionFamily.TabCrossfade -> fadeIn(tween(BackCardSpec.TAB_FADE_MS))
         NavTransitionFamily.LateralParallax ->
-            slideInHorizontally(tween(BackCardSpec.BASE_COMMIT_MS, easing = AppMotion.EaseOutQuint)) {
+            slideInHorizontally(tween(BackCardSpec.BASE_COMMIT_MS, easing = AppMotion.NavCalmSpring)) {
                 -(it * BackCardSpec.PARALLAX_FACTOR).roundToInt()
             }
         NavTransitionFamily.VerticalSheet,
@@ -119,11 +119,11 @@ internal fun AnimatedContentTransitionScope<NavBackStackEntry>.appPopExitTransit
     return when (family) {
         NavTransitionFamily.TabCrossfade -> fadeOut(tween(BackCardSpec.TAB_FADE_MS))
         NavTransitionFamily.LateralParallax ->
-            slideOutHorizontally(tween(BackCardSpec.BASE_COMMIT_MS, easing = AppMotion.EaseOutQuint)) { it }
+            slideOutHorizontally(tween(BackCardSpec.BASE_COMMIT_MS, easing = AppMotion.NavCalmSpring)) { it }
         NavTransitionFamily.VerticalSheet ->
-            slideOutVertically(tween(BackCardSpec.BASE_COMMIT_MS, easing = AppMotion.EaseOutQuint)) { it }
+            slideOutVertically(tween(BackCardSpec.BASE_COMMIT_MS, easing = AppMotion.NavCalmSpring)) { it }
         NavTransitionFamily.TheaterVeil -> {
-            val spec = tween<Float>(BackCardSpec.BASE_COMMIT_MS, easing = AppMotion.EaseOutQuint)
+            val spec = tween<Float>(BackCardSpec.BASE_COMMIT_MS, easing = AppMotion.NavCalmSpring)
             scaleOut(spec, targetScale = BackCardSpec.THEATER_EXIT_SCALE) + fadeOut(spec)
         }
     }

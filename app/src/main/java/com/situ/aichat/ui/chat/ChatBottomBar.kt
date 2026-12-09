@@ -45,6 +45,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.calendar.PendingCalendarItem
 import com.situ.aichat.data.local.entity.CustomStickerEntity
@@ -95,22 +96,19 @@ internal fun ChatBottomBar(
     characterName: String,
     avatarPath: String?,
     customStickers: List<CustomStickerEntity>,
-    coinBalance: Int,
     isOfflineMode: Boolean,
     offlineImmersiveInputEnabled: Boolean,
     offlineThemeColorHex: String?,
     replyTarget: MessageEntity?,
-    voiceDraft: VoiceDraftState?,
     playingVoiceId: String?,
-    voiceRecording: Boolean,
-    voiceRecordingLevel: Float,
-    voiceRecordingDurationMs: Long,
-    voiceRecordingCancelling: Boolean,
     offlineRecoveryVisible: Boolean,
     onOpenStickerManagement: () -> Unit,
     reduceMotion: Boolean,
 ) {
     val haptics = LocalAppHaptics.current
+    val voiceDraft by viewModel.voiceDraft.collectAsStateWithLifecycle()
+    val voiceRecording by viewModel.voiceRecording.collectAsStateWithLifecycle()
+    val voiceRecordingCancelling by viewModel.voiceRecordingCancelling.collectAsStateWithLifecycle()
     Column(
         Modifier
             .offset { IntOffset(0, -imeAboveNavPx()) }
@@ -189,12 +187,13 @@ internal fun ChatBottomBar(
                             )
                         }
                     }
-                    if (voiceDraft != null) {
+                    val draft = voiceDraft
+                    if (draft != null) {
                         // P13.4b 录好待发 → 草稿条替换输入栏（▶试听 / 取消 / 发送）。录制已结束、无活动手势，可整条替换。
                         MaybeTrayGlass(wpFrosted, wpBottomDark) {
                             VoiceDraftBar(
-                                draft = voiceDraft,
-                                isPlaying = playingVoiceId == voiceDraft.id,
+                                draft = draft,
+                                isPlaying = playingVoiceId == draft.id,
                                 onPlay = { viewModel.toggleVoiceDraftPlayback() },
                                 onCancel = { viewModel.cancelVoiceDraft() },
                                 onSend = {
@@ -217,7 +216,7 @@ internal fun ChatBottomBar(
                             // P13.4b 录音中：只换**中段**（+菜单+输入框 ↔ 录音浮层），右侧语音键放在 Row 固定末位、跨录音态不卸载——
                             // 否则手势 owner 随 voiceRecording 翻真被重组销毁，松手/上滑取消都收不到（致命：只能录到 60s 上限）。
                             // C5：录音浮层收齐 44dp 与胶囊同高——录音态同吃 C4 的 2dp 底对齐校正（几何与胶囊完全一致）。
-                            Box(Modifier.weight(1f).offset(y = if (voiceRecording) InputCapsuleBottomNudge else 0.dp)) {
+                            Box(Modifier.weight(1f).offset { IntOffset(0, if (voiceRecording) InputCapsuleBottomNudge.roundToPx() else 0) }) {
                                 // 录音键盘钉位（2026-07-08·Telegram 同款）：录音时输入行**保持组合只隐身**（alpha 0）——
                                 // 旧法把 ChatInputField 换出组合会丢焦点 → IME 自收 → 整条托盘（含手指正按着的麦克风键）
                                 // 掉到屏底。焦点不丢=键盘原地不动，录音浮层叠画在胶囊位置上（几何同 C5）。
@@ -279,9 +278,8 @@ internal fun ChatBottomBar(
                                             ),
                                     ) {
                                         MaybeTrayGlass(wpFrosted, wpBottomDark, InputCapsuleCorner) { // T2：与输入胶囊同源
-                                            VoiceRecordingOverlay(
-                                                level = voiceRecordingLevel,
-                                                durationMs = voiceRecordingDurationMs,
+                                            VoiceRecordingLiveOverlay(
+                                                viewModel = viewModel,
                                                 cancelling = voiceRecordingCancelling,
                                             )
                                         }
@@ -358,10 +356,24 @@ internal fun ChatBottomBar(
             viewModel = viewModel,
             characterName = characterName,
             avatarPath = avatarPath,
-            coinBalance = coinBalance,
             customStickers = customStickers,
             offlineRecoveryVisible = offlineRecoveryVisible,
             onOpenStickerManagement = onOpenStickerManagement,
         )
     }
+}
+
+/** 60Hz 录音电平与时长独立订阅作用域：仅在录音中挂起，彻底隔离普通聊天输入与列表重组。 */
+@Composable
+private fun VoiceRecordingLiveOverlay(
+    viewModel: ChatViewModel,
+    cancelling: Boolean,
+) {
+    val level by viewModel.voiceRecordingLevel.collectAsStateWithLifecycle()
+    val durationMs by viewModel.voiceRecordingDurationMs.collectAsStateWithLifecycle()
+    VoiceRecordingOverlay(
+        level = level,
+        durationMs = durationMs,
+        cancelling = cancelling,
+    )
 }

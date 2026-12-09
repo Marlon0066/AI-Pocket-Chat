@@ -28,7 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -83,6 +83,10 @@ fun MomentPostCard(
     noteSurface: Modifier = Modifier.clip(AppShapes.small).background(AppTheme.colors.surface.sunken),
     /** 头部头像的外框（默认 = 原样画头像；琉璃传光环）。 */
     avatarFrame: @Composable (avatar: @Composable () -> Unit) -> Unit = { it() },
+    /** 列表页顶层抬升传入的统一 60s 时间节拍；详情页/单测不传时自动兜底。 */
+    nowMillis: Long? = null,
+    /** 列表页顶层抬升传入的相对时间文案包；详情页/单测不传时自动兜底。 */
+    relStrings: DateFormatters.RelativeTimeStrings? = null,
 ) {
     val entity = post.post
     val likes = post.likes
@@ -96,14 +100,25 @@ fun MomentPostCard(
     val authorAvatarPath = if (isUserAuthor) userAvatarPath else authorCharacter?.avatarPath
     val monogramName = if (isUserAuthor) userName.ifBlank { meLabel } else authorLabel
 
-    val hasUserLike = likes.any { MomentAuthorType.fromRaw(it.authorTypeRaw) == MomentAuthorType.USER }
-    val characterLikes = likes.mapNotNull { like ->
-        if (MomentAuthorType.fromRaw(like.authorTypeRaw) == MomentAuthorType.CHARACTER) {
-            like.characterUuid?.let { characterDict[it] }
-        } else {
-            null
+    val hasUserLike = remember(likes) {
+        likes.any { MomentAuthorType.fromRaw(it.authorTypeRaw) == MomentAuthorType.USER }
+    }
+    val characterLikes = remember(likes, characterDict) {
+        likes.mapNotNull { like ->
+            if (MomentAuthorType.fromRaw(like.authorTypeRaw) == MomentAuthorType.CHARACTER) {
+                like.characterUuid?.let { characterDict[it] }
+            } else {
+                null
+            }
         }
     }
+    val effectiveNowMillis = nowMillis ?: rememberTimeTick()
+    val effectiveRelStrings = relStrings ?: DateFormatters.RelativeTimeStrings(
+        justNow = stringResource(R.string.relative_time_just_now),
+        minutesAgo = stringResource(R.string.relative_time_minutes_ago),
+        hoursAgo = stringResource(R.string.relative_time_hours_ago),
+        yesterday = stringResource(R.string.relative_time_yesterday),
+    )
 
     Column(
         // Fable-5 卡皮（MOMENTS_FEED 契约 §2.1）：appCardSurface = 双层软影 + 发丝描边 + 呼吸白（深色平色+发丝线），
@@ -121,14 +136,8 @@ fun MomentPostCard(
             avatarPath = authorAvatarPath,
             timeText = DateFormatters.relativeTimeString(
                 millis = entity.timestamp,
-                nowMillis = rememberTimeTick(), // moments-ui-10：信息流相对时间每 60s 自动刷新（= iOS MomentPostCard 读 TimeTick）
-
-                strings = DateFormatters.RelativeTimeStrings(
-                    justNow = stringResource(R.string.relative_time_just_now),
-                    minutesAgo = stringResource(R.string.relative_time_minutes_ago),
-                    hoursAgo = stringResource(R.string.relative_time_hours_ago),
-                    yesterday = stringResource(R.string.relative_time_yesterday),
-                ),
+                nowMillis = effectiveNowMillis,
+                strings = effectiveRelStrings,
             ),
             onTap = if (!isUserAuthor && entity.characterUuid != null && onCharacterTap != null) {
                 { onCharacterTap(entity.characterUuid) }
@@ -142,7 +151,7 @@ fun MomentPostCard(
             Text(entity.content, style = MaterialTheme.typography.bodyLarge, color = AppTheme.colors.text.primary)
         }
 
-        val images = entity.imagePaths
+        val images = remember(entity.imagePathsJson) { entity.imagePaths }
         if (images.isNotEmpty()) {
             MomentImageGrid(imagePaths = images)
         }
@@ -236,7 +245,7 @@ private fun InteractionBar(
         }
         prevLiked = hasUserLike
     }
-    val likeScale by animateFloatAsState(
+    val likeScaleState = animateFloatAsState(
         targetValue = if (likeBounce) 1.3f else 1f, // = iOS :194 scaleEffect(1.3 : 1.0)
         animationSpec = AppMotion.likeBounceSpring(), // ζ0.5/k≈438.65 = iOS spring(0.3, bounce 0.5)
         label = "likeBounce",
@@ -270,7 +279,11 @@ private fun InteractionBar(
                 contentDescription = stringResource(if (hasUserLike) R.string.moment_unlike else R.string.moment_like),
                 tint = if (hasUserLike) AppTheme.colors.accent.text else AppTheme.colors.text.secondary,
                 // scale 只挂 18dp 图标不包计数 Text（iOS :194 scaleEffect 仅作用于 Image）；ζ0.5 过冲到 ≈1.35 再回=iOS 同感勿钳。
-                modifier = Modifier.size(18.dp).scale(likeScale),
+                modifier = Modifier.size(18.dp).graphicsLayer {
+                    val s = likeScaleState.value
+                    scaleX = s
+                    scaleY = s
+                },
             )
             if (likesCount > 0) {
                 Text("$likesCount", style = MaterialTheme.typography.labelSmall, color = AppTheme.colors.text.secondary)

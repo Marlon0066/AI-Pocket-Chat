@@ -29,6 +29,8 @@ import kotlinx.coroutines.launch
 internal interface BottomScroller {
     suspend fun animateTo(index: Int)
     suspend fun snapTo(index: Int)
+    /** 当前视口是否已精确停在底部 `(0, 0)`；为真时跳过冗余瞬时 `snapTo(0)` 避免无意义重排。 */
+    fun isAtBottom(): Boolean = false
 }
 
 internal class ChatScrollCoordinator(
@@ -41,7 +43,11 @@ internal class ChatScrollCoordinator(
     init {
         scope.launch {
             for (animate in requests) {
-                if (animate) scroller.animateTo(BOTTOM_INDEX) else scroller.snapTo(BOTTOM_INDEX)
+                if (animate) {
+                    scroller.animateTo(BOTTOM_INDEX)
+                } else if (!scroller.isAtBottom()) {
+                    scroller.snapTo(BOTTOM_INDEX)
+                }
             }
         }
     }
@@ -66,6 +72,9 @@ internal fun rememberChatScrollCoordinator(listState: LazyListState): ChatScroll
             object : BottomScroller {
                 override suspend fun animateTo(index: Int) = listState.animateScrollToItem(index)
                 override suspend fun snapTo(index: Int) = listState.scrollToItem(index)
+                override fun isAtBottom(): Boolean =
+                    listState.firstVisibleItemIndex == ChatScrollCoordinator.BOTTOM_INDEX &&
+                        listState.firstVisibleItemScrollOffset == 0
             },
             scope,
         )

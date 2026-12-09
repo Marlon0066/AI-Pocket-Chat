@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,8 +71,8 @@ fun DiaryEntryCard(
     pets: List<CharacterPetEntity> = emptyList(),
 ) {
     val colors = AppTheme.colors
-    val images = entry.imagePaths
-    val cardCd = diaryEntryA11yDescription(entry, commentCount, reactionCount, authorName, isOrphan)
+    val images = remember(entry.imagePathsJson) { entry.imagePaths }
+    val cardCd = diaryEntryA11yDescription(entry, commentCount, reactionCount, authorName, isOrphan, imageCount = images.size)
     val isLetter = authorName != null
     val petAuthor = if (entry.isPetDiary && !isLetter) resolveDiaryPetAuthor(entry, pets) else null
     val resolvedSurface = if (isLetter && letterSurface != null) letterSurface else surface
@@ -294,6 +295,7 @@ private fun DiaryCardPhotoBlock(images: List<String>) {
                     path = path,
                     modifier = Modifier.weight(1f).height(112.dp),
                     corner = 10.dp,
+                    targetPx = 360,
                 )
             }
         }
@@ -308,6 +310,7 @@ private fun DiaryCardPhotoBlock(images: List<String>) {
                         path = path,
                         modifier = Modifier.fillMaxWidth().height(94.dp),
                         corner = 10.dp,
+                        targetPx = 360,
                     )
                     if (index == 2 && extra > 0) {
                         Box(
@@ -418,6 +421,7 @@ internal fun diaryEntryA11yDescription(
     reactionCount: Int = 0,
     authorName: String? = null,
     isOrphan: Boolean = false,
+    imageCount: Int = entry.imagePaths.size,
 ): String {
     val date = formatDiaryDate(entry.timestamp, stringResource(R.string.diary_fmt_ymd))
     return buildList {
@@ -430,7 +434,7 @@ internal fun diaryEntryA11yDescription(
         entry.moodEmoji?.takeIf { it.isNotEmpty() }?.let { add(stringResource(R.string.a11y_diary_mood, it)) }
         entry.moodText?.takeIf { it.isNotEmpty() }?.let { add(it) }
         add(entry.content.ifEmpty { stringResource(R.string.diary_no_content) })
-        entry.imagePaths.size.takeIf { it > 0 }?.let { add(stringResource(R.string.a11y_diary_images, it)) }
+        imageCount.takeIf { it > 0 }?.let { add(stringResource(R.string.a11y_diary_images, it)) }
         if (reactionCount > 0) add(stringResource(R.string.a11y_diary_reactions, reactionCount))
         if (commentCount > 0) add(stringResource(R.string.a11y_diary_comments, commentCount))
         add(

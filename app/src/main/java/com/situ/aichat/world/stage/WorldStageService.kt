@@ -279,8 +279,19 @@ class WorldStageService @Inject constructor(
             placeId: String? = null,
         ) = WorldPresenceLine(kind, placeName, placeType, placeId, presence.cityId, cityNameOf(presence.cityId), null, null)
 
-        val staged = castOf(presence.cityId, nowMs).characters.firstOrNull { it.uuid == characterUuid }
-            ?: return line(WorldPresenceLine.Kind.IN_TOWN) // E16 演员表未命中（换城竞态）→ 退 IN_TOWN
+        val zone = WorldClock.resolveZone(state.userTimezoneId)
+        val cityPlaces = WorldCuratedCities.PLACES
+            .filter { it.cityId == presence.cityId }
+            .map { WorldStageResolver.CityPlace(it.id, it.name) }
+        val staged = stageCharacter(
+            uuid = character.uuid,
+            name = character.name,
+            avatarPath = character.avatarPath,
+            visiting = presence.cityId != character.worldHomeCityId,
+            cityPlaces = cityPlaces,
+            nowMs = nowMs,
+            zone = zone,
+        )
         return when (staged.mode) {
             StageMode.AT_PLACE -> line(
                 WorldPresenceLine.Kind.AT_PLACE,

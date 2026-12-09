@@ -1,7 +1,7 @@
 package com.situ.aichat.ui.chat
 
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -15,7 +15,7 @@ import com.situ.aichat.ui.designsystem.OnGlass
 data class BubbleStampTone(val color: Color, val halo: Color)
 
 /** 由有壁纸的消息列表 / 飞入覆盖层在外面提供；[BubbleInlineTimestamp] 读它。 */
-val LocalBubbleStampTone = staticCompositionLocalOf<BubbleStampTone?> { null }
+val LocalBubbleStampTone = compositionLocalOf<BubbleStampTone?> { null }
 
 /**
  * 壁纸中段亮度（Rec.601）低于此值 → 白字，否则 → 墨字。取白字 / 墨字对比度的交点 = 灰 126 / 255（两张脸的主字同一个

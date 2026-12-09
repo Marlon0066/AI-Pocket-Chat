@@ -8,14 +8,16 @@ import com.situ.aichat.R
 import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.data.model.AppearanceMode
+import com.situ.aichat.data.model.AutoBackupConfig
+import com.situ.aichat.notification.EconomyNotificationTier
 import com.situ.aichat.tts.TtsProviderType
 import com.situ.aichat.ui.settings.MemoryPreset
 import com.situ.aichat.ui.settings.OfflineAtmospherePreset
 import com.situ.aichat.ui.settings.labelRes
 import com.situ.aichat.ui.settings.titleRes
+import com.situ.aichat.util.DateFormatters
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** 设置主页聚合快照（只读·驱动双大卡与 15 项行尾回显·卷二 §4.2）。 */
@@ -42,7 +44,83 @@ data class SettingsHubSnapshot(
     val autoBackupEnabled: Boolean = false,
     val lastBackupAt: Long = 0L,
     val recentFailures24h: Int = 0,
-)
+    val loaded: Boolean = true,
+) {
+    companion object {
+        fun initialFrom(
+            settings: AppSettings,
+            appSkin: AppSkin,
+            appearanceMode: AppearanceMode,
+            backup: AutoBackupConfig,
+        ): SettingsHubSnapshot = fromSettings(
+            settings = settings,
+            backup = backup,
+            activeConfigLabel = null,
+            appSkin = appSkin,
+            appearanceMode = appearanceMode,
+            ttsProviderName = TtsProviderType.SYSTEM.displayName,
+            enabledWorldBookCount = 0,
+            recentFailures24h = 0,
+            loaded = false,
+        )
+
+        fun fromSettings(
+            settings: AppSettings,
+            backup: AutoBackupConfig,
+            activeConfigLabel: String?,
+            appSkin: AppSkin,
+            appearanceMode: AppearanceMode,
+            ttsProviderName: String,
+            enabledWorldBookCount: Int,
+            recentFailures24h: Int,
+            loaded: Boolean = true,
+        ): SettingsHubSnapshot {
+            val activeNotifCategories = listOf(
+                settings.notificationsEnabled,
+                settings.worldSystemEnabled && settings.notificationsEnabled &&
+                    settings.worldNotificationTier != AppSettings.WORLD_NOTIFICATION_SILENT,
+                settings.economyNotificationTier != EconomyNotificationTier.OFF.raw,
+                settings.milestoneNotificationEnabled,
+                settings.momentNewPostNotificationEnabled || settings.notifMomentInteractionEnabled,
+                settings.notifStoryFinishedEnabled,
+                settings.notifMeetingReminderEnabled,
+                settings.notifRedPacketExpiringEnabled,
+            ).count { it }
+            val companionActiveCount = listOf(
+                settings.growthSystemEnabled,
+                settings.scheduleSystemEnabled,
+                settings.petSystemEnabled,
+                settings.currencySystemEnabled,
+                settings.calendarIntegrationEnabled,
+                settings.worldSystemEnabled,
+            ).count { it }
+            return SettingsHubSnapshot(
+                activeConfigLabel = activeConfigLabel,
+                appSkin = appSkin,
+                appearanceMode = appearanceMode,
+                replySegmentRange = settings.sanitizedReplySegmentRange,
+                stickersEnabled = settings.characterCanSendStickersEnabled,
+                ttsProviderName = ttsProviderName,
+                offlineAtmosphere = OfflineAtmospherePreset.fromSettings(settings),
+                memoryPreset = MemoryPreset.detectOrNull(settings),
+                enabledWorldBookCount = enabledWorldBookCount,
+                companionActiveCount = companionActiveCount,
+                worldSystemEnabled = settings.worldSystemEnabled,
+                worldVividnessTier = settings.worldVividnessTier,
+                diaryAutoEnabled = settings.diaryAutoGenerateEnabled,
+                diaryAutoTime = settings.diaryAutoGenerateTime,
+                momentAutoPostFrequency = settings.momentAutoPostFrequency,
+                storyTemperature = settings.sanitizedStoryCreationTemperature,
+                notificationsEnabled = settings.notificationsEnabled,
+                activeNotifCategoryCount = activeNotifCategories.takeIf { it > 0 },
+                autoBackupEnabled = backup.enabled,
+                lastBackupAt = backup.lastBackupAt,
+                recentFailures24h = recentFailures24h,
+                loaded = loaded,
+            )
+        }
+    }
+}
 
 /** 纯逻辑映射出的行尾回显描述：资源串或字面量 + 可选警示色标记。 */
 @Immutable
@@ -67,7 +145,7 @@ internal fun formatBackupDate(
     zoneId: ZoneId = ZoneId.systemDefault(),
 ): String {
     val pattern = if (locale.language == "zh") "M月d日" else "MMM d"
-    return Instant.ofEpochMilli(epochMillis).atZone(zoneId).format(DateTimeFormatter.ofPattern(pattern, locale))
+    return Instant.ofEpochMilli(epochMillis).atZone(zoneId).format(DateFormatters.cachedFormatter(pattern, locale))
 }
 
 /**
@@ -83,10 +161,10 @@ fun trailingValueFor(
     skinLabel: (AppSkin) -> String = { "" },
     modeLabel: (AppearanceMode) -> String = { "" },
 ): SettingsHubTrailingValue? = when (entry) {
-    SettingsHubEntry.AI_SERVICE -> if (snapshot.activeConfigLabel != null) {
-        SettingsHubTrailingValue(literalText = snapshot.activeConfigLabel)
-    } else {
-        SettingsHubTrailingValue(textRes = R.string.settings_api_not_configured, warning = true)
+    SettingsHubEntry.AI_SERVICE -> when {
+        snapshot.activeConfigLabel != null -> SettingsHubTrailingValue(literalText = snapshot.activeConfigLabel)
+        !snapshot.loaded -> null
+        else -> SettingsHubTrailingValue(textRes = R.string.settings_api_not_configured, warning = true)
     }
     SettingsHubEntry.APPEARANCE -> {
         val left = skinLabel(snapshot.appSkin)

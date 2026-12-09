@@ -36,6 +36,7 @@ internal fun rememberMessageRowA11yActions(
      * [rememberCoroutineScope]，此刻在飞的剪贴板写入会被静默吞掉。恒调用 = scope 生命周期与行等长。
      */
     eligible: Boolean,
+    canQuoteOverride: Boolean? = null,
 ): List<CustomAccessibilityAction> {
     val clipboard = LocalClipboard.current
     val copyScope = rememberCoroutineScope()
@@ -47,7 +48,7 @@ internal fun rememberMessageRowA11yActions(
     // 与「STT 还没回来的语音」都会随后**沿用同一 uuid 原地变身**成真消息，判据要跟着正文走才不会停在旧答案。
     // 故提到外面每帧现算、并进 key（布尔极少翻转，不会引发原先担心的逐帧重建；每帧代价=几次串比较，
     // 右滑那条路本就在付）。
-    val canQuote = messageCanBeQuoted(message)
+    val canQuote = canQuoteOverride ?: messageCanBeQuoted(message)
     return remember(message.messageUUID, canRegenerate, actions, canQuote) {
         immersiveMenuActions(
             isUser,

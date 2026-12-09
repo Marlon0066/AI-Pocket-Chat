@@ -80,6 +80,7 @@ fun DiaryListScreen(
     viewModel: DiaryViewModel = hiltViewModel(),
 ) {
     val entries by viewModel.entries.collectAsStateWithLifecycle()
+    val entriesLoaded by viewModel.entriesLoaded.collectAsStateWithLifecycle()
     val apiMissing by viewModel.apiMissing.collectAsStateWithLifecycle()
     val charactersByUuid by viewModel.charactersByUuid.collectAsStateWithLifecycle()
     val pets by viewModel.pets.collectAsStateWithLifecycle()
@@ -163,7 +164,9 @@ fun DiaryListScreen(
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             if (apiMissing) ApiMissingBanner()
-            if (entries.isEmpty()) {
+            if (entries.isEmpty() && !entriesLoaded) {
+                // 首帧 Room 尚未发射：保持页底空白，防空态插画闪烁
+            } else if (entries.isEmpty()) {
                 // 一篇都没有：不出筛选条，直接引导写第一篇。
                 DiaryEmptyState { AppButton(onClick = onCompose, style = AppButtonStyle.Primary) { Text(stringResource(R.string.diary_empty_action)) } }
             } else {

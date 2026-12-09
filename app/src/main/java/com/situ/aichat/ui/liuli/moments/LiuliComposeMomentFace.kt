@@ -47,10 +47,8 @@ import com.situ.aichat.ui.liuli.designsystem.LiuliShapes
 import com.situ.aichat.ui.liuli.designsystem.LiuliSheetShell
 import com.situ.aichat.ui.liuli.designsystem.LiuliSnackbarHost
 import com.situ.aichat.ui.liuli.designsystem.rememberLiuliInstantSheetState
-import com.situ.aichat.ui.liuli.glass.LiuliGlassEngine
 import com.situ.aichat.ui.liuli.glass.LiuliGlassHost
 import com.situ.aichat.ui.liuli.glass.LiuliGlassRole
-import com.situ.aichat.ui.liuli.glass.currentLiuliGlassEngine
 import com.situ.aichat.ui.liuli.glass.liuliGlassElevation
 import com.situ.aichat.ui.liuli.glass.liuliGlass
 import com.situ.aichat.ui.liuli.page.LiuliFloatingBar
@@ -111,8 +109,8 @@ internal object LiuliComposeMomentFace : ComposeMomentFace {
     @Composable
     override fun Sheet(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
         val dark = LocalIsDarkTheme.current
-        // 整屏玻璃伸出屏外（PITFALLS §2 #24·照卷六·三·下甲 R1 锁屏层写法）：左右 / 底伸出，顶边是纸面上沿不伸；自研毛玻璃档不伸。
-        val overscan = if (currentLiuliGlassEngine() == LiuliGlassEngine.FROSTED_BLUR) 0.dp else SCROLL_EDGE_OVERSCAN
+        // 整屏玻璃伸出屏外（PITFALLS §2 #24·照卷六·三·下甲 R1 锁屏层写法）：左右 / 底伸出，顶边是纸面上沿不伸。
+        val overscan = SCROLL_EDGE_OVERSCAN
         Box(modifier) {
             // 屏上圆角（复核 R1·§11 O-4）：伸出后 38dp 顶角大半落在屏外，外面再按纸面形状裁一刀，屏上仍是设计稿的圆角纸面；
             // 玻璃自带的投影随之被裁，这里按屏上形状补回同一档投影（投影在不透明的玻璃底下，只露出顶沿之上那一圈）。

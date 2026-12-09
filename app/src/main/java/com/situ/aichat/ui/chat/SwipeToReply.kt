@@ -1,22 +1,23 @@
 package com.situ.aichat.ui.chat
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import com.situ.aichat.ui.designsystem.AppActionIcons
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -32,6 +33,13 @@ import kotlin.math.roundToInt
 private val SWIPE_MAX = 80.dp        // 1:1 iOS maxOffset：气泡右移上限。
 private val SWIPE_THRESHOLD = 60.dp  // 1:1 iOS threshold：越此距离触发引用 + 触觉。
 private val SWIPE_REVEAL = 4.dp      // 越此距离才显回弹箭头。
+
+// 1:1 iOS .spring(duration:0.3, bounce:0.1)。
+private val SwipeSpringBack = spring<Float>(
+    dampingRatio = Spring.DampingRatioLowBouncy,
+    stiffness = Spring.StiffnessMediumLow,
+)
+private val SwipeArrowScaleSpring = spring<Float>(stiffness = Spring.StiffnessMedium)
 
 /**
  * chat-ui-4 右滑引用（行为 1:1 iOS SwipeToReplyModifier）：在气泡上右滑 0~80dp，越 60dp 阈值触发（松手后）
@@ -64,33 +72,12 @@ fun SwipeToReplyBox(
     val maxPx = with(density) { SWIPE_MAX.toPx() }
     val thresholdPx = with(density) { SWIPE_THRESHOLD.toPx() }
     val revealPx = with(density) { SWIPE_REVEAL.toPx() }
-    var hasTriggeredHaptic by remember { mutableStateOf(false) }
-    // 1:1 iOS .spring(duration:0.3, bounce:0.1)。
-    val springBack = spring<Float>(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)
+    val showArrow by remember(revealPx) { derivedStateOf { offsetX.value > revealPx } }
 
     Box {
         // 回弹箭头藏在气泡左缘后，气泡右滑露出；越阈值从 0.85→1.15「弹大」+ 随位移渐显（1:1 iOS overlay leading）。
-        val progress = (offsetX.value / thresholdPx).coerceIn(0f, 1f)
-        val arrowScale by animateFloatAsState(
-            targetValue = if (offsetX.value >= thresholdPx) 1.15f else 0.85f,
-            animationSpec = spring(stiffness = Spring.StiffnessMedium),
-            label = "swipeReplyArrowScale",
-        )
-        if (offsetX.value > revealPx) {
-            Icon(
-                AppActionIcons.Reply,
-                contentDescription = null,
-                tint = if (offsetX.value >= thresholdPx) AppTheme.colors.accent.primary else AppTheme.colors.text.tertiary,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = 4.dp)
-                    .size(20.dp)
-                    .graphicsLayer {
-                        scaleX = arrowScale
-                        scaleY = arrowScale
-                        alpha = progress
-                    },
-            )
+        if (showArrow) {
+            SwipeReplyArrow(offsetX = offsetX, thresholdPx = thresholdPx)
         }
         Box(
             modifier = Modifier
@@ -98,6 +85,7 @@ fun SwipeToReplyBox(
                 // enabled 作 pointerInput key：翻转时重启手势协程——禁用态不装手势（结构不变只关交互）。
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
+                    var hasTriggeredHaptic = false
                     detectHorizontalDragGestures(
                         onDragStart = { hasTriggeredHaptic = false },
                         onDragEnd = {
@@ -105,11 +93,11 @@ fun SwipeToReplyBox(
                                 haptics.light() // 落定（双段之二）
                                 onTriggered()
                             }
-                            scope.launch { offsetX.animateTo(0f, springBack) }
+                            scope.launch { offsetX.animateTo(0f, SwipeSpringBack) }
                             hasTriggeredHaptic = false
                         },
                         onDragCancel = {
-                            scope.launch { offsetX.animateTo(0f, springBack) }
+                            scope.launch { offsetX.animateTo(0f, SwipeSpringBack) }
                             hasTriggeredHaptic = false
                         },
                     ) { change, dragAmount ->
@@ -127,4 +115,31 @@ fun SwipeToReplyBox(
             content()
         }
     }
+}
+
+@Composable
+private fun BoxScope.SwipeReplyArrow(
+    offsetX: Animatable<Float, AnimationVector1D>,
+    thresholdPx: Float,
+) {
+    val reachedThreshold by remember(thresholdPx) { derivedStateOf { offsetX.value >= thresholdPx } }
+    val arrowScale by animateFloatAsState(
+        targetValue = if (reachedThreshold) 1.15f else 0.85f,
+        animationSpec = SwipeArrowScaleSpring,
+        label = "swipeReplyArrowScale",
+    )
+    Icon(
+        AppActionIcons.Reply,
+        contentDescription = null,
+        tint = if (reachedThreshold) AppTheme.colors.accent.primary else AppTheme.colors.text.tertiary,
+        modifier = Modifier
+            .align(Alignment.CenterStart)
+            .padding(start = 4.dp)
+            .size(20.dp)
+            .graphicsLayer {
+                scaleX = arrowScale
+                scaleY = arrowScale
+                alpha = (offsetX.value / thresholdPx).coerceIn(0f, 1f)
+            },
+    )
 }

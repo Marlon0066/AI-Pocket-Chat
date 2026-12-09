@@ -98,10 +98,13 @@ class PerfChecklistTest {
     fun `帧样本按场景分别计入_别的场景不顶数`() {
         val samples = listOf(
             frames(PerfScenes.WORLD_CONTINENT), frames(PerfScenes.STORY_READER),
-            frames(PerfScenes.MEMORY_STARFIELD),
+            frames(PerfScenes.MEMORY_STARFIELD), frames(PerfScenes.CHAT),
         )
 
-        val items = evaluate(samples)
+        val list = PerfChecklist.evaluate(samples)
+        assertEquals("新增 chat 帧探针不改变既定 6 项清单", 6, list.size)
+        assertEquals(listOf(3, 10, 1, 1, 1, 1), list.map { it.required })
+        val items = list.associateBy { it.label }
 
         assertEquals("星球屏没停过就是 0", 0, items.getValue(PerfChecklist.ID_WORLD).collected)
         assertEquals("没打过电话就是 0", 0, items.getValue(PerfChecklist.ID_CALL).collected)

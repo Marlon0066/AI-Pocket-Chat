@@ -149,6 +149,8 @@ class BackupImporter @Inject constructor(
             onSuccess = { (chars, msgs) ->
                 // 事务已提交：删旧头像/旧壁纸/旧聊天媒体 + 写提示词模块覆盖（均为事务外副作用，提交后再做才安全）。
                 overwriteMediaCollector.deleteCollected(oldMedia)
+                com.situ.aichat.ui.chat.ChatEntrySnapshotCache.evictAll()
+                com.situ.aichat.ui.character.CharacterProfileSnapshotCache.evictAll()
                 applyPromptModuleOverrides(characters)
                 // 成长原型校准（图纸 §3.3 入口③）：导入已成功，校准失败不改判导入结果（下次词表升级仍自愈）。
                 runCatching { archetypeCalibrator.recalibrateAll("backup-import") }
@@ -366,6 +368,8 @@ class BackupImporter @Inject constructor(
         outcome.fold(
             onSuccess = { c ->
                 overwriteMediaCollector.deleteCollected(oldMedia)
+                com.situ.aichat.ui.chat.ChatEntrySnapshotCache.evictAll()
+                com.situ.aichat.ui.character.CharacterProfileSnapshotCache.evictAll()
                 // 全局设置恢复（DataStore，非 Room 事务；提交成功后做）。新 zip 带 appSettings → 整体覆盖式恢复
                 // （含三块提示词模块 JSON，故无需再 merge 每角色覆盖）；无 appSettings 的备份回退旧的逐角色 merge。
                 val settings = pkg.appSettings

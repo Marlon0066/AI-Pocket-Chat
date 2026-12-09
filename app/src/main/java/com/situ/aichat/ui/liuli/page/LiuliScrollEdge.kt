@@ -5,13 +5,11 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -37,8 +35,6 @@ internal const val SCROLL_EDGE_MID_ALPHA = 0.35f
 /** Haze 路径的遮挡色最浓处（屏顶）：浅 = 白 40%、深 = DuskBase 50%（卷四复核 R1·用户附图的淡提白）。 */
 internal const val SCROLL_EDGE_WASH_LIGHT = 0.40f
 internal const val SCROLL_EDGE_WASH_DARK = 0.50f
-/** Haze 路径的保险渐隐从渐隐段的这个比例处开始（此处模糊半径已不到 2.5dp，淡出看不出叠影）。 */
-internal const val SCROLL_EDGE_SAFETY_FROM = 0.6f
 
 /**
  * 遮罩四个停点（纯函数·T1）：[overscanPx] 为带子在屏外的上沿高度，[statusBarPx] 为状态栏高（底带时为导航栏），[heightPx] 为带子总高。
@@ -58,15 +54,6 @@ internal fun liuliScrollEdgeWashStops(overscanPx: Float, statusBarPx: Float, hei
     val solid = (overscanPx + statusBarPx) / heightPx
     val mid = solid + (1f - solid) * 0.5f
     return listOf(0f to top, solid to top * 0.75f, mid to top * 0.25f, 1f to 0f)
-}
-
-/**
- * Haze 路径的保险渐隐（纯函数·T1）：渐隐段前 [SCROLL_EDGE_SAFETY_FROM] 全实，其后到带底淡到 0。正常时模糊到带底已归零、
- * 这层看不出；万一 Haze 退回整片匀糊，带底也不会出现硬边。
- */
-internal fun liuliScrollEdgeSafetyStops(overscanPx: Float, statusBarPx: Float, heightPx: Float): List<Pair<Float, Float>> {
-    val solid = (overscanPx + statusBarPx) / heightPx
-    return listOf(0f to 1f, (solid + (1f - solid) * SCROLL_EDGE_SAFETY_FROM) to 1f, 1f to 0f)
 }
 
 /** 屏顶带的停点翻成屏底带：位置 p → 1 − p 再倒序（纯函数·T1）。 */
@@ -102,7 +89,7 @@ internal fun BoxScope.LiuliTopScrollEdge(
 ) {
     val dark = LocalIsDarkTheme.current
     val engine = currentLiuliGlassEngine()
-    val overscan = if (engine == LiuliGlassEngine.FROSTED_BLUR) 0.dp else SCROLL_EDGE_OVERSCAN
+    val overscan = SCROLL_EDGE_OVERSCAN
     val density = LocalDensity.current
     val overscanPx = with(density) { overscan.toPx() }
     val statusBarPx = with(density) { statusBarTop.toPx() }
@@ -117,36 +104,17 @@ internal fun BoxScope.LiuliTopScrollEdge(
             val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth + over * 2, height))
             layout(constraints.maxWidth, height - over) { placeable.place(-over, -over) }
         }
-        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-    val washLayer = Modifier.drawBehind {
-        val stops = liuliScrollEdgeWashStops(overscanPx, statusBarPx, size.height, washTop)
-        drawRect(Brush.verticalGradient(*stops.map { (p, a) -> p to washColor.copy(alpha = a) }.toTypedArray()))
-    }
+    val washLayer = Modifier.scrollEdgeWash(overscanPx, statusBarPx, washColor, washTop, mirrored = false)
     when (engine) {
         LiuliGlassEngine.HAZE -> Box(
             band
-                .drawWithContent {
-                    drawContent()
-                    drawEdgeMask(liuliScrollEdgeSafetyStops(overscanPx, statusBarPx, size.height))
-                }
-                .liuliEdgeBlur(fadeFromPx = overscanPx, fadeToPx = heightPx)
-                .then(washLayer),
-        )
-        LiuliGlassEngine.FROSTED_BLUR -> Box(
-            band
-                .drawWithContent {
-                    drawContent()
-                    drawEdgeMask(liuliScrollEdgeStops(overscanPx, statusBarPx, size.height))
-                }
                 .liuliEdgeBlur(fadeFromPx = overscanPx, fadeToPx = heightPx)
                 .then(washLayer),
         )
         LiuliGlassEngine.TINT_ONLY -> Box(
             band
-                .drawWithContent {
-                    drawContent()
-                    drawEdgeMask(liuliScrollEdgeStops(overscanPx, statusBarPx, size.height))
-                }
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .scrollEdgeMask(overscanPx, statusBarPx, mirrored = false)
                 .liuliGlass(LiuliShapes.rect, dark = dark, role = LiuliGlassRole.Panel),
         )
     }
@@ -166,7 +134,7 @@ internal fun BoxScope.LiuliBottomScrollEdge(
 ) {
     val dark = LocalIsDarkTheme.current
     val engine = currentLiuliGlassEngine()
-    val overscan = if (engine == LiuliGlassEngine.FROSTED_BLUR) 0.dp else SCROLL_EDGE_OVERSCAN
+    val overscan = SCROLL_EDGE_OVERSCAN
     val density = LocalDensity.current
     val overscanPx = with(density) { overscan.toPx() }
     val navPx = with(density) { navBarBottom.toPx() }
@@ -181,45 +149,47 @@ internal fun BoxScope.LiuliBottomScrollEdge(
             val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth + over * 2, height))
             layout(constraints.maxWidth, height - over) { placeable.place(-over, 0) }
         }
-        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-    val washLayer = Modifier.drawBehind {
-        val stops = liuliScrollEdgeWashStops(overscanPx, navPx, size.height, washTop).mirroredEdgeStops()
-        drawRect(Brush.verticalGradient(*stops.map { (p, a) -> p to washColor.copy(alpha = a) }.toTypedArray()))
-    }
+    val washLayer = Modifier.scrollEdgeWash(overscanPx, navPx, washColor, washTop, mirrored = true)
     when (engine) {
         LiuliGlassEngine.HAZE -> Box(
             band
-                .drawWithContent {
-                    drawContent()
-                    drawEdgeMask(liuliScrollEdgeSafetyStops(overscanPx, navPx, size.height).mirroredEdgeStops())
-                }
-                .liuliEdgeBlur(fadeFromPx = 0f, fadeToPx = visiblePx, blurAtEnd = true)
-                .then(washLayer),
-        )
-        LiuliGlassEngine.FROSTED_BLUR -> Box(
-            band
-                .drawWithContent {
-                    drawContent()
-                    drawEdgeMask(liuliScrollEdgeStops(overscanPx, navPx, size.height).mirroredEdgeStops())
-                }
                 .liuliEdgeBlur(fadeFromPx = 0f, fadeToPx = visiblePx, blurAtEnd = true)
                 .then(washLayer),
         )
         LiuliGlassEngine.TINT_ONLY -> Box(
             band
-                .drawWithContent {
-                    drawContent()
-                    drawEdgeMask(liuliScrollEdgeStops(overscanPx, navPx, size.height).mirroredEdgeStops())
-                }
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .scrollEdgeMask(overscanPx, navPx, mirrored = true)
                 .liuliGlass(LiuliShapes.rect, dark = dark, role = LiuliGlassRole.Panel),
         )
     }
 }
 
-/** 按停点把已画内容的不透明度乘上一道竖向渐变（DstIn）。 */
-private fun DrawScope.drawEdgeMask(stops: List<Pair<Float, Float>>) {
-    drawRect(
-        brush = Brush.verticalGradient(*stops.map { (p, a) -> p to Color.Black.copy(alpha = a) }.toTypedArray()),
-        blendMode = BlendMode.DstIn,
-    )
+/** 缓存遮挡色竖向渐变画刷，避免每帧分配 List/Array/Brush。 */
+private fun Modifier.scrollEdgeWash(
+    overscanPx: Float,
+    insetPx: Float,
+    washColor: Color,
+    washTop: Float,
+    mirrored: Boolean,
+): Modifier = drawWithCache {
+    val raw = liuliScrollEdgeWashStops(overscanPx, insetPx, size.height, washTop)
+    val stops = if (mirrored) raw.mirroredEdgeStops() else raw
+    val brush = Brush.verticalGradient(*stops.map { (p, a) -> p to washColor.copy(alpha = a) }.toTypedArray())
+    onDrawBehind { drawRect(brush) }
+}
+
+/** 缓存 DstIn 渐隐遮罩画刷（仅 TINT_ONLY 路径）。 */
+private fun Modifier.scrollEdgeMask(
+    overscanPx: Float,
+    insetPx: Float,
+    mirrored: Boolean,
+): Modifier = drawWithCache {
+    val raw = liuliScrollEdgeStops(overscanPx, insetPx, size.height)
+    val stops = if (mirrored) raw.mirroredEdgeStops() else raw
+    val brush = Brush.verticalGradient(*stops.map { (p, a) -> p to Color.Black.copy(alpha = a) }.toTypedArray())
+    onDrawWithContent {
+        drawContent()
+        drawRect(brush = brush, blendMode = BlendMode.DstIn)
+    }
 }

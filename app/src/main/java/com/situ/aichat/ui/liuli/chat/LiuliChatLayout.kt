@@ -47,6 +47,7 @@ import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.data.model.affectField
 import com.situ.aichat.prompt.growth.AffectMoodBridge
 import com.situ.aichat.prompt.growth.AffectMoodTone
+import com.situ.aichat.ui.chat.ChatImeMotionState
 import com.situ.aichat.ui.chat.MessagePreviewText
 import com.situ.aichat.ui.chat.ChatViewModel
 import com.situ.aichat.ui.chat.ChatWallpaper
@@ -96,9 +97,12 @@ internal fun LiuliChatLayout(
     onOpenWorldAt: (String) -> Unit,
     pet: CharacterPetEntity? = null,
     onOpenPet: (() -> Unit)? = null,
+    entrySettled: Boolean = true,
 ) {
-    val characterName = character?.name?.takeIf { it.isNotBlank() } ?: conversation?.title.orEmpty()
-    val avatarPath = character?.avatarPath
+    val characterName = character?.name?.takeIf { it.isNotBlank() }
+        ?: conversation?.title?.takeIf { it.isNotBlank() }
+        ?: viewModel.initialHeaderName
+    val avatarPath = character?.avatarPath ?: if (character == null) viewModel.initialHeaderAvatarPath else null
     // B2 照抄：会话与角色都未就绪 = 加载中（conversation 非空即可判定）。
     val headerLoading = conversation == null && character == null
     val characterUuid = conversation?.characterUuid
@@ -118,14 +122,20 @@ internal fun LiuliChatLayout(
     }
     val voiceProgressProvider = remember { { playbackState.value.progress } }
 
-    // A-6：副标「此刻」= UI 侧纯派生（VM 零改 / 数据零新增）。在本层算——`userProfile` / `appSettings`
-    // 两流已经在这里收集过一次，挪到 `LiuliChatScreen` 会变成两处收集（图纸 §2.2 二选一，见 §11 D-7）。
+    // A-6：副标「此刻」与情绪场色族共享单一 60 秒心跳协程（VM 零改 / 数据零新增）。
+    var minuteTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(60_000L); minuteTick++ } }
     val innerStateLine = rememberLiuliInnerStateLine(
         character = character,
         userNickname = userProfile?.nickname,
         growthEnabled = appSettings.growthSystemEnabled,
+        minuteTick = minuteTick,
     )
-    val affectTone = rememberLiuliAffectTone(character = character, growthEnabled = appSettings.growthSystemEnabled)
+    val affectTone = rememberLiuliAffectTone(
+        character = character,
+        growthEnabled = appSettings.growthSystemEnabled,
+        minuteTick = minuteTick,
+    )
     val userName = userProfile?.nickname.orEmpty()
     val userAvatarPath = userProfile?.avatarPath
 
@@ -145,16 +155,16 @@ internal fun LiuliChatLayout(
     val imeAboveNavPx: () -> Int = remember(imeMotion, density) { { imeMotion.imeAboveNavPx(density) } }
     // 复核 R1 🔴-1：输入区是 overlay 浮件，不占列表区高度——它长高（引用条 / 日历卡 / 草稿条 / 多行输入）时
     // 列表底留白、回底钮、snackbar 必须一起让位，否则盖住最新一条气泡。实测高（不含导航栏）经 onSizeChanged 回流，
-    // 首帧初值取默认 56dp 免跳。
+    // 首帧初值按子件各自取整求和（460dpi 下 44dp+12dp = 127+35 = 162px，避免合成 56dp=161px 的 1px 抖动）。
     var inputOverlayHeightPx by remember {
-        mutableIntStateOf(with(density) { LiuliChatGeometry.inputOverlayDefaultHeight.roundToPx() })
+        mutableIntStateOf(with(density) { LiuliChatGeometry.inputPieceSize.roundToPx() + LiuliChatGeometry.inputBottom.roundToPx() })
     }
     val inputOverlayHeight = with(density) { inputOverlayHeightPx.toDp() }
     val listBottomPadding = LiuliChatGeometry.listBottomPadding(inputOverlayHeight) + navBarBottom
     val topChromeClearancePx = with(density) { LiuliChatGeometry.chromeBottom(statusBarTop, hasWorldPill).roundToPx() }
 
     Box(Modifier.fillMaxSize()) {
-        ProvideLiuliGlassMotion(inMotion = imeMotion.isAnimatingState.value) {
+        ChatImeGlassMotionHost(imeMotion) {
         LiuliGlassHost(
             modifier = Modifier.fillMaxSize(),
             state = session.glassHost,
@@ -167,6 +177,7 @@ internal fun LiuliChatLayout(
                         peeked = wallpaperPeeked,
                         modifier = Modifier.fillMaxSize(),
                         affectTone = affectTone,
+                        moodReady = character != null || (conversation != null && (!appSettings.growthSystemEnabled || entrySettled)),
                     )
                 }
                 // 卷三 V1 照抄：旗标翻 false 后幕布多活 450ms（delay 250）渐掀；进入方向 None。
@@ -252,7 +263,14 @@ internal fun LiuliChatLayout(
                                     affectTone = affectTone,
                                 )
                             } else {
-                                val customStickers by viewModel.customStickers.collectAsStateWithLifecycle()
+                                val hasStickerMessages = remember(messages) {
+                                    messages.any { com.situ.aichat.sticker.StickerTagParser.containsStickerTag(it.content) }
+                                }
+                                val customStickers by if (hasStickerMessages) {
+                                    viewModel.customStickers.collectAsStateWithLifecycle()
+                                } else {
+                                    remember { androidx.compose.runtime.mutableStateOf(emptyList()) }
+                                }
                                 CompositionLocalProvider(LocalBubbleStampTone provides stampTone) {
                                     LiuliChatList(
                                         listState = session.listState,
@@ -300,6 +318,7 @@ internal fun LiuliChatLayout(
                             hasWorldPill = hasWorldPill,
                             reduceMotion = reduceMotion,
                             onOpenPromises = onOpenPromises,
+                            entrySettled = entrySettled,
                         )
                 }
             },
@@ -389,12 +408,21 @@ internal fun LiuliChatLayout(
     }
 }
 
-/** 琉璃心情环/柔光背景的实时情绪场色族（纯派生·60s 心跳与 rememberLiuliInnerStateLine 同周期，VM 零改）。 */
+/** 隔离 imeMotion.isAnimatingState.value 读取，避免键盘升降触发整棵 LiuliChatLayout 重组。 */
 @Composable
-private fun rememberLiuliAffectTone(character: CharacterEntity?, growthEnabled: Boolean): AffectMoodTone? {
-    var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { delay(60_000L); tick++ } }
-    return remember(character, growthEnabled, tick) {
-        character?.let { AffectMoodBridge.moodTone(it.affectField, System.currentTimeMillis(), ZoneId.systemDefault(), growthEnabled) }
-    }
+private fun ChatImeGlassMotionHost(
+    imeMotion: ChatImeMotionState,
+    content: @Composable () -> Unit,
+) {
+    ProvideLiuliGlassMotion(inMotion = imeMotion.isAnimatingState.value, content = content)
+}
+
+/** 琉璃心情环/柔光背景的实时情绪场色族（纯派生·与 rememberLiuliInnerStateLine 共享外层 60s 心跳，VM 零改）。 */
+@Composable
+private fun rememberLiuliAffectTone(
+    character: CharacterEntity?,
+    growthEnabled: Boolean,
+    minuteTick: Int,
+): AffectMoodTone? = remember(character, growthEnabled, minuteTick) {
+    character?.let { AffectMoodBridge.moodTone(it.affectField, System.currentTimeMillis(), ZoneId.systemDefault(), growthEnabled) }
 }

@@ -302,7 +302,7 @@ private fun ComposeGridTile(
                 }
             },
     ) {
-        MomentImage(path = path, contentDescription = "", modifier = Modifier.matchParentSize(), corner = corner)
+        MomentImage(path = path, contentDescription = "", modifier = Modifier.matchParentSize(), corner = corner, targetPx = 360)
         Box(Modifier.matchParentSize().then(rim))
         ComposeGridRemoveButton(onClick = { onRemove(path) }, modifier = Modifier.align(Alignment.TopEnd))
     }

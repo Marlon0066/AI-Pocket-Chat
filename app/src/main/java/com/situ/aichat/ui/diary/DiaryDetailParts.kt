@@ -163,7 +163,7 @@ internal fun DiaryDetailImageGrid(images: List<String>) {
         1 -> DiaryPolaroidPreview(path = images[0], imageHeight = 220.dp)
         2 -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             images.forEach { path ->
-                DiaryThumbnail(path, modifier = Modifier.weight(1f).aspectRatio(1f), corner = 14.dp)
+                DiaryThumbnail(path, modifier = Modifier.weight(1f).aspectRatio(1f), corner = 14.dp, targetPx = 360)
             }
         }
         3 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -171,17 +171,18 @@ internal fun DiaryDetailImageGrid(images: List<String>) {
                 images[0],
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f),
                 corner = 14.dp,
+                targetPx = 720,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                DiaryThumbnail(images[1], modifier = Modifier.weight(1f).aspectRatio(1f), corner = 14.dp)
-                DiaryThumbnail(images[2], modifier = Modifier.weight(1f).aspectRatio(1f), corner = 14.dp)
+                DiaryThumbnail(images[1], modifier = Modifier.weight(1f).aspectRatio(1f), corner = 14.dp, targetPx = 360)
+                DiaryThumbnail(images[2], modifier = Modifier.weight(1f).aspectRatio(1f), corner = 14.dp, targetPx = 360)
             }
         }
         else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             images.chunked(3).forEach { rowImages ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     rowImages.forEach { path ->
-                        DiaryThumbnail(path, modifier = Modifier.weight(1f).aspectRatio(1f), corner = 12.dp)
+                        DiaryThumbnail(path, modifier = Modifier.weight(1f).aspectRatio(1f), corner = 12.dp, targetPx = 360)
                     }
                     repeat(3 - rowImages.size) { Spacer(Modifier.weight(1f)) }
                 }

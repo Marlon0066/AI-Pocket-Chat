@@ -213,15 +213,22 @@ internal fun AssistantTextBubble(
     onDoubleClick: (() -> Unit)? = null,
     /** 琉璃 2.0 卷三（加法零回归·null = 原样 `Text`）：正文槽（琉璃长文折叠）；引用块仍由本件画在它之上。 */
     body: (@Composable () -> Unit)? = null,
+    /** 允许非变身历史气泡附带尺寸动画（琉璃仅对候选长文传 `true`）。 */
+    allowResizeAnimation: Boolean = false,
 ) {
     val colors = AppTheme.colors
     val reduceMotion = rememberReduceMotion()
-    // 变身进度 0(三点)→1(正文)：单值驱动两层交叉淡入 + 三点 0.94 缩放；历史消息首组合 revealed=true → 初值即 1。
-    val morph by animateFloatAsState(
-        targetValue = if (revealed) 1f else 0f,
-        animationSpec = if (reduceMotion) snap() else AppMotion.gentleSpring(),
-        label = "bubbleMorph",
-    )
+    // 仅从占位态起跑的气泡需要变身动画；历史消息首组合即 revealed=true，跳过 animateFloatAsState 省掉闲置协程与 Channel。
+    val startedUnrevealed = remember { !revealed }
+    val morph = if (startedUnrevealed) {
+        animateFloatAsState(
+            targetValue = if (revealed) 1f else 0f,
+            animationSpec = if (reduceMotion) snap() else AppMotion.gentleSpring(),
+            label = "bubbleMorph",
+        ).value
+    } else {
+        1f
+    }
     Box(
         modifier = Modifier
             .widthIn(max = maxWidth)
@@ -235,8 +242,13 @@ internal fun AssistantTextBubble(
     ) {
         // 尺寸容器：正文一进组合即参与测量（Box=max 子尺寸），animateContentSize 把高度/宽度差抹成平滑长高；
         // 外层 clip(shape) 使内容随气泡长出而显露（=旧 SizeTransform clip=true 观感）。
+        val resizeModifier = if (startedUnrevealed || allowResizeAnimation) {
+            Modifier.animateContentSize(if (reduceMotion) snap() else AppMotion.gentleSpring())
+        } else {
+            Modifier
+        }
         Box(
-            modifier = Modifier.animateContentSize(if (reduceMotion) snap() else AppMotion.gentleSpring()),
+            modifier = resizeModifier,
             contentAlignment = Alignment.CenterStart,
         ) {
             if (revealed) {

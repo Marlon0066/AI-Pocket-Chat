@@ -142,15 +142,14 @@ class AppViewModel @Inject constructor(
         .map { !it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** 根部主题外观（脸 + 深浅模式 + 动态取色 + 玻璃档，11.4a）。初值=默认（跟随系统+默认琉璃+通透）；splashReady 等偏好读完才放首帧 → 无首帧闪烁。 */
+    /** 根部主题外观（脸 + 深浅模式 + 动态取色，11.4a）。初值=默认（跟随系统+默认琉璃）；splashReady 等偏好读完才放首帧 → 无首帧闪烁。 */
     val appearance: StateFlow<AppearanceState> =
         combine(
             settings.appearanceMode,
             settings.useDynamicColor,
             settings.appSkin,
-            settings.glassTier,
-        ) { mode, dynamic, skin, tier ->
-            AppearanceState(mode, dynamic, skin, tier)
+        ) { mode, dynamic, skin ->
+            AppearanceState(mode, dynamic, skin)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppearanceState.DEFAULT)
 
     /**
@@ -164,7 +163,8 @@ class AppViewModel @Inject constructor(
             settings.appearanceMode,
             settings.useDynamicColor,
             settings.appSkin,
-        ) { _, _, _, _ -> true }
+            settingsRepository.appSettings,
+        ) { _, _, _, _, _ -> true }
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** 通知点击 → 待跳转的会话 uuid（[com.situ.aichat.ui.AIChatApp] 观察后导航）。 */

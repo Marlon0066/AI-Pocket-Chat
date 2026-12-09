@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,9 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -146,56 +146,65 @@ fun WorldHeroCard(
 /** 紫雾（径向·中心 72%/108%·radius 0.9w）+ halo（径向·中心 50%/56%·直径 78%w）·§4.1。 */
 @Composable
 private fun BoxScope.CardBackdrop() {
-    Canvas(Modifier.matchParentSize()) {
-        drawRect(
-            Brush.radialGradient(
-                0f to CardVioletColor, 0.55f to Color.Transparent,
-                center = Offset(size.width * 0.72f, size.height * 1.08f),
-                radius = size.width * 0.9f,
-            ),
-        )
-        drawRect(
-            Brush.radialGradient(
-                0f to HaloColorCore, 0.40f to HaloColorCore, 0.55f to HaloColorMid,
-                0.66f to Color.Transparent, 1f to Color.Transparent,
-                center = Offset(size.width * 0.5f, size.height * 0.56f),
-                radius = size.width * 0.39f, // 直径 78%w
-            ),
-        )
-    }
+    Box(
+        Modifier
+            .matchParentSize()
+            .drawWithCache {
+                val violet = Brush.radialGradient(
+                    0f to CardVioletColor, 0.55f to Color.Transparent,
+                    center = Offset(size.width * 0.72f, size.height * 1.08f),
+                    radius = size.width * 0.9f,
+                )
+                val halo = Brush.radialGradient(
+                    0f to HaloColorCore, 0.40f to HaloColorCore, 0.55f to HaloColorMid,
+                    0.66f to Color.Transparent, 1f to Color.Transparent,
+                    center = Offset(size.width * 0.5f, size.height * 0.56f),
+                    radius = size.width * 0.39f, // 直径 78%w
+                )
+                onDrawBehind {
+                    drawRect(violet)
+                    drawRect(halo)
+                }
+            },
+    )
 }
 
 /** 银河带：矩形 top16%/高70dp/宽170%(左-35%)/旋转-13°·水平渐变·blur 10dp（§4.1）。 */
 @Composable
 private fun BoxScope.MilkyBand() {
     val blurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(10.dp) else Modifier // D-1
-    Canvas(Modifier.matchParentSize().then(blurMod)) {
-        val w = size.width
-        val h = size.height
-        rotate(degrees = -13f, pivot = Offset(w / 2f, h / 2f)) {
-            val left = -0.35f * w
-            val bandW = 1.70f * w
-            drawRect(
-                brush = Brush.horizontalGradient(
+    Box(
+        Modifier
+            .matchParentSize()
+            .then(blurMod)
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val left = -0.35f * w
+                val bandW = 1.70f * w
+                val bandH = 70.dp.toPx()
+                val brush = Brush.horizontalGradient(
                     0f to Color.Transparent, 0.30f to MilkyC1, 0.50f to MilkyC2, 0.70f to MilkyC3, 1f to Color.Transparent,
                     startX = left, endX = left + bandW,
-                ),
-                topLeft = Offset(left, 0.16f * h),
-                size = Size(bandW, 70.dp.toPx()),
-            )
-        }
-    }
+                )
+                onDrawBehind {
+                    rotate(degrees = -13f, pivot = Offset(w / 2f, h / 2f)) {
+                        drawRect(brush = brush, topLeft = Offset(left, 0.16f * h), size = Size(bandW, bandH))
+                    }
+                }
+            },
+    )
 }
 
-/** 星点 14：位置 x∈0..100%/y∈0..55%·闪烁 alpha .85↔.20 全周期4.5s=tween(2250)+Reverse·frozen→恒.5（§4.1）。 */
+/** 星点 14：单一 Canvas 绘制；frozen 时零 `rememberInfiniteTransition`、静态 alpha 0.55f；动态时 4.5s 呼吸。 */
 @Composable
 private fun BoxScope.StarField(stars: List<CardStar>, frozen: Boolean) {
-    BoxWithConstraints(Modifier.matchParentSize()) {
-        val w = maxWidth
-        val h = maxHeight
+    val twinkles = if (frozen) {
+        null
+    } else {
         val transition = rememberInfiniteTransition(label = "cardStars")
-        stars.forEach { star ->
-            val twinkle = transition.animateFloat(
+        stars.map { star ->
+            transition.animateFloat(
                 initialValue = 0.85f,
                 targetValue = 0.20f,
                 animationSpec = infiniteRepeatable(
@@ -205,13 +214,18 @@ private fun BoxScope.StarField(stars: List<CardStar>, frozen: Boolean) {
                 ),
                 label = "twinkle",
             )
-            Box(
-                Modifier
-                    .offset(x = w * star.fx, y = h * 0.55f * star.fy)
-                    .size(star.sizeDp)
-                    .graphicsLayer { alpha = if (frozen) 0.5f else twinkle.value }
-                    .clip(CircleShape)
-                    .background(CardText),
+        }
+    }
+    Canvas(Modifier.matchParentSize()) {
+        val w = size.width
+        val h = size.height * 0.55f
+        stars.forEachIndexed { idx, star ->
+            val r = star.sizeDp.toPx() / 2f
+            val alpha = twinkles?.get(idx)?.value ?: 0.55f
+            drawCircle(
+                color = CardText.copy(alpha = alpha),
+                radius = r,
+                center = Offset(w * star.fx + r, h * star.fy + r),
             )
         }
     }
@@ -352,23 +366,33 @@ private fun PetTapSegment(text: String, onClick: () -> Unit) {
     )
 }
 
-/** 前导金点：5dp gold + 径向光晕(半径6dp)·呼吸 alpha 1↔.45 全周期2.6s=tween(1300)+Reverse·frozen→恒1（§4.4）。 */
+/** 前导金点：5dp gold + 径向光晕(半径6dp)；frozen 时零 `rememberInfiniteTransition`、静态 alpha 0.85f；动态时 2.6s 呼吸。 */
 @Composable
 private fun GoldDot(frozen: Boolean) {
-    val transition = rememberInfiniteTransition(label = "goldDot")
-    val breath = transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.45f,
-        animationSpec = infiniteRepeatable(animation = tween(1300), repeatMode = RepeatMode.Reverse),
-        label = "breath",
-    )
-    Canvas(Modifier.size(12.dp).graphicsLayer { alpha = if (frozen) 1f else breath.value }) {
-        val c = center
-        drawCircle(
-            brush = Brush.radialGradient(0f to GoldGlow, 1f to Color.Transparent, center = c, radius = 6.dp.toPx()),
-            radius = 6.dp.toPx(),
-            center = c,
+    val breath = if (frozen) {
+        null
+    } else {
+        val transition = rememberInfiniteTransition(label = "goldDot")
+        transition.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.45f,
+            animationSpec = infiniteRepeatable(animation = tween(1300), repeatMode = RepeatMode.Reverse),
+            label = "breath",
         )
-        drawCircle(WorldSceneColors.gold, radius = 2.5.dp.toPx(), center = c)
     }
+    Box(
+        Modifier
+            .size(12.dp)
+            .graphicsLayer { alpha = breath?.value ?: 0.85f }
+            .drawWithCache {
+                val c = Offset(size.width / 2f, size.height / 2f)
+                val glowRadius = 6.dp.toPx()
+                val dotRadius = 2.5.dp.toPx()
+                val glowBrush = Brush.radialGradient(0f to GoldGlow, 1f to Color.Transparent, center = c, radius = glowRadius)
+                onDrawBehind {
+                    drawCircle(brush = glowBrush, radius = glowRadius, center = c)
+                    drawCircle(WorldSceneColors.gold, radius = dotRadius, center = c)
+                }
+            },
+    )
 }

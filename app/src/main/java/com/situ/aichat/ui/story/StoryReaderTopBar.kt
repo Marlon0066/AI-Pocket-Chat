@@ -174,7 +174,7 @@ private fun TitleCapsule(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                storyReaderCapsuleTitle(storyTitle),
+                storyReaderCapsuleTitle(storyTitle, loaded = storyTitle != null || chapter != null),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = FontFamily.Serif,

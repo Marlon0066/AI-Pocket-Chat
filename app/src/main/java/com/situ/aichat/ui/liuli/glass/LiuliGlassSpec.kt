@@ -6,11 +6,8 @@ import com.situ.aichat.ui.designsystem.Palette
 
 /** 琉璃玻璃全部落值（琉璃 2.0 卷一图纸 §4.2·唯一调参点）。 */
 object LiuliGlassSpec {
-    // ── 自研毛玻璃（毛玻璃档 / 安卓 13 以下）：设计稿 `.gl.frost` ──
+    // ── 屏边渐进模糊半径（LiuliEdgeBlur 复用）与只着色兜底 ──
     val blurRadius = 24.dp
-    const val SATURATION = 1.5f
-    val frostLight = Color.White.copy(alpha = 0.62f)
-    val frostDark = Palette.DuskFrost.copy(alpha = 0.72f)
     /** 只着色兜底（内容层 / 独立窗口 / 宿主关门 / 安卓 12 以下）：厚到能压住身后内容。 */
     val fallbackLight = Color.White.copy(alpha = 0.88f)
     val fallbackDark = Palette.DuskFrost.copy(alpha = 0.86f)

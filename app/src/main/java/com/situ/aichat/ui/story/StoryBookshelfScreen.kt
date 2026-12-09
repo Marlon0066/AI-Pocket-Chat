@@ -82,6 +82,7 @@ fun StoryBookshelfScreen(
     viewModel: StoryBookshelfViewModel = hiltViewModel(),
 ) {
     val stories by viewModel.stories.collectAsStateWithLifecycle()
+    val storiesLoaded by viewModel.storiesLoaded.collectAsStateWithLifecycle()
     val activeGenerations by viewModel.activeGenerations.collectAsStateWithLifecycle()
     val lastReadNumbers by viewModel.lastReadChapterNumbers.collectAsStateWithLifecycle()
     var menuStoryId by remember { mutableStateOf<String?>(null) }
@@ -122,7 +123,9 @@ fun StoryBookshelfScreen(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
-            if (stories.isEmpty()) {
+            if (stories.isEmpty() && !storiesLoaded) {
+                // 首帧 Room 尚未发射：保持空白，防空态插画闪烁
+            } else if (stories.isEmpty()) {
                 StoryEmptyState(Modifier.padding(padding)) {
                     AppButton(onClick = onCreateStory, style = AppButtonStyle.Primary) { Text(stringResource(R.string.story_new_story_title)) }
                 }

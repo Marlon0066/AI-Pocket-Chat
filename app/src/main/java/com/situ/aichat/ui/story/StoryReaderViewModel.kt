@@ -13,6 +13,7 @@ import com.situ.aichat.story.StoryChoiceClassifier
 import com.situ.aichat.story.StoryEndingType
 import com.situ.aichat.story.StoryGenerationService
 import com.situ.aichat.story.StoryGenerationTaskManager
+import com.situ.aichat.story.StoryReaderTypography
 import com.situ.aichat.story.StoryReadingProgressStore
 import com.situ.aichat.story.StoryRecapLogic
 import com.situ.aichat.story.StoryScrollPosition
@@ -29,13 +30,16 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -65,8 +69,8 @@ class StoryReaderViewModel @Inject constructor(
     private val _currentChapterId = MutableStateFlow(initialChapterId)
     val currentChapterId: StateFlow<String> = _currentChapterId.asStateFlow()
 
-    /** 阅读字号档位下标（播种自 store）。 */
-    private val _fontSizeIndex = MutableStateFlow(readingProgressStore.fontSizeIndex())
+    /** 阅读字号档位下标（初值默认档位，init 内在 IO 线程回读 store 避免主线程读盘）。 */
+    private val _fontSizeIndex = MutableStateFlow(StoryReaderTypography.DEFAULT_INDEX)
     val fontSizeIndex: StateFlow<Int> = _fontSizeIndex.asStateFlow()
 
     /** 章节列表显式刷新触发器：章数不变但元数据改写时强制重载。 */
@@ -92,11 +96,14 @@ class StoryReaderViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** 当前章全列单查唯一源流（卷二 §3.3）：进页仅查 1 次 `getChapter`，供 `currentChapter`、storyId 播种与进章存进度共用。 */
+    private val loadedChapterFlow = combine(_currentChapterId, chapterRefresh) { id, _ -> id }
+        .mapLatest { id -> repository.getChapter(id) }
+        .shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
+
     /** 当前章全列单查（正文与「上一版」槽需要整行）。 */
-    val currentChapter: StateFlow<StoryChapterEntity?> =
-        combine(_currentChapterId, chapters) { id, _ -> id }
-            .mapLatest { id -> repository.getChapter(id) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val currentChapter: StateFlow<StoryChapterEntity?> = loadedChapterFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** 当前章「上一版」单槽：无槽或损坏一律 null，切章在 Default 线程解码不阻塞主线程。 */
     val previousDraft: StateFlow<StoryChapterDraft?> =
@@ -157,23 +164,29 @@ class StoryReaderViewModel @Inject constructor(
     }
 
     init {
-        viewModelScope.launch {
-            val chapter = repository.getChapter(initialChapterId)
-            storyIdFlow.value = chapter?.storyId
+        viewModelScope.launch(Dispatchers.IO) {
+            _fontSizeIndex.value = readingProgressStore.fontSizeIndex()
         }
         viewModelScope.launch {
-            _currentChapterId.collect { id ->
-                val ch = repository.getChapter(id)
-                if (ch != null) {
+            loadedChapterFlow
+                .filterNotNull()
+                .distinctUntilChangedBy { it.id }
+                .collect { ch ->
+                    if (storyIdFlow.value == null) {
+                        storyIdFlow.value = ch.storyId
+                    }
                     if (!recapSnapshotTaken) {
                         recapSnapshotTaken = true
                         _entryNowMillis.value = System.currentTimeMillis()
-                        _entryLastReadAtMillis.value = readingProgressStore.lastReadAtMillis(ch.storyId)
+                        _entryLastReadAtMillis.value = withContext(Dispatchers.IO) {
+                            readingProgressStore.lastReadAtMillis(ch.storyId)
+                        }
                     }
-                    readingProgressStore.saveProgress(ch.storyId, ch.id, ch.chapterNumber)
+                    withContext(Dispatchers.IO) {
+                        readingProgressStore.saveProgress(ch.storyId, ch.id, ch.chapterNumber)
+                    }
                     Log.i(TAG, "打开章节 #${ch.chapterNumber} (${ch.id.take(8)})")
                 }
-            }
         }
         generationWatcher.start()
         viewModelScope.launch {
@@ -304,7 +317,12 @@ class StoryReaderViewModel @Inject constructor(
                 val fullLatest = repository.getChapter(latest.id) ?: return@runCatching
                 generationService.prepareRewrite(s, fullLatest, instruction, now)
                 clearEndingRequestAfterUserAction(s.id, now)
-                repository.getLatestChapterMeta(s.id)?.let { _currentChapterId.value = it.id }
+                val prev = repository.getLatestChapterMeta(s.id)
+                if (prev != null) {
+                    _currentChapterId.value = prev.id
+                } else {
+                    refreshChapters()
+                }
                 val updated = repository.getStory(s.id) ?: s
                 taskManager.startGeneration(updated)
                 Log.i(TAG, "重写本章 story=${s.id.take(8)} hasInstruction=${!instruction.isNullOrBlank()}")

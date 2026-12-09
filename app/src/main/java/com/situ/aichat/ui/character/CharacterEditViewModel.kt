@@ -517,6 +517,8 @@ class CharacterEditViewModel @Inject constructor(
                     offlineThemeColorHex = edited.offlineThemeColorHex,
                     chatWallpaperPath = edited.chatWallpaperPath,
                 )
+                com.situ.aichat.ui.chat.ChatEntrySnapshotCache.evictCharacter(existing.uuid)
+                CharacterProfileSnapshotCache.evict(existing.uuid)
                 // 换/移除壁纸：DB 落定后删旧壁纸文件（壁纸大·防孤儿；仅删确被替换的旧路径·post-persist 安全，
                 // 取消编辑则 existing 不变、不删）。与头像「不清旧」分叉=壁纸体积大值得清。
                 val oldWallpaper = existing.chatWallpaperPath

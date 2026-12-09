@@ -19,10 +19,14 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -124,4 +128,37 @@ private fun PillRow(pill: ChatWorldPill, textColor: Color) {
         Text(pill.text, style = AppTypography.caption, color = textColor)
         Text("›", fontSize = 11.sp, color = textColor.copy(alpha = 0.6f))
     }
+}
+
+/**
+ * 卷一 §3.2 #5 聊天世界状态按需挂载桥（暖陶 + 琉璃双脸共用）：
+ * 仅当 `active`（世界总开关已开 && 非线下 && 进页 300ms 稳态）为真时才创建并订阅 [ChatWorldStatusViewModel]，
+ * 世界开关默认关闭时零 VM 构造、零 DataStore 订阅、零 Room 查询。
+ */
+@Composable
+internal fun rememberDeferredChatWorldStatus(
+    active: Boolean,
+    characterUuid: String?,
+): Pair<ChatWorldPill?, (String) -> Unit> {
+    var pill by remember { mutableStateOf<ChatWorldPill?>(null) }
+    var refreshCallback by remember { mutableStateOf<(String) -> Unit>({}) }
+    if (active) {
+        val worldStatusVm: ChatWorldStatusViewModel = hiltViewModel()
+        val livePill by worldStatusVm.pill.collectAsStateWithLifecycle()
+        LaunchedEffect(livePill) { pill = livePill }
+        LaunchedEffect(characterUuid) { characterUuid?.let(worldStatusVm::refresh) }
+        DisposableEffect(worldStatusVm) {
+            refreshCallback = worldStatusVm::refresh
+            onDispose {
+                refreshCallback = {}
+                pill = null
+            }
+        }
+    } else {
+        LaunchedEffect(Unit) {
+            refreshCallback = {}
+            pill = null
+        }
+    }
+    return pill to refreshCallback
 }

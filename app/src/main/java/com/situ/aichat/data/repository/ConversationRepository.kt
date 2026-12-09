@@ -1,6 +1,7 @@
 package com.situ.aichat.data.repository
 
 import com.situ.aichat.data.local.dao.ConversationDao
+import com.situ.aichat.data.local.dao.ConversationWithCharacter
 import com.situ.aichat.data.local.dao.ConversationWithWallpaper
 import com.situ.aichat.data.local.entity.ConversationEntity
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +32,8 @@ class ConversationRepository @Inject constructor(
     fun observe(uuid: String): Flow<ConversationEntity?> = dao.observeByUuid(uuid)
     /** 过渡丝滑化：会话 + 壁纸路径合并查询（一次 JOIN·同帧返回），消除壁纸/状态栏/手势条相对内容的"晚一拍"。 */
     fun observeWithWallpaper(uuid: String): Flow<ConversationWithWallpaper?> = dao.observeWithWallpaper(uuid)
+    /** 卷一：零迁移 `@Relation` 原子合并观察会话与角色，替代 `observeWithWallpaper` + 串行 `flatMapLatest`。 */
+    fun observeWithCharacter(uuid: String): Flow<ConversationWithCharacter?> = dao.observeWithCharacter(uuid)
     suspend fun get(uuid: String): ConversationEntity? = dao.getByUuid(uuid)
 
     /** 未答恢复候选会话（最后一条是用户消息、非线下；1:1 iOS lastMessageRole=="user" 扫描）。 */

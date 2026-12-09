@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -99,8 +100,9 @@ fun VoiceCallAvatar(
         Box(modifier = Modifier.size(120.dp).scale(scale).alpha(avatarAlpha)) {
             Box(modifier = Modifier.fillMaxSize().clip(CircleShape)) {
                 if (avatar != null) {
+                    val avatarBitmap = remember(avatar) { avatar.asImageBitmap() }
                     Image(
-                        bitmap = avatar.asImageBitmap(),
+                        bitmap = avatarBitmap,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),

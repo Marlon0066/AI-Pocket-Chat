@@ -8,6 +8,7 @@ import com.situ.aichat.data.remote.llm.ApiConfigValues
 import com.situ.aichat.prompt.PromptBuilder
 import com.situ.aichat.util.AudioStore
 import com.situ.aichat.util.ContentImageStore
+import com.situ.aichat.util.trimForMemoryLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -33,15 +34,50 @@ internal object TurnMediaAttachments {
         val imageAttachments: Map<String, String>,
     )
 
-    private const val MEDIA_ENCODE_CACHE_SLOTS = 12
-    private val imageCache = LruCache<String, String>(MEDIA_ENCODE_CACHE_SLOTS)
-    private val audioCache = LruCache<String, String>(MEDIA_ENCODE_CACHE_SLOTS)
+    /** 编码结果按 UTF-16 近似字节限额缓存（图纸 §3.3 锁定：图片 6MB / 音频 4MB）。 */
+    internal const val IMAGE_ENCODE_CACHE_BYTES = 6 * 1024 * 1024
+    internal const val AUDIO_ENCODE_CACHE_BYTES = 4 * 1024 * 1024
+
+    private val imageCache = object : LruCache<String, String>(IMAGE_ENCODE_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: String): Int = (value.length * 2).coerceAtLeast(1)
+    }
+    private val audioCache = object : LruCache<String, String>(AUDIO_ENCODE_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: String): Int = (value.length * 2).coerceAtLeast(1)
+    }
+
+    /** 响应系统低内存回调，按统一档位收缩或清空图片/音频编码缓存。 */
+    fun onTrimMemory(level: Int) {
+        imageCache.trimForMemoryLevel(level)
+        audioCache.trimForMemoryLevel(level)
+    }
 
     @VisibleForTesting
     internal fun clearCacheForTest() {
         imageCache.evictAll()
         audioCache.evictAll()
     }
+
+    @VisibleForTesting
+    internal fun putImageCacheForTest(key: String, value: String) {
+        imageCache.put(key, value)
+    }
+
+    @VisibleForTesting
+    internal fun peekImageCacheForTest(key: String): String? = imageCache.get(key)
+
+    @VisibleForTesting
+    internal fun imageCacheBytesForTest(): Int = imageCache.size()
+
+    @VisibleForTesting
+    internal fun putAudioCacheForTest(key: String, value: String) {
+        audioCache.put(key, value)
+    }
+
+    @VisibleForTesting
+    internal fun peekAudioCacheForTest(key: String): String? = audioCache.get(key)
+
+    @VisibleForTesting
+    internal fun audioCacheBytesForTest(): Int = audioCache.size()
 
     private fun cacheKey(path: String?): String? {
         if (path.isNullOrEmpty()) return null

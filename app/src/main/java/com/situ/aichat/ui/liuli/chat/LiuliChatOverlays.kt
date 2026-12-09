@@ -64,9 +64,7 @@ internal fun BoxScope.LiuliChatBorrowedOverlays(
 ) {
     val offlineReviewInfo by viewModel.offlineReviewInfo.collectAsStateWithLifecycle()
     val offlineReviewMessages by viewModel.offlineReviewMessages.collectAsStateWithLifecycle()
-    val coinBalance by viewModel.coinBalance.collectAsStateWithLifecycle()
     val offlineRecoveryVisible by viewModel.offlineRecoveryPromptVisible.collectAsStateWithLifecycle()
-    val customStickers by viewModel.customStickers.collectAsStateWithLifecycle()
 
     ChatSendFlightOverlay(
         state = session.sendFlight,
@@ -105,8 +103,6 @@ internal fun BoxScope.LiuliChatBorrowedOverlays(
         viewModel = viewModel,
         characterName = characterName,
         avatarPath = avatarPath,
-        coinBalance = coinBalance,
-        customStickers = customStickers,
         offlineRecoveryVisible = offlineRecoveryVisible,
         onOpenStickerManagement = onOpenStickerManagement,
     )

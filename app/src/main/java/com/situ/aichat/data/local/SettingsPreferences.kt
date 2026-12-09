@@ -8,10 +8,10 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.data.model.AppearanceMode
-import com.situ.aichat.data.model.GlassTier
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,6 +26,26 @@ import javax.inject.Singleton
 class SettingsPreferences @Inject constructor(
     private val dataStore: DataStore<Preferences>,
 ) {
+    @Volatile
+    private var cachedAppearanceMode: AppearanceMode = AppearanceMode.SYSTEM
+    val currentAppearanceMode: AppearanceMode get() = cachedAppearanceMode
+
+    @Volatile
+    private var cachedAppSkin: AppSkin = AppSkin.DEFAULT
+    val currentAppSkin: AppSkin get() = cachedAppSkin
+
+    @Volatile
+    private var cachedUseDynamicColor: Boolean = false
+    val currentUseDynamicColor: Boolean get() = cachedUseDynamicColor
+
+    @Volatile
+    private var cachedBottomNavOpacity: Float = DEFAULT_BOTTOM_NAV_OPACITY
+    val currentBottomNavOpacity: Float get() = cachedBottomNavOpacity
+
+    @Volatile
+    private var cachedAdvancedModeEnabled: Boolean = false
+    val currentAdvancedModeEnabled: Boolean get() = cachedAdvancedModeEnabled
+
     val acceptedAgreementVersion: Flow<String> =
         dataStore.data.map { it[KEY_AGREEMENT_VERSION] ?: "" }
 
@@ -65,6 +85,7 @@ class SettingsPreferences @Inject constructor(
      */
     val advancedModeEnabled: Flow<Boolean> =
         dataStore.data.map { it[KEY_ADVANCED_MODE] ?: false }
+            .onEach { cachedAdvancedModeEnabled = it }
 
     suspend fun setAdvancedModeEnabled(enabled: Boolean) {
         dataStore.edit { it[KEY_ADVANCED_MODE] = enabled }
@@ -75,6 +96,7 @@ class SettingsPreferences @Inject constructor(
     /** 深浅模式（默认跟随系统，对齐 iOS `AppearanceMode` 默认 .system）。 */
     val appearanceMode: Flow<AppearanceMode> =
         dataStore.data.map { AppearanceMode.fromRaw(it[KEY_APPEARANCE_MODE]) }
+            .onEach { cachedAppearanceMode = it }
 
     /**
      * Material You 动态取色开关（安卓特有）。**Fable-5 Phase 0 起默认关**=品牌陶土玫调色板，
@@ -82,6 +104,7 @@ class SettingsPreferences @Inject constructor(
      */
     val useDynamicColor: Flow<Boolean> =
         dataStore.data.map { it[KEY_USE_DYNAMIC_COLOR] ?: false }
+            .onEach { cachedUseDynamicColor = it }
 
     suspend fun setAppearanceMode(mode: AppearanceMode) {
         dataStore.edit { it[KEY_APPEARANCE_MODE] = mode.raw }
@@ -99,17 +122,10 @@ class SettingsPreferences @Inject constructor(
      */
     val appSkin: Flow<AppSkin> =
         dataStore.data.map { AppSkin.fromRaw(it[KEY_THEME_PALETTE]) }
+            .onEach { cachedAppSkin = it }
 
     suspend fun setAppSkin(skin: AppSkin) {
         dataStore.edit { it[KEY_THEME_PALETTE] = skin.raw }
-    }
-
-    /** 琉璃玻璃质感档（默认通透 [GlassTier.SHEER]；旧 clear / tinted 读出即落到默认）。只影响琉璃的玻璃片；暖陶下无消费者。 */
-    val glassTier: Flow<GlassTier> =
-        dataStore.data.map { GlassTier.fromRaw(it[KEY_GLASS_TIER]) }
-
-    suspend fun setGlassTier(tier: GlassTier) {
-        dataStore.edit { it[KEY_GLASS_TIER] = tier.raw }
     }
 
     /**
@@ -117,6 +133,7 @@ class SettingsPreferences @Inject constructor(
      */
     val bottomNavOpacity: Flow<Float> =
         dataStore.data.map { it[KEY_BOTTOM_NAV_OPACITY] ?: DEFAULT_BOTTOM_NAV_OPACITY }
+            .onEach { cachedBottomNavOpacity = it }
 
     suspend fun setBottomNavOpacity(opacity: Float) {
         dataStore.edit { it[KEY_BOTTOM_NAV_OPACITY] = opacity }
@@ -157,7 +174,6 @@ class SettingsPreferences @Inject constructor(
         private val KEY_APPEARANCE_MODE = stringPreferencesKey("appearance_mode")
         private val KEY_USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
         private val KEY_THEME_PALETTE = stringPreferencesKey("theme_palette")
-        private val KEY_GLASS_TIER = stringPreferencesKey("glass_tier")
         /** 暖陶悬浮底栏黄金默认不透明度（卷二锁定 0.90f）。 */
         const val DEFAULT_BOTTOM_NAV_OPACITY = 0.90f
         private val KEY_BOTTOM_NAV_OPACITY = floatPreferencesKey("bottom_nav_opacity")

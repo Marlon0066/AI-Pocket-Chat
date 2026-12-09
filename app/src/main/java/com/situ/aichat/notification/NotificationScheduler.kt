@@ -14,7 +14,9 @@ import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.util.StreakManager
 import com.situ.aichat.util.StreakStatus
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -148,12 +150,12 @@ class NotificationScheduler @Inject constructor(
      * 「正在看该会话 → 撤回 15 分钟内将触发的该角色通知，并重排」。对齐 iOS
      * `suppressImpendingNotificationsIfNeeded`。由 ChatViewModel 打开会话时调。
      */
-    suspend fun suppressImpending(characterUuid: String, thresholdMillis: Long = 15L * 60 * 1000) {
-        if (!settingsRepository.isCharacterNotificationEnabled(characterUuid)) return
+    suspend fun suppressImpending(characterUuid: String, thresholdMillis: Long = 15L * 60 * 1000) = withContext(Dispatchers.IO) {
+        if (!settingsRepository.isCharacterNotificationEnabled(characterUuid)) return@withContext
         val now = clock.millis()
         val current = store.scheduledFor(characterUuid)
         val impending = current.filter { it.fireAtMillis - now in 1..thresholdMillis }
-        if (impending.isEmpty()) return
+        if (impending.isEmpty()) return@withContext
         val workManager = WorkManager.getInstance(context)
         impending.forEach {
             alarmScheduler.cancel(it.requestKey)

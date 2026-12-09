@@ -19,6 +19,7 @@ object StickerTagParser {
 
     /** 纯表情包消息：去掉所有标签后 trim 为空，且至少有一个 ID。 */
     fun isStickerOnly(text: String): Boolean {
+        if (!containsStickerTag(text)) return false
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return false
         val stripped = stickerTagRegex.replace(trimmed, "").trim()
@@ -26,12 +27,16 @@ object StickerTagParser {
     }
 
     /** 移除所有表情包标签，返回纯文字部分（两端 trim）。 */
-    fun stripStickerTags(text: String): String =
-        stickerTagRegex.replace(text, "").trim()
+    fun stripStickerTags(text: String): String {
+        if (!containsStickerTag(text)) return text.trim()
+        return stickerTagRegex.replace(text, "").trim()
+    }
 
     /** 将表情包标签替换为友好显示文本 `[表情包]`（会话预览/通知/引用/搜索）。 */
-    fun replaceStickerTagsForDisplay(text: String): String =
-        stickerTagRegex.replace(text, "[表情包]").trim()
+    fun replaceStickerTagsForDisplay(text: String): String {
+        if (!containsStickerTag(text)) return text.trim()
+        return stickerTagRegex.replace(text, "[表情包]").trim()
+    }
 
     /** 快速判定文本是否含表情包标签（与 MessageSplitter 的防拆判定一致）。 */
     fun containsStickerTag(text: String): Boolean = text.contains("[sticker:")

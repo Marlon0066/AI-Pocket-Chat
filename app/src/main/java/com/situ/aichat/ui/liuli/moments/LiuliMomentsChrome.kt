@@ -21,6 +21,7 @@ import com.situ.aichat.ui.liuli.designsystem.liuliCardMaterial
 import com.situ.aichat.ui.liuli.page.LiuliPageGeometry
 import com.situ.aichat.ui.moments.MomentPostCard
 import com.situ.aichat.ui.theme.LocalIsDarkTheme
+import com.situ.aichat.util.DateFormatters
 
 /** 卡间距（= 暖陶信息流卡间距）。 */
 internal val MOMENT_CARD_GAP = 12.dp
@@ -69,6 +70,8 @@ internal fun LiuliMomentCard(
     interaction: Modifier,
     modifier: Modifier = Modifier,
     onCharacterTap: ((String) -> Unit)? = null,
+    nowMillis: Long? = null,
+    relStrings: DateFormatters.RelativeTimeStrings? = null,
 ) {
     val dark = LocalIsDarkTheme.current
     MomentPostCard(
@@ -83,6 +86,8 @@ internal fun LiuliMomentCard(
         interaction = interaction,
         noteSurface = Modifier.liuliMomentNote(dark),
         avatarFrame = { avatar -> LiuliMomentAvatarRing(MOMENT_CARD_AVATAR, avatar) },
+        nowMillis = nowMillis,
+        relStrings = relStrings,
     )
 }
 

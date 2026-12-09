@@ -41,6 +41,7 @@ import com.situ.aichat.notification.NotificationNavigator
 import com.situ.aichat.notification.NotificationScheduler
 import com.situ.aichat.data.local.dao.ScheduleDao
 import com.situ.aichat.data.local.dao.UserProfileDao
+import com.situ.aichat.data.local.dao.ConversationWithCharacter
 import com.situ.aichat.data.local.dao.ConversationWithWallpaper
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.CustomStickerEntity
@@ -102,6 +103,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Dispatchers
@@ -221,26 +223,28 @@ class ChatViewModel @Inject constructor(
     /** 点语音气泡播放/停止（审计 S3 搬 ChatVoiceController，薄委托）。 */
     fun toggleVoicePlayback(message: MessageEntity) = voiceController.toggleVoicePlayback(message)
 
-    /**
-     * 显示窗口大小（1:1 iOS loadedMessageCount=50）：向上滑到顶 [loadOlderMessages] +50；回到底部停留 5s
-     * [shrinkMessageWindow] 缩回 50。长对话不再全量加载/diff（12.3 长列表性能）。
-     */
+    private val initialEntrySnapshot: ChatEntrySnapshot? = ChatEntrySnapshotCache.peek(conversationUuid)
+    val initialHeaderName: String = initialEntrySnapshot?.headerName.orEmpty()
+    val initialHeaderAvatarPath: String? = initialEntrySnapshot?.headerAvatarPath
+    val initialScheduleStatus: String? = initialEntrySnapshot?.scheduleStatus
+
     private val loadedMessageCount = MutableStateFlow(MESSAGE_WINDOW_INITIAL)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val messagesSnapshot: StateFlow<List<MessageEntity>?> =
         loadedMessageCount
             .flatMapLatest { limit -> messageRepo.observeVisibleWindowed(conversationUuid, limit) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+            .onEach { list -> ChatEntrySnapshotCache.recordObservedMessages(conversationUuid, list, conversation.value?.lastMessageDate) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialEntrySnapshot?.visibleMessages)
 
     val messages: StateFlow<List<MessageEntity>> =
         messagesSnapshot.map { it.orEmpty() }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialEntrySnapshot?.visibleMessages.orEmpty())
 
-    /** 首屏消息是否已从 DB 首次返回——与 [messages] 共享单流查询，首次 emit 即恒 true。 */
+    /** 首屏消息是否已从 DB 首次返回——与 [messages] 共享单流查询，有首帧快照或首次 emit 即 true。 */
     val messagesLoaded: StateFlow<Boolean> =
         messagesSnapshot.map { it != null }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialEntrySnapshot?.visibleMessages != null)
 
     /**
      * 是否还有更早的消息可加载（窗口已满 → DB 里还有更老的）。1:1 iOS hasMoreMessages（count < total）：
@@ -265,25 +269,36 @@ class ChatViewModel @Inject constructor(
         stickerRepo.observeAll()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /**
-     * 过渡丝滑化：会话 + 壁纸路径的合并查询（一次 LEFT JOIN）。作为唯一上游，使「会话(标题/状态)」与「壁纸路径」
-     * 从同一次 emission 返回——ChatScreen 由此单流派生二者，保证进会话时壁纸(含状态栏/底部手势条)与内容**同帧出现、不割裂**。
-     */
+    @Volatile private var headerEmittedFromDb = false
+    private val conversationWithCharacter: StateFlow<ConversationWithCharacter?> =
+        conversationRepo.observeWithCharacter(conversationUuid)
+            .onEach { headerEmittedFromDb = true; it?.let { pair -> ChatEntrySnapshotCache.recordObservedHeader(pair.conversation, pair.character) } }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5_000),
+                initialEntrySnapshot?.let { ConversationWithCharacter(it.conversation, it.character) },
+            )
+
     val conversationWithWallpaper: StateFlow<ConversationWithWallpaper?> =
-        conversationRepo.observeWithWallpaper(conversationUuid)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        conversationWithCharacter.map { pair ->
+            pair?.let { ConversationWithWallpaper(it.conversation, if (it.character != null || headerEmittedFromDb) it.character?.chatWallpaperPath else initialEntrySnapshot?.chatWallpaperPath) }
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            initialEntrySnapshot?.let { ConversationWithWallpaper(it.conversation, it.chatWallpaperPath) },
+        )
 
-    /** 会话实体（由 [conversationWithWallpaper] 派生·喂 [character]/[offlineSessionMessages] 等内部流）。 */
+    val canStartCall: StateFlow<Boolean> =
+        conversationWithCharacter.map { it != null && (it.character != null || (!headerEmittedFromDb && initialEntrySnapshot?.hasCharacter == true)) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialEntrySnapshot?.hasCharacter == true)
+
     val conversation: StateFlow<ConversationEntity?> =
-        conversationWithWallpaper.map { it?.conversation }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        conversationWithCharacter.map { it?.conversation }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialEntrySnapshot?.conversation)
 
-    /** The character behind this conversation (live; powers the top-bar name/avatar + edit entry). */
-    @OptIn(ExperimentalCoroutinesApi::class)
     val character: StateFlow<CharacterEntity?> =
-        conversation
-            .flatMapLatest { c -> if (c == null) flowOf<CharacterEntity?>(null) else characterRepo.observe(c.characterUuid) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        conversationWithCharacter.map { it?.character }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialEntrySnapshot?.character)
 
     /**
      * 线下沉浸剧场专用的【全 session 不窗口化】消息流（12.3）：常规列表已窗口化到最新 50 条，但沉浸剧场须呈现
@@ -340,7 +355,7 @@ class ChatViewModel @Inject constructor(
                 ChatListScheduleStatus.currentStatus(events, now)
             }
             .flowOn(Dispatchers.IO)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialEntrySnapshot?.scheduleStatus)
 
     /** P0-2 网络横幅 passthrough：聊天页观察渲染「网络已断开」红条 / 「网络已恢复」绿条。 */
     val networkConnected: StateFlow<Boolean> = networkMonitor.isConnected
@@ -519,8 +534,8 @@ class ChatViewModel @Inject constructor(
     fun markRead() {
         viewModelScope.launch {
             conversationRepo.markRead(conversationUuid)
-            // P6.1c：正在看该会话 → 撤回 15 分钟内将触发的该角色通知（对齐 iOS suppressImpendingNotificationsIfNeeded）。
-            conversationRepo.get(conversationUuid)?.characterUuid?.let { notificationScheduler.suppressImpending(it) }
+            val charUuid = conversation.value?.characterUuid ?: conversationRepo.get(conversationUuid)?.characterUuid
+            charUuid?.let { notificationScheduler.suppressImpending(it) }
         }
     }
 
@@ -709,7 +724,7 @@ class ChatViewModel @Inject constructor(
     private val promiseHintBlocked: StateFlow<Boolean> =
         combine(calendarHandler.calendarToast, networkConnected, networkStatusChanged, arrivalAppointment) { toast, connected, changed, arrival ->
             toast != null || !connected || changed == true || arrival != null
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private val promiseToolHandler = ChatPromiseToolHandler(
         scope = viewModelScope, // 只跑提示的等待 / 计时；落库跑在引擎的回合协程（chatTurnScope）

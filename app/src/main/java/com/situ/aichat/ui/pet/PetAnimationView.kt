@@ -61,8 +61,18 @@ fun PetAnimationView(
     val context = LocalContext.current
     val frameCount = animationState.frameCount
 
-    // 当前 (species, stage, state) 的全部帧（切状态时异步重解码；缓存命中近乎瞬时）。
-    val frames by produceState(initialValue = emptyList<ImageBitmap?>(), speciesRaw, stageRaw, animationState) {
+    // 当前 (species, stage, state) 的全部帧：已全帧命中内存缓存时首帧直出不闪 🐾。
+    val peekedFrames = remember(speciesRaw, stageRaw, animationState) {
+        val list = (1..frameCount).map { f ->
+            PetSpriteLoader.peek(PetSpriteManager.assetPath(speciesRaw, stageRaw, animationState.raw, f))
+        }
+        if (list.all { it != null }) list else null
+    }
+    val frames by produceState(initialValue = peekedFrames ?: emptyList(), speciesRaw, stageRaw, animationState) {
+        if (peekedFrames != null) {
+            value = peekedFrames
+            return@produceState
+        }
         value = withContext(Dispatchers.IO) {
             (1..frameCount).map { f ->
                 PetSpriteLoader.load(context, PetSpriteManager.assetPath(speciesRaw, stageRaw, animationState.raw, f))
@@ -186,6 +196,9 @@ object PetSpriteLoader {
         // ARGB_8888 每像素 4 字节；若解码为更省格式则此为保守高估，只会提前淘汰不会超限。
         override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
     }
+
+    /** 同步读已缓存的精灵帧（命中返回·未命中返回 null·绝不触发 IO/解码）。 */
+    fun peek(assetPath: String): ImageBitmap? = cache.get(assetPath)
 
     fun load(context: Context, assetPath: String): ImageBitmap? {
         cache.get(assetPath)?.let { return it }

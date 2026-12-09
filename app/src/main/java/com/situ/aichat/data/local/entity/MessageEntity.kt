@@ -22,9 +22,9 @@ import androidx.room.PrimaryKey
         ),
     ],
     indices = [
-        Index("conversationUuid"),
         Index("timestamp"),
-        Index(value = ["conversationUuid", "timestamp"]),
+        Index(value = ["conversationUuid", "timestamp", "messageUUID"]),
+        Index(value = ["conversationUuid", "isOfflineMode", "offlineSessionId", "timestamp"]),
     ],
 )
 data class MessageEntity(

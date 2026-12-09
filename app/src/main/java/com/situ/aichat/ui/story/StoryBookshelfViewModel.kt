@@ -18,8 +18,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,9 +48,15 @@ class StoryBookshelfViewModel @Inject constructor(
     private val deleter: StoryDeleter,
 ) : ViewModel() {
 
+    private val _storiesLoaded = MutableStateFlow(false)
+    /** 首帧 Room 发射前为 false（防空态插画闪烁）；首次发射后恒为 true。 */
+    val storiesLoaded: StateFlow<Boolean> = _storiesLoaded.asStateFlow()
+
     /** 全部故事（**轻列投影**·图纸卷二 §3.2）：卡片/菜单只读 29 保留列；写路径（生成/归档/续读）入口一律重读全列。 */
     val stories: StateFlow<List<StoryEntity>> =
-        repository.observeStoriesLite().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        repository.observeStoriesLite()
+            .onEach { _storiesLoaded.value = true }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** 活跃生成进度（storyId → 进度），卡片据此显示流式预览 + 「生成中」。 */
     val activeGenerations: StateFlow<Map<String, StoryGenerationTaskManager.GenerationProgress>> =

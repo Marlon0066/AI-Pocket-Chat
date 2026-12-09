@@ -8,15 +8,17 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -29,7 +31,6 @@ import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.ui.designsystem.AppColors
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.liuli.designsystem.LiuliAmbientSpec
-import com.situ.aichat.ui.liuli.designsystem.drawLiuliAmbient
 
 /**
  * 琉璃聊天屏背景（图纸 2026-09-05 卷二A §4.1 · 契约 FABLE5_THEME_LIULI_PROPOSAL §5.4）。
@@ -111,12 +112,22 @@ internal fun LiuliChatBackground(
     peeked: Boolean,
     modifier: Modifier = Modifier,
     affectTone: AffectMoodTone? = null,
+    moodReady: Boolean = true,
 ) {
     val colors = AppTheme.colors
+    val reduceMotion = rememberReduceMotion()
     if (wallpaper != null) {
-        // 照抄暖陶壁纸层（ChatScreen.kt:535-550）：暖 peek 命中即第一帧就在；冷加载柔和淡入一次。
+        // 照抄暖陶壁纸层（ChatScreen.kt:535-550）：暖 peek 命中即第一帧就在（连 LaunchedEffect 都不起）；冷加载柔和淡入并尊重 RM。
         val wallpaperAlpha = remember { Animatable(if (peeked) 1f else 0f) }
-        LaunchedEffect(Unit) { wallpaperAlpha.animateTo(1f, tween(AppMotion.SMOOTH_MS, easing = AppMotion.EaseOut)) }
+        if (!peeked) {
+            LaunchedEffect(Unit) {
+                if (reduceMotion) {
+                    wallpaperAlpha.snapTo(1f)
+                } else {
+                    wallpaperAlpha.animateTo(1f, tween(AppMotion.SMOOTH_MS, easing = AppMotion.EaseOut))
+                }
+            }
+        }
         Image(
             wallpaper.sharp,
             contentDescription = null,
@@ -129,10 +140,31 @@ internal fun LiuliChatBackground(
         return
     }
 
-    val reduceMotion = rememberReduceMotion()
+    if (!moodReady) {
+        Box(modifier.fillMaxSize().background(colors.surface.base))
+        return
+    }
+
     val family = remember(affectTone, moodEmoji) {
         affectTone?.let(::liuliMoodFamilyOf) ?: liuliMoodFamily(EmotionType.from(moodEmoji))
     }
+    LiuliMoodAmbientCanvas(
+        family = family,
+        sendTurn = sendTurn,
+        reduceMotion = reduceMotion,
+        colors = colors,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun LiuliMoodAmbientCanvas(
+    family: LiuliMoodFamily,
+    sendTurn: Int,
+    reduceMotion: Boolean,
+    colors: AppColors,
+    modifier: Modifier,
+) {
     val targets = liuliMoodBlobColors(family, colors)
     val colorSpec = liuliMoodColorSpec(reduceMotion)
     val offsetSpec = liuliMoodSlotSpec(reduceMotion)
@@ -143,11 +175,32 @@ internal fun LiuliChatBackground(
     val animatedSlots: List<State<Offset>> = targets.indices.map { i ->
         animateOffsetAsState(targetValue = liuliMoodSlot(i, slotTurn), animationSpec = offsetSpec, label = "moodSlot$i")
     }
-    Canvas(modifier.fillMaxSize()) {
-        drawLiuliAmbient(
-            base = colors.surface.base,
-            glows = animatedColors.map { it.value },
-            centers = animatedSlots.map { it.value },
-        )
-    }
+    Box(
+        modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val base = colors.surface.base
+                val radius = LiuliAmbientSpec.RADIUS_FRACTION * size.width
+                val blobs = if (radius > 0f) {
+                    animatedColors.indices.map { i ->
+                        val c = animatedColors[i].value
+                        val pos = animatedSlots[i].value
+                        val center = Offset(pos.x * size.width, pos.y * size.height)
+                        Triple(
+                            Brush.radialGradient(colors = listOf(c, c.copy(alpha = 0f)), center = center, radius = radius),
+                            center,
+                            radius,
+                        )
+                    }
+                } else {
+                    emptyList()
+                }
+                onDrawBehind {
+                    drawRect(base)
+                    for ((brush, center, r) in blobs) {
+                        drawCircle(brush = brush, radius = r, center = center)
+                    }
+                }
+            },
+    )
 }

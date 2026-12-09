@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,12 +24,16 @@ val LiuliAvatarRingWidth: Dp = 2.dp
  */
 @Composable
 fun LiuliAvatarRing(outer: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val (a, b, c) = LiuliPalette.avatarRing(LocalIsDarkTheme.current)
+    val dark = LocalIsDarkTheme.current
+    val ringBrush = remember(dark) {
+        val (a, b, c) = LiuliPalette.avatarRing(dark)
+        Brush.linearGradient(listOf(a, b, c))
+    }
     Box(
         modifier = modifier
             .size(outer)
             .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(a, b, c)))
+            .background(ringBrush)
             .padding(LiuliAvatarRingWidth),
         contentAlignment = Alignment.Center,
     ) { content() }

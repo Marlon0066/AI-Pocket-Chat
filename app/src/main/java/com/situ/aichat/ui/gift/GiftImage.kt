@@ -1,6 +1,5 @@
 package com.situ.aichat.ui.gift
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -55,15 +54,20 @@ fun GiftImage(
 ) {
     val context = LocalContext.current
     val targetPx = with(LocalDensity.current) { size.roundToPx() }
-    var bitmap by remember(giftItemId, targetPx) { mutableStateOf<Bitmap?>(null) }
-    var loadFinished by remember(giftItemId, targetPx) { mutableStateOf(false) }
+    val peeked = remember(giftItemId, targetPx) { GiftImageStore.peek(giftItemId, targetPx) }
+    var bitmap by remember(giftItemId, targetPx) { mutableStateOf(peeked) }
+    var loadFinished by remember(giftItemId, targetPx) {
+        mutableStateOf(peeked != null || giftItemId.startsWith("diy_"))
+    }
 
     LaunchedEffect(giftItemId, targetPx) {
+        if (peeked != null || giftItemId.startsWith("diy_")) return@LaunchedEffect
         bitmap = GiftImageStore.load(context, giftItemId, targetPx)
         loadFinished = true
     }
 
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val paperBrush = remember { Brush.linearGradient(listOf(GiftColors.PaperStart, GiftColors.PaperEnd)) }
     Box(
         modifier = modifier
             .size(size)
@@ -73,15 +77,16 @@ fun GiftImage(
                 if (backgroundColor != null) {
                     Modifier.background(backgroundColor)
                 } else {
-                    Modifier.background(Brush.linearGradient(listOf(GiftColors.PaperStart, GiftColors.PaperEnd)))
+                    Modifier.background(paperBrush)
                 },
             ),
         contentAlignment = Alignment.Center,
     ) {
         val bmp = bitmap
+        val imgBmp = remember(bmp) { bmp?.asImageBitmap() }
         when {
-            bmp != null -> Image(
-                bitmap = bmp.asImageBitmap(),
+            imgBmp != null -> Image(
+                bitmap = imgBmp,
                 contentDescription = null, // 装饰图，外层卡片/详情页已承担语义（对齐 iOS accessibilityHidden）
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit,

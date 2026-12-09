@@ -16,6 +16,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.ZoneId
@@ -65,12 +68,20 @@ internal class ChatMeetingController(
     /** 确认卡气泡实时观察约定真理源 status（驱动待确认/已约定/婉拒态）。 */
     fun observeAppointment(uuid: String) = meetingAppointmentDao.observeByUuid(uuid)
 
+    private val activeAppointmentsWithNow: StateFlow<Pair<List<MeetingAppointmentEntity>, Long>> =
+        combine(
+            flow { emitAll(meetingAppointmentDao.observeActiveForConversation(conversationUuid)) },
+            timeTickFlow(),
+        ) { list, now ->
+            list to now
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList<MeetingAppointmentEntity>() to 0L)
+
     /**
      * 等待期倒数小条（Phase 9·会话级·§7 多会话错位坑按 conversationUuid 过滤）：本会话「下一个已确认未来约定」，
      * 响应式（确认/取消/改期即时刷新）。proposed（待确认卡阶段）不上小条；到点交 [arrivalAppointment] 变身按钮。
      */
     val nextCountdownAppointment: StateFlow<MeetingAppointmentEntity?> =
-        combine(meetingAppointmentDao.observeActiveForConversation(conversationUuid), timeTickFlow()) { list, now ->
+        activeAppointmentsWithNow.map { (list, now) ->
             list.firstOrNull { MeetingArrivalPolicy.isCountdownState(it.status, it.scheduledAt, now) }
         }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -80,7 +91,7 @@ internal class ChatMeetingController(
      * 皆空（交 Phase 11 爽约扫描）。会话级（§7 多会话错位坑按 conversationUuid 过滤）。
      */
     val arrivalAppointment: StateFlow<MeetingAppointmentEntity?> =
-        combine(meetingAppointmentDao.observeActiveForConversation(conversationUuid), timeTickFlow()) { list, now ->
+        activeAppointmentsWithNow.map { (list, now) ->
             val zone = ZoneId.systemDefault()
             list.firstOrNull {
                 MeetingArrivalPolicy.isArrivalState(it.status, it.scheduledAt, MeetingTimeGranularity.fromRaw(it.timeGranularity), now, zone)

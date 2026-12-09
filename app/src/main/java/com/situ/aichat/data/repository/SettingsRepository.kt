@@ -17,6 +17,7 @@ import com.situ.aichat.prompt.PromptModuleService
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -31,6 +32,18 @@ import javax.inject.Singleton
 class SettingsRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
 ) {
+    @Volatile
+    private var cachedSettings: AppSettings = AppSettings()
+
+    /** 首帧 UI 只读同步镜像（卷二 §3.2）：由 [appSettings] 流实时刷新，绝不作为写库/备份/提示词真理源。 */
+    val currentSettings: AppSettings get() = cachedSettings
+
+    @Volatile
+    private var cachedAutoBackupConfig: AutoBackupConfig = AutoBackupConfig()
+
+    /** 首帧 UI 只读同步镜像（卷二 §3.2）：由 [autoBackupConfig] 流实时刷新。 */
+    val currentAutoBackupConfig: AutoBackupConfig get() = cachedAutoBackupConfig
+
     val appSettings: Flow<AppSettings> = dataStore.data.map { p ->
         AppSettings(
             promptModulesJSON = p[KEY_PROMPT_MODULES] ?: "",
@@ -183,7 +196,7 @@ class SettingsRepository @Inject constructor(
             // 空 = 首次使用（设置页 VM 写默认预设），读侧 loadRules 空→返回默认（不持久化）等价。
             contentFilterRulesJSON = p[KEY_CONTENT_FILTER_RULES] ?: "",
         )
-    }
+    }.onEach { cachedSettings = it }
 
     suspend fun getAppSettings(): AppSettings = appSettings.first()
 
@@ -196,7 +209,7 @@ class SettingsRepository @Inject constructor(
             lastBackupAt = p[KEY_AUTO_BACKUP_LAST_AT] ?: 0L,
             lastMediaBackupAt = p[KEY_AUTO_BACKUP_LAST_MEDIA_AT] ?: 0L,
         )
-    }
+    }.onEach { cachedAutoBackupConfig = it }
 
     suspend fun getAutoBackupConfig(): AutoBackupConfig = autoBackupConfig.first()
 

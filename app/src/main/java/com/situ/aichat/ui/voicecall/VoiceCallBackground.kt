@@ -56,8 +56,9 @@ fun VoiceCallBackground(
         val ambient = wallpaper ?: avatar
         if (ambient != null) {
             val isAvatarFallback = wallpaper == null
+            val ambientBitmap = remember(ambient) { ambient.asImageBitmap() }
             Image(
-                bitmap = ambient.asImageBitmap(),
+                bitmap = ambientBitmap,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

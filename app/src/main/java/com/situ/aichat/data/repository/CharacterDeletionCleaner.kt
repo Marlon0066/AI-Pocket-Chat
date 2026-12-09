@@ -1,5 +1,6 @@
 package com.situ.aichat.data.repository
 
+import android.content.Context
 import com.situ.aichat.data.local.dao.ConversationDao
 import com.situ.aichat.data.local.dao.CurrencyDao
 import com.situ.aichat.data.local.dao.DiaryDao
@@ -8,6 +9,7 @@ import com.situ.aichat.data.local.dao.MomentDao
 import com.situ.aichat.data.local.dao.NotificationDeliveryDao
 import com.situ.aichat.data.local.dao.NotificationTemplateDao
 import com.situ.aichat.data.local.dao.NotificationWindowStatsDao
+import com.situ.aichat.data.local.dao.PetDao
 import com.situ.aichat.data.local.dao.StoryDao
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.meeting.MeetingAppointmentStore
@@ -17,7 +19,11 @@ import com.situ.aichat.pet.PetReminderScheduler
 import com.situ.aichat.prompt.PromptModuleService
 import com.situ.aichat.redpacket.RedPacketExpirationScanService
 import com.situ.aichat.relationship.MilestoneCelebrationNotifier
+import com.situ.aichat.ui.pet.PetSnapshotStore
 import com.situ.aichat.util.ContentImageStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -54,6 +60,8 @@ class CharacterDeletionCleaner @Inject constructor(
     private val meetingAppointmentStore: MeetingAppointmentStore,
     private val settingsRepository: SettingsRepository,
     private val storyDao: StoryDao,
+    private val petDao: PetDao,
+    @ApplicationContext private val context: Context,
 ) {
 
     /** 清理角色 [character] 的全部散落关联数据。须在 [CharacterRepository.delete] 之前调用。 */
@@ -94,6 +102,10 @@ class CharacterDeletionCleaner @Inject constructor(
         // ④b 宠物饿/病提醒（13.7c 复核 MED + P1-25 扩已弹）：宠物闹钟 key 前缀 aichat_pet_ 不在 ④ 的调度 registry 内、
         //     删角色后宠物行 CASCADE 消失，rescheduleAll 再也够不着 → 必须在此显式撤（闹钟+已弹通知）。
         petReminderScheduler.purgeForCharacter(uuid)
+        // ④b2 宠物 3D 离屏证件照（必须在 FK CASCADE 抹掉 character_pet 之前取 petUuid 清盘与缓存）。
+        petDao.getForCharacter(uuid)?.let { pet ->
+            withContext(Dispatchers.IO) { PetSnapshotStore.deleteForPet(context, pet.uuid) }
+        }
 
         // ④c 红包 22h 预警（批7 复核修）：key=recordUuid 不落台账不含 characterId，④ 三路枚举够不着 →
         //     红包模块专线按会话撤「闹钟+已弹通知」（=iOS conversationUUID 路对红包的双撤）。

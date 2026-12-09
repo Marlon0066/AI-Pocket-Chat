@@ -2,12 +2,12 @@ package com.situ.aichat.ui.sticker
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.situ.aichat.data.repository.StickerRepository
 import com.situ.aichat.sticker.StickerImageStore
+import com.situ.aichat.util.ImageScaler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -55,7 +55,7 @@ class StickerImportViewModel @Inject constructor(
                     context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 }.getOrNull() ?: return@withContext null
                 val animated = StickerImageStore.isAnimatedGif(bytes)
-                val preview = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+                val preview = runCatching { ImageScaler.decodeSampled(bytes, PREVIEW_MAX_EDGE) }.getOrNull()
                 Triple(bytes, animated, preview)
             } ?: return@launch
             _state.update { it.copy(bytes = loaded.first, isAnimated = loaded.second, preview = loaded.third) }
@@ -73,5 +73,9 @@ class StickerImportViewModel @Inject constructor(
             _state.update { it.copy(saving = false) }
             if (entity != null) onSaved()
         }
+    }
+
+    companion object {
+        internal const val PREVIEW_MAX_EDGE = 512
     }
 }

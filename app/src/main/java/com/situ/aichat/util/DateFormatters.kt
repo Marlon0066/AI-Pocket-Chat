@@ -5,6 +5,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 /**
@@ -13,6 +14,22 @@ import kotlin.math.abs
  * as the hardcoded Chinese guards in `PromptBuilder`).
  */
 object DateFormatters {
+
+    private const val MAX_FORMATTER_CACHE = 64
+    private val formatterCache = ConcurrentHashMap<Pair<String, Locale>, DateTimeFormatter>()
+
+    /**
+     * 线程安全的 [DateTimeFormatter] 缓存（卷二 §3.3）：按 `(pattern, locale)` 复用，
+     * 切换应用语言自动隔离且设硬上限 [MAX_FORMATTER_CACHE] 防止无界增长。
+     */
+    fun cachedFormatter(pattern: String, locale: Locale = Locale.getDefault()): DateTimeFormatter {
+        val key = pattern to locale
+        formatterCache[key]?.let { return it }
+        if (formatterCache.size >= MAX_FORMATTER_CACHE) {
+            formatterCache.clear()
+        }
+        return formatterCache.computeIfAbsent(key) { (p, l) -> DateTimeFormatter.ofPattern(p, l) }
+    }
 
     /**
      * 1:1 port of iOS `DateFormatters.relativeDay(from:to:)` — 相对时间描述，支持过去和未来：
@@ -183,13 +200,21 @@ object DateFormatters {
     /** "yyyy/M/d HH:mm"（=iOS yMdHm 模板）。P1-1 detailed 相对时间跨年尾分支；同年复用上方 [monthDayHourMinuteFormatter]。 */
     private val yearMonthDayHourMinuteFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy/M/d HH:mm", Locale.ROOT)
 
+    @Volatile
+    private var cachedWeekdayFormatter: Pair<Locale, DateTimeFormatter>? = null
+
     /**
-     * "EEE HH:mm"：EEE 周几名随当前显示语言变化（zh 周一 / en Mon），故每次按当前 [Locale.getDefault] 构建、
-     * **不缓存**——避免应用内切语言（LocaleManager + recreate，进程不重启）后周几名陈旧（=ConstantLocale 正解；
-     * 对齐 iOS 用当前 locale 显示周几）。
+     * "EEE HH:mm"：EEE 周几名随当前显示语言变化（zh 周一 / en Mon），按 [Locale.getDefault] 缓存——
+     * 应用内切语言（LocaleManager + recreate，进程不重启）时自动失效重建，同语言热路径 0 次重建。
      */
-    private fun weekdayHourMinuteFormatter(): DateTimeFormatter =
-        DateTimeFormatter.ofPattern("EEE HH:mm", Locale.getDefault())
+    private fun weekdayHourMinuteFormatter(): DateTimeFormatter {
+        val locale = Locale.getDefault()
+        val cached = cachedWeekdayFormatter
+        if (cached != null && cached.first == locale) return cached.second
+        val created = DateTimeFormatter.ofPattern("EEE HH:mm", locale)
+        cachedWeekdayFormatter = locale to created
+        return created
+    }
 
     private fun fmt(millis: Long, zone: ZoneId, f: DateTimeFormatter): String =
         Instant.ofEpochMilli(millis).atZone(zone).format(f)

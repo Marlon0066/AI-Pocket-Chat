@@ -73,14 +73,11 @@ internal fun SyncedHomeBottomBar(
     onSelectTab: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val visible by remember(motion, currentRoute, topRoutes) {
-        derivedStateOf { motion.homeBarFrame(currentRoute, topRoutes).visible }
+    val barStructure by remember(motion, currentRoute, topRoutes) {
+        derivedStateOf { motion.homeBarStructure(currentRoute, topRoutes) }
     }
-    if (!visible) return
-
-    val activeTabRoute by remember(motion, currentRoute, topRoutes) {
-        derivedStateOf { motion.homeBarFrame(currentRoute, topRoutes).activeTabRoute }
-    }
+    if (!barStructure.first) return
+    val activeTabRoute = barStructure.second
 
     Box(
         modifier = modifier

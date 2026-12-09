@@ -175,6 +175,7 @@ class MessageRepository @Inject constructor(
         try {
             dao.deleteByUuid(uuid)
         } finally {
+            com.situ.aichat.ui.chat.ChatEntrySnapshotCache.evictAllMessages()
             embeddingPool.invalidateAll()
         }
     }

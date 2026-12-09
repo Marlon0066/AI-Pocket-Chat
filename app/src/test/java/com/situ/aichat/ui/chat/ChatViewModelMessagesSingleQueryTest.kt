@@ -57,6 +57,7 @@ class ChatViewModelMessagesSingleQueryTest {
         every { networkMonitor.statusChanged } returns MutableStateFlow(null)
         val conversationRepo: com.situ.aichat.data.repository.ConversationRepository = mockk(relaxed = true)
         every { conversationRepo.observeWithWallpaper(conversationUuid) } returns emptyFlow()
+        every { conversationRepo.observeWithCharacter(conversationUuid) } returns emptyFlow()
         val stickerRepo: com.situ.aichat.data.repository.StickerRepository = mockk(relaxed = true)
         every { stickerRepo.observeAll() } returns emptyFlow()
         val notificationNavigator: com.situ.aichat.notification.NotificationNavigator = mockk(relaxed = true)

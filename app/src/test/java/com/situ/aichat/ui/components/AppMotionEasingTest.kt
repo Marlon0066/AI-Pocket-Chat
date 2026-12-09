@@ -83,4 +83,24 @@ class AppMotionEasingTest {
         val peak = samples(200).maxOf { e.transform(it) }
         assertTrue("overshoot(5) 应明显过冲 >1（松手回弹），实际峰值 $peak", peak > 1.1f)
     }
+
+    @Test
+    fun navCalmSpring_matchesAnalyticCriticallyDampedSpringAndFixesSheetFirstFrame() {
+        val e = AppMotion.NavCalmSpring
+        assertEndpoints(e)
+        assertMonotonicNonDecreasing(e)
+        assertWithinUnit(e)
+
+        // 按闭式公式 s(u) = (1 - (1 + 2πu)e^(-2πu)) / (1 - (1 + 2π)e^(-2π)) 独立复算验收锚点（图纸 T1-3）
+        assertEquals("Push 33.3ms (u=1/9)", 0.157f, e.transform(1f / 9f), 0.005f)
+        assertEquals("Push 100ms (u=1/3)", 0.628f, e.transform(1f / 3f), 0.005f)
+        assertEquals("Push 200ms (u=2/3)", 0.934f, e.transform(2f / 3f), 0.005f)
+
+        // VerticalSheet 260ms Pop 第 1 帧 (16.7ms) 须 < SHEET_DOCK_FRACTION (0.12)，自然修复顶部圆角渐显
+        val sheetPopFirstFrame = e.transform(16.7f / 260f)
+        assertTrue(
+            "VerticalSheet 260ms Pop 第 1 帧应 < 0.12，实得 $sheetPopFirstFrame",
+            sheetPopFirstFrame > 0f && sheetPopFirstFrame < 0.12f,
+        )
+    }
 }

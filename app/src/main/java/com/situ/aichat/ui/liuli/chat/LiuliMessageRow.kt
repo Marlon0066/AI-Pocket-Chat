@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -15,6 +17,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
@@ -82,6 +85,8 @@ internal fun LiuliMessageRow(
     dividerEntryAnimation: Boolean = false,
     pet: CharacterPetEntity? = null,
     onOpenPet: (() -> Unit)? = null,
+    relStrings: DateFormatters.RelativeTimeStrings = rememberRelativeTimeStrings(),
+    textMeasurer: TextMeasurer? = null,
 ) {
     val isUser = message.roleRaw == "user"
     val kind = MessageKind.fromRaw(message.messageKindRaw)
@@ -172,7 +177,6 @@ internal fun LiuliMessageRow(
     // ⑥ 合并朗读句（F4 ⑦ 逐字）：只给无独立子控件的气泡（文字 / 混合贴纸 / 纯贴纸 / 语音）；
     // 红包 / 礼物 / 邀约 / 日程卡保留各自的 Button 语义。
     val bubbleSentence: String? = if (kind == MessageKind.PLAIN_TEXT || message.isVoiceMessage) {
-        val relStrings = rememberRelativeTimeStrings()
         val roleName = when {
             isUser -> stringResource(R.string.a11y_role_you)
             message.isPetMessage -> pet?.name?.takeIf { it.isNotBlank() }
@@ -197,10 +201,14 @@ internal fun LiuliMessageRow(
         } else {
             stringResource(R.string.a11y_bubble_said, roleName, timeText, clean)
         }
-        when (deliveryRead) {
-            true -> "$body，${stringResource(R.string.a11y_message_read)}"
-            false -> "$body，${stringResource(R.string.a11y_message_delivered)}"
-            null -> body
+        val readLabel = stringResource(R.string.a11y_message_read)
+        val deliveredLabel = stringResource(R.string.a11y_message_delivered)
+        remember(body, deliveryRead, readLabel, deliveredLabel) {
+            when (deliveryRead) {
+                true -> "$body，$readLabel"
+                false -> "$body，$deliveredLabel"
+                null -> body
+            }
         }
     } else {
         null
@@ -225,7 +233,9 @@ internal fun LiuliMessageRow(
                 // M2 Y2 收编（照抄 F4）：条件与沉浸菜单同源；恒调用、由 eligible 决定给不给。
                 val a11yMenuEligible = bubbleSentence != null && message.isContentRevealed &&
                     !message.isVoiceMessage && !hasStickerTags
-                val a11yMenuActions = rememberMessageRowA11yActions(message, isUser, canRegenerate, actions, a11yMenuEligible)
+                val a11yMenuActions = rememberMessageRowA11yActions(
+                    message, isUser, canRegenerate, actions, a11yMenuEligible, canQuoteOverride = canQuote,
+                )
                 Box(
                     modifier = Modifier
                         .onGloballyPositioned {
@@ -260,10 +270,14 @@ internal fun LiuliMessageRow(
                         fold = fold,
                         pet = pet,
                         onOpenPet = onOpenPet,
+                        textMeasurer = textMeasurer,
                     )
                     // 徽章画在气泡那一格**之外**（不被泡的 clip 裁掉），且 matchParentSize 让它不参与定尺。
+                    val rowBurst by remember(message.messageUUID, reaction) {
+                        derivedStateOf { reaction.burst?.takeIf { it.messageUuid == message.messageUUID } }
+                    }
                     LiuliReactionBurst(
-                        burst = reaction.burst,
+                        burst = rowBurst,
                         isUser = isUser,
                         messageUuid = message.messageUUID,
                         reduceMotion = reduceMotion,

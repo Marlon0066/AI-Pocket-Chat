@@ -40,11 +40,20 @@ internal fun BoxScope.LiuliChatTopBannersHost(
     hasWorldPill: Boolean,
     reduceMotion: Boolean,
     onOpenPromises: (String) -> Unit,
+    entrySettled: Boolean = true,
 ) {
     val networkConnected by viewModel.networkConnected.collectAsStateWithLifecycle()
     val networkStatusChanged by viewModel.networkStatusChanged.collectAsStateWithLifecycle()
-    val arrivalAppt by viewModel.arrivalAppointment.collectAsStateWithLifecycle()
-    val countdownAppt by viewModel.nextCountdownAppointment.collectAsStateWithLifecycle()
+    val arrivalAppt by if (entrySettled) {
+        viewModel.arrivalAppointment.collectAsStateWithLifecycle()
+    } else {
+        androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(null) }
+    }
+    val countdownAppt by if (entrySettled) {
+        viewModel.nextCountdownAppointment.collectAsStateWithLifecycle()
+    } else {
+        androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(null) }
+    }
     val calendarToast by viewModel.calendarToast.collectAsStateWithLifecycle()
     val promiseHint by viewModel.promiseHint.collectAsStateWithLifecycle()
 
@@ -182,7 +191,6 @@ internal fun BoxScope.LiuliChatInputOverlayHost(
         replyTarget = replyTarget,
         quoteHint = quoteHint,
         isOfflineMode = offlineChrome,
-        chatModelHasVision = session.imageState.chatModelHasVision,
         reduceMotion = reduceMotion,
         anchorBottomPadding = inputOverlayHeight + LiuliChatGeometry.popoverAnchorGap + navBarBottom,
         topChromeClearancePx = topChromeClearancePx,

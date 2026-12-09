@@ -4,8 +4,11 @@ import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Embedded
 import androidx.room.Query
+import androidx.room.Relation
+import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
+import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.ConversationEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -16,6 +19,13 @@ import kotlinx.coroutines.flow.Flow
 data class ConversationWithWallpaper(
     @Embedded val conversation: ConversationEntity,
     val chatWallpaperPath: String?,
+)
+
+/** 零迁移 Room `@Relation` 合并实体：一次事务原子返回会话与角色全量实体，消除串行二跳与写会话撕毁角色流。 */
+data class ConversationWithCharacter(
+    @Embedded val conversation: ConversationEntity,
+    @Relation(parentColumn = "characterUuid", entityColumn = "uuid")
+    val character: CharacterEntity?,
 )
 
 @Dao
@@ -45,6 +55,11 @@ interface ConversationDao {
             "LEFT JOIN characters ch ON c.characterUuid = ch.uuid WHERE c.uuid = :uuid",
     )
     fun observeWithWallpaper(uuid: String): Flow<ConversationWithWallpaper?>
+
+    /** 卷一：零迁移 `@Transaction` + `@Relation` 合并观察会话与角色，消灭进页串行二跳与写会话撕毁重启。 */
+    @Transaction
+    @Query("SELECT * FROM conversations WHERE uuid = :uuid")
+    fun observeWithCharacter(uuid: String): Flow<ConversationWithCharacter?>
 
     @Query("SELECT * FROM conversations WHERE uuid = :uuid")
     suspend fun getByUuid(uuid: String): ConversationEntity?

@@ -48,6 +48,28 @@ object PetSnapshotStore {
 
     fun onTrimMemory(level: Int) = cache.trimForMemoryLevel(level)
 
+    /**
+     * 删除某只宠物的全部 3D 证件照磁盘文件（含 `.png` 与孤儿 `.tmp`）与内存缓存（角色删档前调用，
+     * 必须在 FK CASCADE 抹掉 `character_pet` 行之前取得 `petUuid`）。
+     */
+    fun deleteForPet(context: Context, petUuid: String) {
+        if (petUuid.isBlank()) return
+        val prefix = "${safeUuid(petUuid)}_"
+        var removed = false
+        val dir = snapshotDir(context)
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.startsWith(prefix)) {
+                if (file.delete()) removed = true
+            }
+        }
+        cache.snapshot()?.keys?.forEach { key ->
+            if (key.startsWith(prefix) && cache.remove(key) != null) {
+                removed = true
+            }
+        }
+        if (removed) _revision.update { it + 1 }
+    }
+
     internal fun safeUuid(petUuid: String): String =
         petUuid.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.ifEmpty { "pet" }
 

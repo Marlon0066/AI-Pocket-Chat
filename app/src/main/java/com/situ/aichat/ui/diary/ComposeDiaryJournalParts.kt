@@ -124,7 +124,7 @@ internal fun PolaroidPhoto(path: String, onRemove: (String) -> Unit) {
                 .appCardSurface(cornerRadius = POLAROID_FRAME_CORNER)
                 .padding(start = 6.dp, top = 6.dp, end = 6.dp, bottom = 18.dp),
         ) {
-            DiaryThumbnail(path, modifier = Modifier.size(POLAROID_IMAGE_SIZE), corner = POLAROID_IMAGE_CORNER)
+            DiaryThumbnail(path, modifier = Modifier.size(POLAROID_IMAGE_SIZE), corner = POLAROID_IMAGE_CORNER, targetPx = 360)
             Box(
                 modifier = Modifier
                     .padding(4.dp)

@@ -35,13 +35,12 @@ internal class ChatImageFacade(
     val visionMode: StateFlow<ChatVisionMode> = combine(
         functionRouter.assignments,
         apiConfigRepo.observeAll(),
-        apiConfigRepo.observeActive(),
-    ) { assignments, all, active ->
+    ) { assignments, all ->
         resolveChatVisionMode(
             chatAssignedUuid = assignments[ApiFunction.CHAT],
             imageAssignedUuid = assignments[ApiFunction.IMAGE_UNDERSTANDING],
             all = all,
-            active = active,
+            active = all.firstOrNull { it.isActive },
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), ChatVisionMode.NONE)
 

@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.NonCancellable
@@ -95,13 +96,18 @@ class CharacterProfileViewModel @Inject constructor(
     val characterUuid: String = savedStateHandle.get<String>(ARG_CHARACTER_UUID).orEmpty()
 
     private val characterFlow = characterRepo.observe(characterUuid)
+        .onEach { it?.let(CharacterProfileSnapshotCache::put) }
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     private val nonSystemMessageCountFlow = messageDao.observeNonSystemForCharacter(characterUuid)
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     val character: StateFlow<CharacterEntity?> =
-        characterFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        characterFlow.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            CharacterProfileSnapshotCache.peek(characterUuid),
+        )
 
     // 资料页倒数小条（Phase 12·复用聊天侧 MeetingCountdownChip·**角色级** = 该角色「下一个已确认未来约定」·跨其全部会话）。
     // 资料页只读展示性质 → 信息型（无改期/取消菜单；管理在聊天页）。到点/爽约不在此显（与聊天侧到点变身按钮分工）。

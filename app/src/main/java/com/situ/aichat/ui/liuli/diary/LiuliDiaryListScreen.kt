@@ -46,6 +46,7 @@ internal fun LiuliDiaryListScreen(
     viewModel: DiaryViewModel = hiltViewModel(),
 ) {
     val entries by viewModel.entries.collectAsStateWithLifecycle()
+    val entriesLoaded by viewModel.entriesLoaded.collectAsStateWithLifecycle()
     val apiMissing by viewModel.apiMissing.collectAsStateWithLifecycle()
     val charactersByUuid by viewModel.charactersByUuid.collectAsStateWithLifecycle()
     val pets by viewModel.pets.collectAsStateWithLifecycle()
@@ -77,6 +78,7 @@ internal fun LiuliDiaryListScreen(
             reviewGeneratingMonth = reviewGeneratingMonth,
             reviewFailedMonth = reviewFailedMonth,
             pets = pets,
+            loaded = entriesLoaded,
         ),
         callbacks = LiuliDiaryListCallbacks(
             onBack = onBack,
@@ -125,6 +127,7 @@ internal data class LiuliDiaryListData(
     val reviewGeneratingMonth: Long?,
     val reviewFailedMonth: Long?,
     val pets: List<CharacterPetEntity> = emptyList(),
+    val loaded: Boolean = true,
 )
 
 /** 日记本页的全部回调。 */
@@ -181,6 +184,7 @@ internal fun LiuliDiaryListPage(
         bottomEdge = DIARY_LIST_BOTTOM_EDGE,
     ) {
         when {
+            data.entries.isEmpty() && !data.loaded -> LiuliDiaryStaticBody(title, data.apiMissing, filter = null, onFilterChange) {}
             data.entries.isEmpty() -> LiuliDiaryStaticBody(title, data.apiMissing, filter = null, onFilterChange) {
                 DiaryEmptyState {
                     LiuliButton(onClick = callbacks.onCompose, style = LiuliButtonStyle.Prominent) {

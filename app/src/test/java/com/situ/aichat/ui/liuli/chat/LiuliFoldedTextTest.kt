@@ -17,12 +17,17 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import com.situ.aichat.data.model.MessageKind
+import com.situ.aichat.prompt.CalendarItemParser
+import com.situ.aichat.prompt.DirtyMessageDetector
+import com.situ.aichat.sticker.StickerTagParser
 import com.situ.aichat.ui.components.AppHaptics
 import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.designsystem.AppTypography
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -77,6 +82,53 @@ class LiuliFoldedTextTest {
         assertFalse(state.isFolded("m1", 12))
         state.expand("m1")
         assertFalse(state.isFolded("m1", 13))
+    }
+
+    // ── T1-5 折叠快判与热路径快检 ─────────────────────────────────────────────
+
+    @Test fun quickFoldDecision_shortText_normalBigFontAndEmoji_returnsFalse() {
+        // widthPx=750, fontSizePx=45 -> maxGlyphPx=67.5, charsPerLine=11, (12/2)*11=66
+        assertEquals(false, liuliQuickFoldDecision("你好呀，今天过得怎么样？", widthPx = 750, fontSizePx = 45f))
+        // 2x 大字号 fontSizePx=90 -> maxGlyphPx=135, charsPerLine=5, (12/2)*5=30
+        assertEquals(false, liuliQuickFoldDecision("今天天气真不错", widthPx = 750, fontSizePx = 90f))
+        // 混合 Emoji + 中文短文
+        assertEquals(false, liuliQuickFoldDecision("😊🎉✨开心极了！", widthPx = 750, fontSizePx = 45f))
+    }
+
+    @Test fun quickFoldDecision_twelveOrMoreNewlines_returnsTrue() {
+        assertEquals(true, liuliQuickFoldDecision(linesOf(13), widthPx = 750, fontSizePx = 45f))
+        assertEquals(true, liuliQuickFoldDecision("\n".repeat(12), widthPx = 750, fontSizePx = 45f))
+    }
+
+    @Test fun quickFoldDecision_tabOrBoundaryLongText_returnsNull() {
+        assertNull(liuliQuickFoldDecision("第一列\t第二列", widthPx = 750, fontSizePx = 45f))
+        assertNull(liuliQuickFoldDecision("字".repeat(200), widthPx = 750, fontSizePx = 45f))
+        // 12 行（11 个换行）落入边界模糊区，交精确测算
+        assertNull(liuliQuickFoldDecision(linesOf(12), widthPx = 750, fontSizePx = 45f))
+    }
+
+    @Test fun fastPathParsers_matchSpecOnCleanAndTaggedInputs() {
+        assertFalse(CalendarItemParser.containsCalendarRefs("今天去公园散步"))
+        assertEquals("  保留两端空白  ", CalendarItemParser.stripCalendarRefs("  保留两端空白  "))
+        assertTrue(CalendarItemParser.containsCalendarRefs("[#E1] 喝咖啡"))
+        assertEquals("喝咖啡", CalendarItemParser.stripCalendarRefs("[#E1] 喝咖啡"))
+
+        assertFalse(StickerTagParser.isStickerOnly("普通消息"))
+        assertEquals("普通消息", StickerTagParser.stripStickerTags("  普通消息  "))
+        assertEquals("普通消息", StickerTagParser.replaceStickerTagsForDisplay("  普通消息  "))
+        assertTrue(StickerTagParser.isStickerOnly(" [sticker:happy] "))
+        assertEquals("你好", StickerTagParser.stripStickerTags("你好 [sticker:happy]"))
+        assertEquals("你好 [表情包]", StickerTagParser.replaceStickerTagsForDisplay("你好 [sticker:happy]"))
+
+        assertNull(DirtyMessageDetector.detect("今天晚霞特别好看，想分享给你。", MessageKind.PLAIN_TEXT))
+        assertEquals(
+            DirtyMessageDetector.Reason.XML_METADATA_REPEAT,
+            DirtyMessageDetector.detect("<current_state>happy</current_state>", MessageKind.PLAIN_TEXT),
+        )
+        assertEquals(
+            DirtyMessageDetector.Reason.PROMISE_LEDGER_REPEAT,
+            DirtyMessageDetector.detect("【我们的约定】周末去海边", MessageKind.PLAIN_TEXT),
+        )
     }
 
     // ── T2-12 泡上行为 ────────────────────────────────────────────────────────

@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.sp
 import com.situ.aichat.ui.designsystem.Palette
 import com.situ.aichat.ui.liuli.designsystem.LiuliPalette
 import com.situ.aichat.ui.liuli.designsystem.LiuliShapes
-import com.situ.aichat.ui.liuli.designsystem.LocalGlassTier
 import com.situ.aichat.ui.liuli.glass.LiuliGlassEngine
 import com.situ.aichat.ui.liuli.glass.LocalLiuliGlassHost
 import com.situ.aichat.ui.liuli.glass.liuliLens
@@ -86,7 +85,7 @@ internal fun Modifier.liuliTabRestingPlatter(dark: Boolean, alpha: Float): Modif
 internal fun BoxScope.LiuliTabAwakenedLens(dark: Boolean, lensProgress: Float) {
     if (lensProgress <= 0.01f) return
     val host = LocalLiuliGlassHost.current
-    val engine = if (host == null) LiuliGlassEngine.TINT_ONLY else resolveGlassEngine(LocalGlassTier.current, Build.VERSION.SDK_INT)
+    val engine = if (host == null) LiuliGlassEngine.TINT_ONLY else resolveGlassEngine(Build.VERSION.SDK_INT)
     val useHaze = liuliLensUsesHaze(hasHost = host != null, engine = engine)
     Box(
         modifier = Modifier

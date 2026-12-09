@@ -2188,19 +2188,13 @@
 	<string name="appearance_palette_section">主题配色</string>
 	<string name="appearance_palette_clay">暖陶</string>
 	<string name="appearance_palette_liuli">琉璃</string>
-	<string name="appearance_glass_section">玻璃质感</string>
-	<string name="appearance_glass_frosted">毛玻璃</string>
-	<string name="appearance_glass_standard">标准</string>
-	<string name="appearance_glass_sheer">通透</string>
-	<string name="appearance_glass_footer">通透最像真玻璃，毛玻璃最朦胧。聊天壁纸上的玻璃会自动加厚，字始终清楚。</string>
-	<string name="appearance_glass_needs_android13">标准和通透需要安卓 13 及以上，当前使用毛玻璃。</string>
 	<string name="appearance_mode_section">深浅模式</string>
 	<string name="appearance_mode_system">跟随系统</string>
 	<string name="appearance_mode_light">浅色</string>
 	<string name="appearance_mode_dark">深色</string>
 	<string name="appearance_lang_title">外观与语言</string>
 	<string name="appearance_preview_title">实时效果橱窗</string>
-	<string name="appearance_preview_liuli_badge">琉璃 · %1$s</string>
+	<string name="appearance_preview_liuli_badge">琉璃通透</string>
 	<string name="appearance_preview_clay_badge">暖陶纸感</string>
 	<string name="appearance_preview_ai_msg">换上新衣服啦，好看吗？</string>
 	<string name="appearance_preview_user_msg">超级通透温润！</string>
@@ -3793,7 +3787,7 @@
 		<item>API</item><item>模型</item><item>密钥</item><item>服务商</item><item>各功能用哪个</item><item>智能缓存优化</item><item>缓存</item><item>省钱模式</item><item>扫码导入</item>
 	</string-array>
 	<string-array name="settings_kw_appearance">
-		<item>主题</item><item>深色</item><item>浅色</item><item>界面风格</item><item>暖陶</item><item>琉璃</item><item>玻璃质感</item><item>语言</item><item>中文</item><item>English</item><item>多语言</item>
+		<item>主题</item><item>深色</item><item>浅色</item><item>界面风格</item><item>暖陶</item><item>琉璃</item><item>语言</item><item>中文</item><item>English</item><item>多语言</item>
 	</string-array>
 	<string-array name="settings_kw_chat_stickers">
 		<item>温度</item><item>创造力</item><item>回复条数</item><item>短句口吻</item><item>表情包</item><item>表情</item><item>斗图</item><item>GIF</item><item>自定义表情</item>

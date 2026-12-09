@@ -1,6 +1,7 @@
 package com.situ.aichat.data.repository
 
 import com.situ.aichat.data.local.entity.CharacterEntity
+import com.situ.aichat.ui.character.CharacterProfileSnapshotCache
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
@@ -15,8 +16,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import java.io.File
+import kotlin.io.path.createTempDirectory
 
 /**
  * CharacterDeletionService 行为测试——验证删角色链「真的能用」(不止编译过)：跑在服务自有 app 级 scope 上、
@@ -41,6 +46,8 @@ class CharacterDeletionServiceTest {
         character = mockk(relaxed = true)
         every { character.uuid } returns "char-1"
         every { character.avatarPath } returns null
+        every { character.chatWallpaperPath } returns null
+        CharacterProfileSnapshotCache.clearForTest()
         service = CharacterDeletionService(deletionCleaner, characterRepo)
     }
 
@@ -80,6 +87,26 @@ class CharacterDeletionServiceTest {
         coVerifyOrder {
             deletionCleaner.cleanup(character)
             characterRepo.delete("char-1")
+        }
+    }
+
+    @Test
+    fun 删角色同时清理聊天壁纸文件并失效资料首帧缓存() = runBlocking {
+        val tempDir = createTempDirectory("del-wallpaper-test").toFile()
+        val wallpaperFile = File(tempDir, "wp.jpg").apply { writeText("fake-jpg") }
+        every { character.chatWallpaperPath } returns wallpaperFile.absolutePath
+        CharacterProfileSnapshotCache.put(character)
+
+        try {
+            service.delete(character)
+            withTimeout(2_000) {
+                while (wallpaperFile.exists()) kotlinx.coroutines.delay(10)
+            }
+            assertFalse("角色删除后聊天壁纸磁盘文件应同步清除", wallpaperFile.exists())
+            assertNull("角色删除后资料首帧缓存应失效", CharacterProfileSnapshotCache.peek("char-1"))
+        } finally {
+            CharacterProfileSnapshotCache.clearForTest()
+            tempDir.deleteRecursively()
         }
     }
 }

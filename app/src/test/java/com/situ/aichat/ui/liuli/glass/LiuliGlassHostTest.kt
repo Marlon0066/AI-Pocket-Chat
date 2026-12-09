@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,11 +15,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
-import com.situ.aichat.data.model.GlassTier
 import com.situ.aichat.ui.liuli.designsystem.LiuliShapes
-import com.situ.aichat.ui.liuli.designsystem.LocalGlassTier
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -31,12 +26,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * T2-1 / T2-2：琉璃统一玻璃宿主（琉璃 2.0 卷一图纸 2026-09-25 §3.3 / §7·取代旧的宿主测试）。
+ * T2：琉璃统一玻璃宿主（卷二极简统一 Haze，移除 `FROSTED_BLUR` / `BackdropState`）：
  *
- * 钉：① 三档下 content 与 overlay 里三种角色的玻璃片同时渲染（sdk 34 ≥ 33 → 标准 / 通透走 Haze 分支）；
- * ② overlay 拿得到宿主、content 拿不到；③ 宿主外 / 显式关模糊的玻璃退着色不崩（E5 / E6）；④ 安卓 11 下
- * 标准档照常渲染（E4）；⑤ 开着页面切档不丢内容（E8）；⑥ 宿主关门后 overlay 拿到 null、两槽照常（E7）。
- * Robolectric 不跑真 draw 合成，「看起来对不对」归装机 T4。真机尺寸 qualifiers 防节点被推出可视区（PITFALLS §1e）。
+ * 钉：① API 34 下 content 与 overlay 里三种角色的玻璃片同时渲染（走 Haze 分支）；
+ * ② overlay 拿得到宿主、content 拿不到；③ 宿主外 / 显式关模糊的玻璃退着色不崩；
+ * ④ 安卓 11（API 30）下退 `TINT_ONLY` 照常渲染；⑤ 宿主关门（`active = false`）后 overlay 拿到 null、两槽照常。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "zh-rCN-w411dp-h891dp")
@@ -45,7 +39,6 @@ class LiuliGlassHostTest {
     @get:Rule
     val compose = createComposeRule()
 
-    /** overlay 里三种角色各一片玻璃、各带一行字。 */
     @Composable
     private fun ThreeRoles(dark: Boolean = false) {
         Column {
@@ -68,31 +61,24 @@ class LiuliGlassHostTest {
         compose.onNodeWithText("钮").assertIsDisplayed()
     }
 
-    private fun showTier(tier: GlassTier) {
+    private fun showHost(dark: Boolean = false) {
         compose.setContent {
-            CompositionLocalProvider(LocalGlassTier provides tier) {
-                LiuliGlassHost(
-                    modifier = Modifier.fillMaxSize(),
-                    content = { Text("内容") },
-                    overlay = { ThreeRoles() },
-                )
-            }
+            LiuliGlassHost(
+                modifier = Modifier.fillMaxSize(),
+                content = { Text("内容") },
+                overlay = { ThreeRoles(dark = dark) },
+            )
         }
         compose.waitForIdle()
     }
 
-    @Test fun frosted_contentAndThreeRolesRender() {
-        showTier(GlassTier.FROSTED)
+    @Test fun hazeHost_lightAndDark_contentAndThreeRolesRender() {
+        showHost(dark = false)
         assertAllFourShown()
     }
 
-    @Test fun standard_contentAndThreeRolesRender() {
-        showTier(GlassTier.STANDARD)
-        assertAllFourShown()
-    }
-
-    @Test fun sheer_contentAndThreeRolesRender() {
-        showTier(GlassTier.SHEER)
+    @Test fun hazeHost_dark_contentAndThreeRolesRender() {
+        showHost(dark = true)
         assertAllFourShown()
     }
 
@@ -149,29 +135,9 @@ class LiuliGlassHostTest {
     }
 
     @Config(sdk = [30], qualifiers = "zh-rCN-w411dp-h891dp")
-    @Test fun android11_standardTier_rendersAsTintOnly() {
-        showTier(GlassTier.STANDARD)
+    @Test fun android11_rendersAsTintOnly() {
+        showHost()
         assertAllFourShown()
-    }
-
-    @Test fun switchingTierWhileShown_keepsContentAndGlass() {
-        var tier by mutableStateOf(GlassTier.FROSTED)
-        compose.setContent {
-            CompositionLocalProvider(LocalGlassTier provides tier) {
-                LiuliGlassHost(
-                    modifier = Modifier.fillMaxSize(),
-                    content = { Text("内容") },
-                    overlay = { ThreeRoles(dark = true) },
-                )
-            }
-        }
-        compose.waitForIdle()
-        assertAllFourShown()
-        listOf(GlassTier.STANDARD, GlassTier.SHEER, GlassTier.FROSTED).forEach { next ->
-            compose.runOnIdle { tier = next }
-            compose.waitForIdle()
-            assertAllFourShown()
-        }
     }
 
     @Test fun closingTheGate_givesOverlayNullHost_andBothSlotsStillRender() {
@@ -197,73 +163,5 @@ class LiuliGlassHostTest {
         assertNull("关门后 overlay 拿到 null 宿主（玻璃退着色）", seen)
         compose.onNodeWithText("内容").assertIsDisplayed()
         compose.onNodeWithText("钮").assertIsDisplayed()
-    }
-
-    @Test fun frostedMotionHelpers_coverFullTruthTable() {
-        // shouldSkipFrostedRecord：仅当 inMotion=true 且已完成首录 hasRecorded=true 时跳过
-        assertFalse(shouldSkipFrostedRecord(inMotion = false, hasRecorded = false))
-        assertFalse(shouldSkipFrostedRecord(inMotion = false, hasRecorded = true))
-        assertFalse("首帧未录时即便运动中也不得跳过（防玻璃空白）", shouldSkipFrostedRecord(inMotion = true, hasRecorded = false))
-        assertTrue(shouldSkipFrostedRecord(inMotion = true, hasRecorded = true))
-
-        // shouldRefreshFrostedOnMotionEnd：仅 FROSTED_BLUR + 运动结束 + 曾录过首帧才补录
-        assertTrue(shouldRefreshFrostedOnMotionEnd(LiuliGlassEngine.FROSTED_BLUR, inMotion = false, hasRecorded = true))
-        assertFalse(shouldRefreshFrostedOnMotionEnd(LiuliGlassEngine.FROSTED_BLUR, inMotion = true, hasRecorded = true))
-        assertFalse(shouldRefreshFrostedOnMotionEnd(LiuliGlassEngine.FROSTED_BLUR, inMotion = false, hasRecorded = false))
-        assertFalse(shouldRefreshFrostedOnMotionEnd(LiuliGlassEngine.HAZE, inMotion = false, hasRecorded = true))
-        assertFalse(shouldRefreshFrostedOnMotionEnd(LiuliGlassEngine.TINT_ONLY, inMotion = false, hasRecorded = true))
-    }
-
-    @Test fun frostedHost_motionEndIncrementsRefreshTrigger_andClosingGateResetsHasRecorded() {
-        var inMotion by mutableStateOf(true)
-        var active by mutableStateOf(true)
-        lateinit var hostState: LiuliGlassHostState
-
-        compose.setContent {
-            CompositionLocalProvider(LocalGlassTier provides GlassTier.FROSTED) {
-                val state = rememberLiuliGlassHostState()
-                hostState = state
-                ProvideLiuliGlassMotion(inMotion = inMotion) {
-                    LiuliGlassHost(
-                        modifier = Modifier.fillMaxSize(),
-                        active = active,
-                        state = state,
-                        content = { Text("毛玻璃内容") },
-                        overlay = { Text("毛玻璃浮层") },
-                    )
-                }
-            }
-        }
-        compose.waitForIdle()
-        val initialRefresh = hostState.backdrop.refreshTrigger
-
-        // 模拟首帧已录完后运动结束 → refreshTrigger 恰好递增 1
-        compose.runOnIdle {
-            hostState.backdrop.hasRecorded = true
-            inMotion = false
-        }
-        compose.waitForIdle()
-        assertEquals("运动落定必须触发单次高清补录", initialRefresh + 1, hostState.backdrop.refreshTrigger)
-
-        // 宿主关门（engine 切回 TINT_ONLY）→ hasRecorded 复位为 false
-        compose.runOnIdle { active = false }
-        compose.waitForIdle()
-        assertFalse("宿主关门后 hasRecorded 必须复位为 false", hostState.backdrop.hasRecorded)
-    }
-
-    /** R1 🟡-1 回归锁：`BackdropState.bumpTick()` 只写不读 Snapshot，杜绝 `drawWithContent` 内 `tick++` 自激重绘环。 */
-    @Test fun backdropBumpTick_incrementsWithoutSnapshotRead() {
-        lateinit var hostState: LiuliGlassHostState
-        compose.setContent {
-            hostState = rememberLiuliGlassHostState()
-        }
-        compose.waitForIdle()
-        var readCount = 0
-        androidx.compose.runtime.snapshots.Snapshot.observe(readObserver = { readCount++ }) {
-            hostState.backdrop.bumpTick()
-            hostState.backdrop.bumpTick()
-        }
-        assertEquals("bumpTick 绝不能触发任何 Snapshot 状态读订阅", 0, readCount)
-        assertEquals("连续 bumpTick 两次应精确递增至 2", 2, hostState.backdrop.tick)
     }
 }

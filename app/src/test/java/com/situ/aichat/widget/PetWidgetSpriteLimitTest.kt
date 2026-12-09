@@ -44,15 +44,17 @@ class PetWidgetSpriteLimitTest {
     }
 
     @Before
+    @Suppress("DEPRECATION")
     fun setUp() {
         PetSnapshotStore.snapshotDir(context).deleteRecursively()
-        PetSnapshotStore.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        PetSnapshotStore.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_MODERATE)
     }
 
     @After
+    @Suppress("DEPRECATION")
     fun tearDown() {
         PetSnapshotStore.snapshotDir(context).deleteRecursively()
-        PetSnapshotStore.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        PetSnapshotStore.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_MODERATE)
     }
 
     @Test

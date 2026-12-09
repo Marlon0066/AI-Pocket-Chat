@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -180,14 +181,20 @@ private fun LiuliHistoryGiftCard(
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        val diyImage by produceState<Bitmap?>(initialValue = null, record.uuid) {
-            value = if (record.isDIY) ContentImageStore.load(record.diyImagePath) else null
+        val targetPx = with(LocalDensity.current) { 140.dp.roundToPx() }
+        val peeked = remember(record.diyImagePath, targetPx, record.isDIY) {
+            if (record.isDIY) ContentImageStore.peek(record.diyImagePath, targetPx) else null
+        }
+        val diyImage by produceState<Bitmap?>(initialValue = peeked, record.uuid, record.diyImagePath, targetPx) {
+            if (peeked != null) { value = peeked; return@produceState }
+            value = if (record.isDIY) ContentImageStore.load(record.diyImagePath, targetPx) else null
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             val bmp = diyImage
-            if (record.isDIY && bmp != null) {
+            val imageBitmap = remember(bmp) { bmp?.asImageBitmap() }
+            if (record.isDIY && imageBitmap != null) {
                 Image(
-                    bitmap = bmp.asImageBitmap(),
+                    bitmap = imageBitmap,
                     contentDescription = null,
                     modifier = Modifier.size(140.dp).clip(RoundedCornerShape(14.dp)),
                     contentScale = ContentScale.Crop,

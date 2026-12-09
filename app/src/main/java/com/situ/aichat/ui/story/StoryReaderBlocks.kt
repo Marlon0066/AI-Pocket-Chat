@@ -153,11 +153,11 @@ internal fun StoryLiveInkDot(
     modifier: Modifier = Modifier,
 ) {
     val reduceMotion = rememberReduceMotion()
-    val alpha = if (reduceMotion) {
-        0.85f
+    val animatedAlphaState = if (reduceMotion) {
+        null
     } else {
         val transition = rememberInfiniteTransition(label = "storyLiveInkDot")
-        val animated by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 1.0f,
             targetValue = 0.35f,
             animationSpec = infiniteRepeatable(
@@ -166,12 +166,11 @@ internal fun StoryLiveInkDot(
             ),
             label = "storyLiveInkAlpha",
         )
-        animated
     }
     Box(
         modifier = modifier
             .size(6.dp)
-            .graphicsLayer { this.alpha = alpha }
+            .graphicsLayer { this.alpha = animatedAlphaState?.value ?: 0.85f }
             .clip(CircleShape)
             .background(color),
     )

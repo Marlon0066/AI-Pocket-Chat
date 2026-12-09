@@ -8,7 +8,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.data.model.AppSkin
-import com.situ.aichat.data.model.GlassTier
 import com.situ.aichat.ui.designsystem.Palette
 import com.situ.aichat.ui.theme.LocalIsDarkTheme
 
@@ -25,9 +24,6 @@ import com.situ.aichat.ui.theme.LocalIsDarkTheme
 
 /** 当前界面「脸」（由 [com.situ.aichat.ui.theme.AIPocketChatTheme] provide；没 provide 时——只有单测 / 预览——兜底暖陶。产品默认脸见 AppSkin.DEFAULT）。 */
 val LocalAppSkin = staticCompositionLocalOf { AppSkin.CLAY }
-
-/** 当前玻璃「质感」档（同上 provide·默认通透）。玻璃宿主与玻璃片 [com.situ.aichat.ui.liuli.glass.liuliGlass] 都读它。 */
-val LocalGlassTier = staticCompositionLocalOf { GlassTier.SHEER }
 
 /** 琉璃形状阶（契约 §3.3 表「琉璃」列·Telegram iOS 器型口径）。 */
 object LiuliShapes {
@@ -69,9 +65,6 @@ val LiuliOnGlassDark = LiuliOnGlassColors(primary = Palette.DuskInk, secondary =
 object LiuliTheme {
     val skin: AppSkin
         @Composable @ReadOnlyComposable get() = LocalAppSkin.current
-
-    val glassTier: GlassTier
-        @Composable @ReadOnlyComposable get() = LocalGlassTier.current
 
     val shapes: LiuliShapes get() = LiuliShapes
 

@@ -1,7 +1,10 @@
 package com.situ.aichat.data.repository
 
 import com.situ.aichat.data.local.entity.CharacterEntity
+import com.situ.aichat.ui.character.CharacterProfileSnapshotCache
+import com.situ.aichat.ui.chat.ChatEntrySnapshotCache
 import com.situ.aichat.util.AvatarStore
+import com.situ.aichat.util.WallpaperStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,8 +34,13 @@ class CharacterDeletionService @Inject constructor(
         scope.launch {
             // 必须在 characterRepo.delete 之前：先清散落关联数据，再删角色本体（iOS 顺序）。
             deletionCleaner.cleanup(character)
+            ChatEntrySnapshotCache.evictCharacter(character.uuid)
+            CharacterProfileSnapshotCache.evict(character.uuid)
             characterRepo.delete(character.uuid)
-            withContext(Dispatchers.IO) { AvatarStore.delete(character.avatarPath) }
+            withContext(Dispatchers.IO) {
+                AvatarStore.delete(character.avatarPath)
+                WallpaperStore.delete(character.chatWallpaperPath)
+            }
         }
     }
 }

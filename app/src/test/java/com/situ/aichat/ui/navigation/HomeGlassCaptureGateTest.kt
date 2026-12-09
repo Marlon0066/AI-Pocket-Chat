@@ -75,7 +75,7 @@ class HomeGlassCaptureGateTest {
                     val currentRoute = entry?.destination?.route
                     val motion = rememberPredictiveBackMotion(navController, topRoutes)
                     val homeGlassActive = motion.isHomeGlassCaptureActive(currentRoute, topRoutes)
-                    val navGlassInMotion = motion.isGlassMotionActive(currentRoute, topRoutes)
+                    val navGlassInMotion = motion.isGlassMotionActive(currentRoute, topRoutes, entry?.id)
                     captureActive = homeGlassActive
                     glassInMotion = navGlassInMotion
                     if (lastCaptureObserved != null && lastCaptureObserved != homeGlassActive) {
@@ -121,6 +121,7 @@ class HomeGlassCaptureGateTest {
                                     backCardComposable("chats") { Box(Modifier.fillMaxSize().background(Color(0xFF1E293B))) }
                                     backCardComposable("profile") { Box(Modifier.fillMaxSize().background(Color(0xFF334155))) }
                                     backCardComposable("settings") { Box(Modifier.fillMaxSize().background(Color(0xFF2A6F68))) }
+                                    backCardComposable("chat/{id}") { Box(Modifier.fillMaxSize().background(Color(0xFF3B4252))) }
                                 }
                             }
                         }
@@ -240,5 +241,23 @@ class HomeGlassCaptureGateTest {
         assertTrue(captureActive)
         assertFalse(glassInMotion)
         assertEquals("Tab 互切全程 homeGlassActive 0 次翻转", 0, captureFlipCount)
+    }
+
+    @Test
+    fun sameRouteTemplateNavigation_chatAToChatB_setsGlassMotionTrueAtFrame0() {
+        launch()
+        compose.runOnUiThread { nav.navigate("chat/a") }
+        compose.waitForIdle()
+        assertFalse("chat/a 静止后降载归 false", glassInMotion)
+
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { nav.navigate("chat/b") }
+        compose.mainClock.advanceTimeByFrame()
+        assertTrue("同路由模板 chat/a -> chat/b Frame 0 必须触发玻璃降载", glassInMotion)
+
+        compose.mainClock.advanceTimeBy(400)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertFalse("chat/b 落定后玻璃降载归 false", glassInMotion)
     }
 }

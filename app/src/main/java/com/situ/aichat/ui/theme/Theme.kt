@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.situ.aichat.data.model.AppSkin
-import com.situ.aichat.data.model.GlassTier
 import com.situ.aichat.ui.designsystem.DarkAppColors
 import com.situ.aichat.ui.designsystem.LightAppColors
 import com.situ.aichat.ui.designsystem.LocalAppColors
@@ -27,7 +26,6 @@ import com.situ.aichat.ui.designsystem.brandLightColorScheme
 import com.situ.aichat.ui.designsystem.brandLiuliDarkColorScheme
 import com.situ.aichat.ui.designsystem.brandLiuliLightColorScheme
 import com.situ.aichat.ui.liuli.designsystem.LocalAppSkin
-import com.situ.aichat.ui.liuli.designsystem.LocalGlassTier
 
 /**
  * 当前**已解析**的深色状态（含 AppearanceMode 强制「浅色/深色」覆盖，非仅系统深浅）。由 [AIPocketChatTheme]
@@ -51,8 +49,6 @@ fun AIPocketChatTheme(
     // 界面「脸」（暖陶 / 琉璃·与深浅正交·见 FABLE5_THEME_LIULI_PROPOSAL.md §7.1）。产品里 AppRoot 总是显式传用户的脸
     // （默认琉璃 = AppSkin.DEFAULT）；这里的暖陶只是没传时的兜底——单测 / 预览不传就画暖陶那张脸，别改成 DEFAULT。
     skin: AppSkin = AppSkin.CLAY,
-    // 琉璃玻璃质感档（默认通透·只影响琉璃的玻璃片；暖陶下无消费者）。
-    glassTier: GlassTier = GlassTier.SHEER,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = when {
@@ -86,9 +82,8 @@ fun AIPocketChatTheme(
     CompositionLocalProvider(
         LocalIsDarkTheme provides darkTheme,
         LocalAppColors provides appColors,
-        // 琉璃侧下发（卷二起 ui/liuli/** 的导航层选脸与玻璃片读它们）。
+        // 琉璃侧下发（卷二起 ui/liuli/** 的导航层选脸读它）。
         LocalAppSkin provides skin,
-        LocalGlassTier provides glassTier,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

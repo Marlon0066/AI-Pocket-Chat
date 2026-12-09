@@ -15,18 +15,17 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.situ.aichat.data.model.AppSkin
-import com.situ.aichat.data.model.GlassTier
 import com.situ.aichat.ui.components.AppHaptics
 import com.situ.aichat.ui.components.LocalAppHaptics
-import com.situ.aichat.ui.designsystem.ColorContrast
 import com.situ.aichat.ui.designsystem.assertContrast
 import com.situ.aichat.ui.designsystem.over
 import com.situ.aichat.ui.liuli.designsystem.LiuliOnGlassLight
 import com.situ.aichat.ui.liuli.glass.LiuliGlassRole
-import com.situ.aichat.ui.liuli.home.liuliMomentsOverDarkBackdrop
-import com.situ.aichat.ui.liuli.glass.liuliFrostedTint
+import com.situ.aichat.ui.liuli.glass.liuliFallbackTint
+import com.situ.aichat.ui.liuli.glass.liuliFallbackUnderlay
 import com.situ.aichat.ui.liuli.glass.liuliHazeOpticalResponse
 import com.situ.aichat.ui.liuli.glass.liuliHazeRecipe
+import com.situ.aichat.ui.liuli.home.liuliMomentsOverDarkBackdrop
 import com.situ.aichat.ui.theme.AIPocketChatTheme
 import io.mockk.mockk
 import org.junit.Assert.assertFalse
@@ -117,9 +116,10 @@ class LiuliCompactTopBarBackdropTest {
             "深空中 #17142B" to Color(0xFF17142B),
             "深空底 #24193C" to Color(0xFF24193C),
         )
-        val thickTint = liuliHazeRecipe(LiuliGlassRole.Bar, GlassTier.SHEER, dark = false, thick = true).tint
+        val thickTint = liuliHazeRecipe(LiuliGlassRole.Bar, dark = false, thick = true).tint
         val lightReg = liuliHazeOpticalResponse(clearStyle = false, dark = false)
-        val frostLight = liuliFrostedTint(dark = false, blurred = true)
+        val fallbackTint = liuliFallbackTint(dark = false)
+        val fallbackBg = over(fallbackTint, fallbackTint.alpha, liuliFallbackUnderlay(dark = false))
 
         deepSpaceStops.forEach { (name, under) ->
             // Haze 加厚：经 2.1 regularLight 调色 + hazeThickLight 合成
@@ -127,19 +127,10 @@ class LiuliCompactTopBarBackdropTest {
             assertContrast(LiuliOnGlassLight.primary, hazeBg, 4.5, "Haze 加厚主字×$name")
             assertContrast(LiuliOnGlassLight.secondary, hazeBg, 4.5, "Haze 加厚次字×$name")
 
-            // 毛玻璃档：先覆 frostLight，再叠复核 R1 裁决的 0.38f 柔白衬底，主/次字全 ≥ 4.5:1
-            val frostBase = over(frostLight, frostLight.alpha, under)
-            val frostBoosted = over(Color.White, DARK_CARD_FROST_BOOST_ALPHA, frostBase)
-            assertContrast(LiuliOnGlassLight.primary, frostBoosted, 4.5, "毛玻璃+白衬主字×$name")
-            assertContrast(LiuliOnGlassLight.secondary, frostBoosted, 4.5, "毛玻璃+白衬次字×$name")
+            // TINT_ONLY 不透明兜底：先铺 100% 不透明垫底，再叠 fallbackLight，对比度独立于身后深空色且 ≥ 4.5:1
+            assertContrast(LiuliOnGlassLight.primary, fallbackBg, 4.5, "TINT_ONLY 兜底主字×$name")
+            assertContrast(LiuliOnGlassLight.secondary, fallbackBg, 4.5, "TINT_ONLY 兜底次字×$name")
         }
-
-        // 负向对照：浅色毛玻璃不加柔白衬直接压 #0B0D1A，次字低于 4.5（证明垫底确为必需）
-        val unboosted = over(frostLight, frostLight.alpha, Color(0xFF0B0D1A))
-        assertTrue(
-            "未垫底毛玻璃压深空卡应触发次字对比度不足，实测 ${ColorContrast.ratio(LiuliOnGlassLight.secondary, unboosted)}",
-            ColorContrast.ratio(LiuliOnGlassLight.secondary, unboosted) < 4.5,
-        )
     }
 
     @Test fun compactTopBar_togglingOverDarkBackdrop_preservesTitleAndSuffix() {

@@ -1,12 +1,9 @@
 package com.situ.aichat.ui.liuli.chat
 
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,18 +18,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.R
-import com.situ.aichat.ui.components.AppMotion
-import com.situ.aichat.ui.components.rememberReduceMotion
+import com.situ.aichat.ui.chat.rememberBubbleMaxWidth
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.liuli.page.liuliTouchHeight
@@ -62,25 +61,37 @@ internal fun LiuliFoldableText(
     /** 渐隐带的落色 = 泡底色（透明 → 泡色）。 */
     fadeColor: Color,
     modifier: Modifier = Modifier,
+    /** 文本可用宽（默认 = 气泡最大宽减去左右 12dp 内边距）。 */
+    maxTextWidth: Dp = rememberBubbleMaxWidth() - 24.dp,
+    /** 列表顶层共享的 [TextMeasurer]；缺省时仅在模糊区按需回退新建。 */
+    textMeasurer: TextMeasurer? = null,
 ) {
-    val reduceMotion = rememberReduceMotion()
-    val measurer = rememberTextMeasurer()
-    BoxWithConstraints(
-        modifier = modifier.animateContentSize(if (reduceMotion) snap() else AppMotion.gentleSpring()),
-    ) {
-        val widthPx = constraints.maxWidth
-        val eligible = revealed && !isUser && !expanded
-        val lineCount = remember(text, style, widthPx, eligible) {
-            if (!eligible || widthPx <= 0) {
-                0
-            } else {
-                measurer.measure(AnnotatedString(text), style, constraints = Constraints(maxWidth = widthPx)).lineCount
-            }
+    val density = LocalDensity.current
+    val widthPx = with(density) { maxTextWidth.roundToPx() }
+    val fontSizePx = with(density) { style.fontSize.toPx() }
+    val eligible = revealed && !isUser && !expanded
+    val quickDecision = remember(text, widthPx, fontSizePx, eligible) {
+        if (!eligible || widthPx <= 0) false else liuliQuickFoldDecision(text, widthPx, fontSizePx)
+    }
+    val shouldFold = if (quickDecision != null) {
+        quickDecision
+    } else {
+        val measurer = textMeasurer ?: rememberTextMeasurer()
+        remember(text, style, widthPx, measurer) {
+            measurer.measure(
+                text = AnnotatedString(text),
+                style = style,
+                maxLines = FOLD_LINE_LIMIT + 1,
+                constraints = Constraints(maxWidth = widthPx),
+            ).let { it.lineCount > FOLD_LINE_LIMIT || it.hasVisualOverflow }
         }
-        if (!liuliShouldFold(lineCount, revealed, isUser)) {
+    }
+    Box(modifier = modifier) {
+        if (!shouldFold) {
             Text(text, style = style, color = color)
-            return@BoxWithConstraints
+            return@Box
         }
+        val fadeBrush = remember(fadeColor) { Brush.verticalGradient(listOf(Color.Transparent, fadeColor)) }
         Column {
             Box {
                 Text(
@@ -95,7 +106,7 @@ internal fun LiuliFoldableText(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .height(LiuliChatGeometry.foldFade)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, fadeColor))),
+                        .background(fadeBrush),
                 )
             }
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -153,6 +164,33 @@ internal class LiuliFoldState {
  */
 internal fun liuliShouldFold(lineCount: Int, revealed: Boolean, isUser: Boolean): Boolean =
     revealed && !isUser && lineCount > FOLD_LINE_LIMIT
+
+/**
+ * 数学可证的 fontScale 感知折叠快判纯函数（T1）：
+ * - 返回 `true` = 必折叠（≥ [FOLD_LINE_LIMIT] 个硬换行 ⇒ ≥ 13 行），跳过 `TextMeasurer`；
+ * - 返回 `false` = 必不折叠（无 `\t` 且长度在保守单字符宽 `fontSizePx * 1.5f` 下绝不超过 [FOLD_LINE_LIMIT] 行），跳过 `TextMeasurer`；
+ * - 返回 `null` = 落入边界模糊区，交共享 `TextMeasurer` 封顶测 13 行精确裁决。
+ */
+internal fun liuliQuickFoldDecision(text: String, widthPx: Int, fontSizePx: Float): Boolean? {
+    var newlines = 0
+    var hasTab = false
+    for (i in 0 until text.length) {
+        when (text[i]) {
+            '\n' -> {
+                newlines++
+                if (newlines >= FOLD_LINE_LIMIT) return true
+            }
+            '\t' -> hasTab = true
+        }
+    }
+    if (!hasTab && widthPx > 0 && fontSizePx > 0f) {
+        val maxGlyphPx = fontSizePx * 1.5f
+        val charsPerLine = (widthPx / maxGlyphPx).toInt().coerceAtLeast(1)
+        val remLines = FOLD_LINE_LIMIT - newlines
+        if (text.length <= (remLines / 2) * charsPerLine) return false
+    }
+    return null
+}
 
 /** 折叠阈值与折后露出的行数（A-1·孤值即打回）。 */
 internal const val FOLD_LINE_LIMIT = 12

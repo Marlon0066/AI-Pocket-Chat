@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -51,10 +52,15 @@ class MomentsViewModel @Inject constructor(
      */
     private val loadedPostCount = MutableStateFlow(MOMENTS_WINDOW_INITIAL)
 
+    private val _feedLoaded = MutableStateFlow(false)
+    /** 首帧 Room 发射前为 false（防空态插画闪烁）；首次发射后恒为 true。 */
+    val feedLoaded: StateFlow<Boolean> = _feedLoaded.asStateFlow()
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val feed: StateFlow<List<MomentPostWithRelations>> =
         loadedPostCount
             .flatMapLatest { limit -> momentRepo.observeFeed(limit) }
+            .onEach { _feedLoaded.value = true }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /**

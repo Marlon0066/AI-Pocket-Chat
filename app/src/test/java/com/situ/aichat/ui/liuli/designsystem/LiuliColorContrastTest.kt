@@ -2,7 +2,6 @@ package com.situ.aichat.ui.liuli.designsystem
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import com.situ.aichat.data.model.GlassTier
 import com.situ.aichat.ui.designsystem.LiuliDarkAppColors
 import com.situ.aichat.ui.designsystem.LiuliLightAppColors
 import com.situ.aichat.ui.designsystem.NON_TEXT
@@ -14,8 +13,8 @@ import com.situ.aichat.ui.liuli.chat.liuliMoodBlobColors
 import com.situ.aichat.ui.liuli.chat.liuliWallpaperIsDark
 import com.situ.aichat.ui.liuli.glass.LiuliGlassRole
 import com.situ.aichat.ui.liuli.glass.LiuliGlassSpec
+import com.situ.aichat.ui.liuli.glass.liuliFallbackTint
 import com.situ.aichat.ui.liuli.glass.liuliFallbackUnderlay
-import com.situ.aichat.ui.liuli.glass.liuliFrostedTint
 import com.situ.aichat.ui.liuli.glass.liuliHazeRecipe
 import com.situ.aichat.ui.liuli.home.liuliTabActiveIconStops
 import com.situ.aichat.ui.liuli.home.liuliTabRestingPlatterBottom
@@ -48,10 +47,10 @@ class LiuliColorContrastTest {
         ).forEach { (c, dark, name) ->
             val onGlass = if (dark) LiuliOnGlassDark else LiuliOnGlassLight
             val unders = listOf(c.surface.base) + LiuliAmbientSpec.glows(dark)
-            val frostTints = listOf(liuliFrostedTint(dark, blurred = true), liuliFrostedTint(dark, blurred = false))
-            val hazeTints = listOf(GlassTier.STANDARD, GlassTier.SHEER).flatMap { tier ->
-                LiuliGlassRole.entries.filter { it != LiuliGlassRole.Lens }.map { role -> liuliHazeRecipe(role, tier, dark).tint }
-            }
+            val fb = liuliFallbackTint(dark)
+            val hazeTints = LiuliGlassRole.entries
+                .filter { it != LiuliGlassRole.Lens }
+                .map { role -> liuliHazeRecipe(role, dark).tint }
             val sheen = if (dark) LiuliGlassSpec.sheenDark else LiuliGlassSpec.sheenLight
             fun checkFour(bg: Color, label: String) {
                 assertContrast(onGlass.primary, bg, body, "$name 玻璃主字×$label")
@@ -59,17 +58,14 @@ class LiuliColorContrastTest {
                 assertContrast(c.status.onError, bg, body, "$name 失败红×$label")
                 assertContrast(c.accent.text, bg, body, "$name 强调字×$label")
             }
-            (frostTints + hazeTints).forEachIndexed { ti, t ->
+            (listOf(fb) + hazeTints).forEachIndexed { ti, t ->
                 unders.forEachIndexed { ui, u ->
                     checkFour(over(t, t.alpha, u), "染色#$ti 覆 底#$ui")
                 }
             }
-            frostTints.forEachIndexed { ti, t ->
-                unders.forEachIndexed { ui, u ->
-                    checkFour(over(sheen, sheen.alpha, over(t, t.alpha, u)), "毛玻璃#$ti 高光带顶 覆 底#$ui")
-                }
+            unders.forEachIndexed { ui, u ->
+                checkFour(over(sheen, sheen.alpha, over(fb, fb.alpha, u)), "兜底高光带顶 覆 底#$ui")
             }
-            val fb = liuliFrostedTint(dark, blurred = false)
             val shellBg = over(fb, fb.alpha, c.surface.raised)
             assertContrast(onGlass.primary, shellBg, body, "$name 壳内主文字×纸面兜底玻璃")
             assertContrast(onGlass.secondary, shellBg, body, "$name 壳内次文字×纸面兜底玻璃")
@@ -77,6 +73,7 @@ class LiuliColorContrastTest {
             // 复核 R1 🔴-1：只着色兜底自带不透明垫底 → 它的真实底色就是「染色覆垫底」，与身后无关。
             val fallbackBg = over(fb, fb.alpha, liuliFallbackUnderlay(dark))
             checkFour(fallbackBg, "只着色兜底（染色覆不透明垫底）")
+            checkFour(over(sheen, sheen.alpha, fallbackBg), "只着色兜底高光带顶")
         }
     }
 
@@ -204,8 +201,7 @@ class LiuliColorContrastTest {
             val dark = liuliWallpaperIsDark(g / 255f)
             val onGlass = if (dark) LiuliOnGlassDark else LiuliOnGlassLight
             listOf(
-                "Haze 加厚" to liuliHazeRecipe(LiuliGlassRole.Bar, GlassTier.SHEER, dark, thick = true).tint,
-                "毛玻璃" to liuliFrostedTint(dark, blurred = true),
+                "Haze 加厚" to liuliHazeRecipe(LiuliGlassRole.Bar, dark, thick = true).tint,
             ).forEach { (label, tint) ->
                 val bg = over(tint, tint.alpha, gray)
                 assertContrast(onGlass.primary, bg, body, "$label 主字×灰 $g（${if (dark) "深" else "浅"}）")
@@ -254,7 +250,7 @@ class LiuliColorContrastTest {
     @Test fun liuliField_onFallbackSheets_meetsContrastAndContour() {
         val body = 4.5
         schemes.forEach { (c, dark, name) ->
-            val fb = liuliFrostedTint(dark, blurred = false)
+            val fb = liuliFallbackTint(dark)
             val sheetBg = over(fb, fb.alpha, liuliFallbackUnderlay(dark))
             val fieldFill = LiuliMaterials.fieldFill(dark)
             val fieldBg = over(fieldFill, fieldFill.alpha, sheetBg)
@@ -286,11 +282,10 @@ class LiuliColorContrastTest {
             val ambientUnders = listOf(c.surface.base) + LiuliAmbientSpec.glows(dark)
             val allUnders = ambientUnders + listOf(planetCard)
             val barTints = listOf(
-                "HazeStandard" to liuliHazeRecipe(LiuliGlassRole.Bar, GlassTier.STANDARD, dark).tint,
-                "HazeSheer" to liuliHazeRecipe(LiuliGlassRole.Bar, GlassTier.SHEER, dark).tint,
-                "Frosted" to liuliFrostedTint(dark, blurred = true),
+                "HazePanel" to liuliHazeRecipe(LiuliGlassRole.Panel, dark).tint,
+                "HazeSheer" to liuliHazeRecipe(LiuliGlassRole.Bar, dark).tint,
             )
-            val fallbackTint = liuliFrostedTint(dark, blurred = false)
+            val fallbackTint = liuliFallbackTint(dark)
             val fallbackBarBg = over(fallbackTint, fallbackTint.alpha, liuliFallbackUnderlay(dark))
             val barSurfaces = barTints.flatMap { (tierName, tint) ->
                 allUnders.mapIndexed { ui, u -> Triple("$tierName×底#$ui", over(tint, tint.alpha, u), ui == allUnders.lastIndex) }

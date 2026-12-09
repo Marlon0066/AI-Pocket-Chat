@@ -52,27 +52,11 @@ enum class AppSkin(val raw: String) {
 }
 
 /**
- * 琉璃玻璃「质感」三档（琉璃 2.0·用户 2026-09-24 / 25 拍板）。住 data 层是因为要经 DataStore 持久化
- * （数据层绝不依赖 UI 包）；版本兜底与引擎判定在 `ui/liuli/glass/LiuliGlassEngine.kt`。
- * 未知 / 空 / 旧版的 "clear"、"tinted" 一律回退默认「通透」（旧值不做一一对应·总规划 §4-3）。
- */
-enum class GlassTier(val raw: String) {
-    FROSTED("frosted"),   // 毛玻璃：自研模糊 + 雾面底色（安卓 13 以下唯一可用档）
-    STANDARD("standard"), // 标准：Haze regular
-    SHEER("sheer");       // 通透：Haze clear（默认·聊天壁纸上的玻璃自动加厚·卷四起大面板不再加厚）
-
-    companion object {
-        fun fromRaw(raw: String?): GlassTier =
-            entries.firstOrNull { it.raw == raw } ?: SHEER
-    }
-}
-
-/**
- * 根部主题读取的外观快照：脸 + 深浅模式 + Material You 动态取色开关 + 玻璃质感档。
+ * 根部主题读取的外观快照：脸 + 深浅模式 + Material You 动态取色开关。
  *
  * iOS 这一项是「多主题 currentThemeID」。安卓 2026-06-30 起开放多主题配色，2026-09-04 起升级为
  * 「两张脸一个大脑」（[skin]·见 FABLE5_THEME_LIULI_PROPOSAL.md §1）；[skin] 与 [mode] 深浅正交。
- * 动态取色（[useDynamicColor]）仍为安卓特有 opt-in；[glassTier] 只影响琉璃的玻璃片。
+ * 动态取色（[useDynamicColor]）仍为安卓特有 opt-in。
  */
 data class AppearanceState(
     val mode: AppearanceMode = AppearanceMode.SYSTEM,
@@ -80,11 +64,9 @@ data class AppearanceState(
     val useDynamicColor: Boolean = false,
     // 界面「脸」（默认琉璃 = [AppSkin.DEFAULT]·与深浅正交·见 FABLE5_THEME_LIULI_PROPOSAL.md §7.1）。
     val skin: AppSkin = AppSkin.DEFAULT,
-    // 琉璃玻璃质感档（默认通透·只影响琉璃玻璃片）。
-    val glassTier: GlassTier = GlassTier.SHEER,
 ) {
     companion object {
-        /** 加载完成前的默认值（跟随系统 + 默认琉璃 + 通透）；启动屏等偏好读完才放首帧，不会先闪一下别的脸。 */
+        /** 加载完成前的默认值（跟随系统 + 默认琉璃）；启动屏等偏好读完才放首帧，不会先闪一下别的脸。 */
         val DEFAULT = AppearanceState()
     }
 }

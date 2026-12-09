@@ -170,9 +170,11 @@ class ContactsViewModelTest {
     @Test fun `T2-5 三源全空_rows回落且不抛`() = runTest(dispatcher) {
         // 零会话/零里程碑/零见面：rows 非空（角色在）、纪事全 null、排序走「无会话保持 observeAll 序」。
         val vm = buildVm(characters = listOf(character("a", "Alice"), character("b", "Bob")))
+        org.junit.Assert.assertFalse("首发射前 loaded 须为 false", vm.loaded.value)
         backgroundScope.launch { vm.rows.collect {} }
         advanceUntilIdle()
 
+        assertTrue("首发射后 loaded 须翻 true", vm.loaded.value)
         assertEquals(listOf("a", "b"), vm.rows.value.map { it.character.uuid })
         assertTrue("纪事全回落 null", vm.rows.value.all { it.recentEvent == null })
     }

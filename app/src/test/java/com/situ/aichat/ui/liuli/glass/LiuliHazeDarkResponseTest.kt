@@ -2,7 +2,6 @@ package com.situ.aichat.ui.liuli.glass
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.situ.aichat.data.model.GlassTier
 import com.situ.aichat.ui.designsystem.ColorContrast
 import com.situ.aichat.ui.designsystem.LiuliDarkAppColors
 import com.situ.aichat.ui.designsystem.LiuliLightAppColors
@@ -85,7 +84,7 @@ class LiuliHazeDarkResponseTest {
 
     /** 移植式对得上装机实测（卷三施工 O-2：内置浅色响应下加厚深玻璃压 #202020 / #A0A0A0 读 (71,70,77) / (93,92,99)）。 */
     @Test fun gradePort_reproducesMeasuredEmulatorPixels() {
-        val tint = liuliHazeRecipe(LiuliGlassRole.Bar, GlassTier.SHEER, dark = true, thick = true).tint
+        val tint = liuliHazeRecipe(LiuliGlassRole.Bar, dark = true, thick = true).tint
         val lightReg = liuliHazeOpticalResponse(clearStyle = false, dark = false)
         assertNear(listOf(71, 70, 77), hazeOver(tint, 0x20 / 255f, lightReg.whitePoint, lightReg.contrast).rgb255())
         assertNear(listOf(93, 92, 99), hazeOver(tint, 0xA0 / 255f, lightReg.whitePoint, lightReg.contrast).rgb255())
@@ -108,7 +107,7 @@ class LiuliHazeDarkResponseTest {
         val light = liuliHazeOpticalResponse(clearStyle = false, dark = false)
         for (g in 0..255) {
             val isDark = liuliWallpaperIsDark(g / 255f)
-            val tint = liuliHazeRecipe(LiuliGlassRole.Bar, GlassTier.SHEER, isDark, thick = true).tint
+            val tint = liuliHazeRecipe(LiuliGlassRole.Bar, isDark, thick = true).tint
             val r = if (isDark) dark else light
             val bg = hazeOver(tint, g / 255f, r.whitePoint, r.contrast)
             val onGlass = if (isDark) LiuliOnGlassDark else LiuliOnGlassLight
@@ -116,7 +115,7 @@ class LiuliHazeDarkResponseTest {
             assertContrast(onGlass.secondary, bg, 4.5, "次字×灰 $g")
         }
         // 负向对照：深色误用浅色标定（whitePoint 0.55·contrast 0）→ 门槛下最亮一级灰（160）次字不达标。
-        val tint = liuliHazeRecipe(LiuliGlassRole.Bar, GlassTier.SHEER, dark = true, thick = true).tint
+        val tint = liuliHazeRecipe(LiuliGlassRole.Bar, dark = true, thick = true).tint
         val old = hazeOver(tint, 160 / 255f, light.whitePoint, light.contrast)
         assertTrue(ColorContrast.ratio(LiuliOnGlassDark.secondary, old) < 4.5)
     }
@@ -136,7 +135,7 @@ class LiuliHazeDarkResponseTest {
             Triple(LiuliLightAppColors, false, "浅"),
             Triple(LiuliDarkAppColors, true, "深"),
         ).forEach { (c, dark, name) ->
-            val tint = liuliHazeRecipe(LiuliGlassRole.Lens, GlassTier.SHEER, dark).tint
+            val tint = liuliHazeRecipe(LiuliGlassRole.Lens, dark).tint
             val r = liuliHazeOpticalResponse(clearStyle = true, dark = dark)
             val onGlass = if (dark) LiuliOnGlassDark else LiuliOnGlassLight
             val bare = listOf(c.surface.base) + LiuliAmbientSpec.glows(dark)
@@ -153,7 +152,6 @@ class LiuliHazeDarkResponseTest {
     /** 卷四 §0.2-2：只有「宿主在场 + Haze 引擎」走真透镜，其余三组合一律画出来的透镜。 */
     @Test fun lensUsesHaze() {
         assertTrue(liuliLensUsesHaze(hasHost = true, engine = LiuliGlassEngine.HAZE))
-        assertFalse(liuliLensUsesHaze(hasHost = true, engine = LiuliGlassEngine.FROSTED_BLUR))
         assertFalse(liuliLensUsesHaze(hasHost = true, engine = LiuliGlassEngine.TINT_ONLY))
         assertFalse(liuliLensUsesHaze(hasHost = false, engine = LiuliGlassEngine.HAZE))
     }
@@ -163,7 +161,6 @@ class LiuliHazeDarkResponseTest {
         assertTrue(liuliContainerUsesHaze(hasHost = true, engine = LiuliGlassEngine.HAZE, mergeDistance = 5.dp))
         assertTrue(liuliContainerUsesHaze(hasHost = true, engine = LiuliGlassEngine.HAZE, mergeDistance = 8.dp))
         assertFalse(liuliContainerUsesHaze(hasHost = false, engine = LiuliGlassEngine.HAZE, mergeDistance = 5.dp))
-        assertFalse(liuliContainerUsesHaze(hasHost = true, engine = LiuliGlassEngine.FROSTED_BLUR, mergeDistance = 5.dp))
         assertFalse(liuliContainerUsesHaze(hasHost = true, engine = LiuliGlassEngine.TINT_ONLY, mergeDistance = 5.dp))
         assertFalse(liuliContainerUsesHaze(hasHost = true, engine = LiuliGlassEngine.HAZE, mergeDistance = 0.dp))
         assertFalse(liuliContainerUsesHaze(hasHost = true, engine = LiuliGlassEngine.HAZE, mergeDistance = (-1).dp))

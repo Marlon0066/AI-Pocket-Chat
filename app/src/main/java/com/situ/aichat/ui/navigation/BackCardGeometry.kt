@@ -8,7 +8,8 @@ import kotlin.math.sin
 
 /**
  * 全局三层空间丝滑转场与预测返回几何参数（纯函数·零 Android 依赖·零 Compose 状态·T1 直测）。
- * 图纸 docs/handoff/2026-11-27-页面返回与全局转场丝滑化.md §3.1 / §4.2 / §4.3 / §4.4。
+ * 图纸 docs/handoff/2026-11-27-页面返回与全局转场丝滑化.md §3.1 / §4.2 / §4.3 / §4.4；
+ * 2026-12-09 卷一升级：非 Tab 转场统一采用解析临界阻尼弹簧曲线 `AppMotion.NavCalmSpring`（时长与几何公式锁定不变）。
  */
 internal object BackCardSpec {
     const val PUSH_MS = 300

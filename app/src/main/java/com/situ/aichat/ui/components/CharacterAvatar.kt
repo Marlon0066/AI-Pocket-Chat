@@ -52,14 +52,20 @@ fun CharacterAvatar(
         }
         value = avatarPath to AvatarStore.load(avatarPath)?.asImageBitmap()
     }
+    val image = peeked ?: loaded.second.takeIf { loaded.first == avatarPath }
+    val bgModifier = if (image == null) {
+        val bgBrush = remember(name, isDark) { AvatarColor.brush(name, dark = isDark) }
+        Modifier.background(bgBrush)
+    } else {
+        Modifier
+    }
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(AvatarColor.brush(name, dark = isDark)),
+            .then(bgModifier),
         contentAlignment = Alignment.Center,
     ) {
-        val image = peeked ?: loaded.second.takeIf { loaded.first == avatarPath }
         when {
             image != null -> Image(
                 bitmap = image,

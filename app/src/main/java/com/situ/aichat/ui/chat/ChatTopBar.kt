@@ -171,13 +171,16 @@ internal fun ChatTopBar(
                     ) { endLabel() }
                 }
             }
-            // 右缘=通话圆钮（电话图标·与返回键同款）：仅见面外、且会话/角色就绪才出；线下见面时此处只留上面的「结束见面」。
+            // 右缘=通话圆钮（电话图标·与返回键同款）：仅见面外、且会话/角色就绪才出；冷进加载期放等宽透明占位稳框。
             if (!isInOfflineMode && canStartCall) {
                 if (glass) Spacer(Modifier.width(8.dp))
                 TopBarActionButton(
                     wallpaperFrosted, wallpaperDark, onStartCall,
                     AppPanelIcons.Call, stringResource(R.string.voice_call_entry), onContentDim,
                 )
+            } else if (!isInOfflineMode && loading) {
+                if (glass) Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.size(if (glass) 44.dp else 48.dp))
             }
         }
     }

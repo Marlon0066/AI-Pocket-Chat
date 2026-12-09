@@ -34,7 +34,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.MomentPostWithRelations
+import com.situ.aichat.ui.chat.rememberRelativeTimeStrings
 import com.situ.aichat.ui.components.contentMaxWidth
+import com.situ.aichat.util.DateFormatters
+import com.situ.aichat.util.rememberTimeTick
 import com.situ.aichat.ui.designsystem.AppMomentIcons
 import com.situ.aichat.ui.liuli.designsystem.LiuliButton
 import com.situ.aichat.ui.liuli.designsystem.LiuliButtonStyle
@@ -66,6 +69,7 @@ internal data class LiuliMomentsFeedData(
     val userAvatarPath: String?,
     val unreadCount: Int,
     val refreshing: Boolean,
+    val loaded: Boolean = true,
 )
 
 /** 圈子的全部回调（与暖陶同一批 VM 方法、同一批实参）。 */
@@ -95,6 +99,7 @@ internal fun LiuliMomentsListScreen(
     viewModel: MomentsViewModel = hiltViewModel(),
 ) {
     val feed by viewModel.feed.collectAsStateWithLifecycle()
+    val feedLoaded by viewModel.feedLoaded.collectAsStateWithLifecycle()
     val characters by viewModel.characters.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val unreadCount by viewModel.unreadNotificationCount.collectAsStateWithLifecycle()
@@ -110,7 +115,7 @@ internal fun LiuliMomentsListScreen(
     MomentsWindowPagingEffects(listState, hasMoreOlder, onLoadOlder = viewModel::loadOlderPosts, onShrinkWindow = viewModel::shrinkWindow)
 
     LiuliMomentsListPage(
-        data = LiuliMomentsFeedData(feed, characters, userProfile?.nickname.orEmpty(), userProfile?.avatarPath, unreadCount, refreshing),
+        data = LiuliMomentsFeedData(feed, characters, userProfile?.nickname.orEmpty(), userProfile?.avatarPath, unreadCount, refreshing, loaded = feedLoaded),
         callbacks = LiuliMomentsFeedCallbacks(
             onBack, onCompose, onOpenPost, onOpenNotifications, onOpenCharacterMoments,
             onRefresh = viewModel::refresh,
@@ -146,6 +151,8 @@ internal fun LiuliMomentsListPage(
 ) {
     val title = stringResource(R.string.moment_nav_title)
     val dark = LocalIsDarkTheme.current
+    val nowMillis = rememberTimeTick()
+    val relStrings = rememberRelativeTimeStrings()
     val scrolledPast = rememberLargeTitleCollapsed(listState)
     val collapsed = scrolledPast && data.feed.isNotEmpty()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -169,7 +176,9 @@ internal fun LiuliMomentsListPage(
                 verticalArrangement = Arrangement.spacedBy(MOMENT_CARD_GAP),
             ) {
                 item(key = "large-title") { LiuliLargeTitle(title) }
-                if (data.feed.isEmpty()) {
+                if (data.feed.isEmpty() && !data.loaded) {
+                    // 首帧 Room 尚未发射：保持与页底一致的空白，防空态插画闪烁
+                } else if (data.feed.isEmpty()) {
                     item(key = "empty") {
                         Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
                             MomentsEmptyState {
@@ -185,7 +194,7 @@ internal fun LiuliMomentsListPage(
                         }
                     }
                     items(data.feed, key = { it.post.uuid }) { post ->
-                        LiuliMomentFeedItem(post, data, callbacks, Modifier.animateItem().padding(horizontal = LiuliPageGeometry.gutter))
+                        LiuliMomentFeedItem(post, data, callbacks, nowMillis, relStrings, Modifier.animateItem().padding(horizontal = LiuliPageGeometry.gutter))
                     }
                 }
             }
@@ -202,6 +211,8 @@ private fun LiuliMomentFeedItem(
     post: MomentPostWithRelations,
     data: LiuliMomentsFeedData,
     callbacks: LiuliMomentsFeedCallbacks,
+    nowMillis: Long,
+    relStrings: DateFormatters.RelativeTimeStrings,
     modifier: Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -217,6 +228,8 @@ private fun LiuliMomentFeedItem(
                 onLongClick = { menuExpanded = true },
             ),
             onCharacterTap = callbacks.onOpenCharacterMoments,
+            nowMillis = nowMillis,
+            relStrings = relStrings,
         )
         LiuliPopupMenu(
             expanded = menuExpanded,

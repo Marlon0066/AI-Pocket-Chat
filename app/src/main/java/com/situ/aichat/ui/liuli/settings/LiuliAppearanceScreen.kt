@@ -30,14 +30,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.data.model.AppearanceMode
-import com.situ.aichat.data.model.GlassTier
 import com.situ.aichat.ui.components.contentMaxWidth
 import com.situ.aichat.ui.designsystem.AppSettingsIcons
 import com.situ.aichat.ui.designsystem.LightAppColors
 import com.situ.aichat.ui.designsystem.LiuliLightAppColors
 import com.situ.aichat.ui.liuli.designsystem.LiuliOptionCard
 import com.situ.aichat.ui.liuli.designsystem.LiuliTileTone
-import com.situ.aichat.ui.liuli.glass.hazeGlassSupported
 import com.situ.aichat.ui.liuli.page.LiuliGroup
 import com.situ.aichat.ui.liuli.page.LiuliLargeTitle
 import com.situ.aichat.ui.liuli.page.LiuliNavRow
@@ -54,8 +52,8 @@ private val PAGE_BOTTOM = 24.dp
 private val OPTION_GAP = 12.dp
 
 /**
- * 琉璃 2.0 外观与语言页（卷二 §4.6）：
- * 顶部实时迷你橱窗 + 界面风格 + 玻璃质感 + 深浅模式 + 底部语言入口（打开琉璃语言弹窗）。
+ * 琉璃 2.0 外观与语言页（卷二 §4.1）：
+ * 顶部实时迷你橱窗 + 界面风格 + 深浅模式 + 底部语言入口（打开琉璃语言弹窗；已移除玻璃质感档）。
  */
 @Composable
 fun LiuliAppearanceScreen(
@@ -65,16 +63,13 @@ fun LiuliAppearanceScreen(
 ) {
     val context = LocalContext.current
     val skin by viewModel.skin.collectAsStateWithLifecycle()
-    val glassTier by viewModel.glassTier.collectAsStateWithLifecycle()
     val mode by viewModel.mode.collectAsStateWithLifecycle()
     val currentTag = LocaleManager.currentTag(context)
     LiuliAppearanceContent(
         skin = skin,
-        glassTier = glassTier,
         mode = mode,
         currentLangTag = currentTag,
         onSetSkin = { viewModel.setSkin(it) },
-        onSetGlassTier = { viewModel.setGlassTier(it) },
         onSetMode = { viewModel.setMode(it) },
         onSelectLanguage = { tag ->
             if (tag != currentTag && LocaleManager.setLanguage(context, tag)) {
@@ -89,22 +84,18 @@ fun LiuliAppearanceScreen(
 @Composable
 internal fun LiuliAppearanceContent(
     skin: AppSkin,
-    glassTier: GlassTier,
     mode: AppearanceMode,
     onSetSkin: (AppSkin) -> Unit,
-    onSetGlassTier: (GlassTier) -> Unit,
     onSetMode: (AppearanceMode) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     currentLangTag: String = "zh-CN",
     onSelectLanguage: (String) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
-    hazeSupported: Boolean = hazeGlassSupported,
 ) {
     val title = stringResource(R.string.appearance_lang_title)
     var showLangDialog by rememberSaveable { mutableStateOf(false) }
     val bottomInset = PAGE_BOTTOM + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val effectiveTier = if (hazeSupported) glassTier else GlassTier.FROSTED
 
     LiuliPage(
         title = title,
@@ -122,7 +113,6 @@ internal fun LiuliAppearanceContent(
                 AppearancePreviewStage(
                     skin = skin,
                     mode = mode,
-                    glassTier = effectiveTier,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = LiuliPageGeometry.titleGap),
                 )
             }
@@ -151,24 +141,6 @@ internal fun LiuliAppearanceContent(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                        }
-                    }
-                    if (skin == AppSkin.LIULI) {
-                        LiuliGroup(
-                            header = stringResource(R.string.appearance_glass_section),
-                            footer = stringResource(
-                                if (hazeSupported) R.string.appearance_glass_footer else R.string.appearance_glass_needs_android13,
-                            ),
-                        ) {
-                            LiuliSegmentRow(
-                                title = null,
-                                options = GlassTier.entries,
-                                selected = effectiveTier,
-                                label = { stringResource(it.labelRes()) },
-                                onSelect = onSetGlassTier,
-                                enabled = hazeSupported,
-                                divider = false,
-                            )
                         }
                     }
                     LiuliGroup(header = stringResource(R.string.appearance_mode_section)) {

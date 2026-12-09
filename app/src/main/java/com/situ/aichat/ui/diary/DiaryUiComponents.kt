@@ -9,7 +9,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,9 +24,9 @@ import androidx.compose.material3.Icon
 import com.situ.aichat.ui.designsystem.AppActionIcons
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +60,6 @@ import com.situ.aichat.util.ContentImageStore
 import com.situ.aichat.util.DateFormatters
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** 三种日记视图模式（时间线 / 列表 / 日历）。标签走资源（zh/en）。 */
@@ -88,9 +86,9 @@ enum class DiaryEntryFilter(val labelRes: Int) {
     }
 }
 
-/** 格式化 epoch 毫秒为给定 pattern（pattern 来自资源，locale 相关）。 */
+/** 格式化 epoch 毫秒为给定 pattern（pattern 来自资源，locale 相关，经缓存复用）。 */
 internal fun formatDiaryDate(millis: Long, pattern: String, zone: ZoneId = ZoneId.systemDefault()): String =
-    DateTimeFormatter.ofPattern(pattern, Locale.getDefault()).withZone(zone).format(Instant.ofEpochMilli(millis))
+    DateFormatters.cachedFormatter(pattern, Locale.getDefault()).withZone(zone).format(Instant.ofEpochMilli(millis))
 
 /** 交换日记作者显示：活名 / 已删角色的快照名（[isOrphan]）。null=非交换日记（用户自己的）。 */
 internal data class DiaryAuthorDisplay(val name: String, val isOrphan: Boolean)
@@ -159,19 +157,30 @@ internal fun DiaryDashedDivider(modifier: Modifier = Modifier) {
 // MARK: - 图片缩略图（从内部存储路径异步解码，仿 CharacterAvatar 的解码模式）
 
 @Composable
-fun DiaryThumbnail(path: String, modifier: Modifier = Modifier, corner: Dp = 8.dp) {
-    BoxWithConstraints(
+fun DiaryThumbnail(
+    path: String,
+    modifier: Modifier = Modifier,
+    corner: Dp = 8.dp,
+    targetPx: Int = 512,
+) {
+    val safeTargetPx = targetPx.coerceIn(1, 2048)
+    val peeked = remember(path, safeTargetPx) { ContentImageStore.peek(path, safeTargetPx) }
+    val bitmap by produceState<Bitmap?>(initialValue = peeked, path, safeTargetPx) {
+        if (peeked != null) {
+            value = peeked
+            return@produceState
+        }
+        value = ContentImageStore.load(path, safeTargetPx)
+    }
+    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+    Box(
         modifier = modifier
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(corner))
+            .clip(RoundedCornerShape(corner))
             .background(AppTheme.colors.surface.sunken),
     ) {
-        // 按实际缩略图像素降采样解码（远小于存储 1024px），命中 LruCache 后列表滚动零重解。
-        val targetPx = constraints.maxWidth.coerceIn(1, 2048)
-        var bitmap by remember(path, targetPx) { mutableStateOf<Bitmap?>(null) }
-        LaunchedEffect(path, targetPx) { bitmap = ContentImageStore.load(path, targetPx) }
-        bitmap?.let {
+        imageBitmap?.let {
             Image(
-                bitmap = it.asImageBitmap(),
+                bitmap = it,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

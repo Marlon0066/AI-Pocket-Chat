@@ -222,6 +222,14 @@ object ContentImageStore {
         }
     }
 
+    /** 同步读已缓存的内容图（命中返回·未命中返回 null·绝不触发 IO/解码）。 */
+    fun peek(path: String?, targetPx: Int = MAX_EDGE): Bitmap? =
+        if (path.isNullOrEmpty()) null else cache.get("$path@$targetPx")
+
+    internal fun putForTest(path: String, targetPx: Int, bitmap: Bitmap) {
+        cache.put("$path@$targetPx", bitmap)
+    }
+
     /**
      * Decode a stored image for display, downsampled to ~[targetPx] on the longest edge and held in
      * an [LruCache] keyed `path@px` (same construct as [AvatarStore] / GiftImageStore; previously a
@@ -236,6 +244,7 @@ object ContentImageStore {
         val key = "$path@$targetPx"
         cache.get(key)?.let { return it } // 命中即同步返回，省线程切换 + 磁盘解码（滚动最热路径）
         return withContext(Dispatchers.IO) {
+            cache.get(key)?.let { return@withContext it }
             runCatching {
                 val file = File(path).takeIf { it.exists() } ?: return@runCatching null
                 val sampled = ImageScaler.decodeSampled({ file.inputStream() }, targetPx)

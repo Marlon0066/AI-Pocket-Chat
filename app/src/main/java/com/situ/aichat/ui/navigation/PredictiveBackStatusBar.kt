@@ -35,19 +35,20 @@ internal fun ChatSystemBarsEffect(chatWallpaper: ChatWallpaper?, offlineChrome: 
     RegisterPredictiveBackLightStatusBars(if (engage) !topDark else !appIsDark)
 
     DisposableEffect(chatWallpaper?.topDark, chatWallpaper?.bottomDark, appIsDark, offlineChrome) {
+        if (!engage) return@DisposableEffect onDispose {}
         val window = barView.context.findWindowActivity()?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, barView) }
         val prevNavContrast = window?.isNavigationBarContrastEnforced
-        if (engage && window != null && controller != null) {
-            if (motion?.hasActiveGestureSession != true) {
+        if (window != null && controller != null) {
+            if (motion?.hasActiveTransition != true) {
                 controller.isAppearanceLightStatusBars = !topDark
             }
             controller.isAppearanceLightNavigationBars = !bottomDark
             window.isNavigationBarContrastEnforced = false
         }
         onDispose {
-            if (engage && window != null && controller != null) {
-                if (motion?.hasActiveGestureSession != true) {
+            if (window != null && controller != null) {
+                if (motion?.hasActiveTransition != true) {
                     controller.isAppearanceLightStatusBars = motion?.currentEntryLightStatusBars(!appIsDark) ?: !appIsDark
                 }
                 controller.isAppearanceLightNavigationBars = !appIsDark
@@ -70,13 +71,13 @@ internal fun DarkImmersiveSystemBarsEffect() {
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         val prevStatus = controller?.isAppearanceLightStatusBars
         val prevNav = controller?.isAppearanceLightNavigationBars
-        if (motion?.hasActiveGestureSession != true) {
+        if (motion?.hasActiveTransition != true) {
             controller?.isAppearanceLightStatusBars = false
         }
         controller?.isAppearanceLightNavigationBars = false
         onDispose {
             if (controller != null) {
-                if (motion?.hasActiveGestureSession != true) {
+                if (motion?.hasActiveTransition != true) {
                     val fallback = prevStatus ?: !appIsDark
                     controller.isAppearanceLightStatusBars = motion?.currentEntryLightStatusBars(fallback) ?: fallback
                 }

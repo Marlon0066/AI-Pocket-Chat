@@ -23,11 +23,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -47,6 +50,8 @@ import com.situ.aichat.ui.designsystem.AppLoadingRingSize
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.util.QrCodec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal val WARM_PILL_SHAPE = RoundedCornerShape(percent = 50)
 internal val WARM_TAG_SHAPE = RoundedCornerShape(6.dp)
@@ -175,11 +180,15 @@ private fun WarmCapabilityChip(text: String, bg: Color, fg: Color) {
     )
 }
 
-/** 导出配置二维码弹窗（640px 位图 + 必留红字明文密钥警示）。 */
+/** 导出配置二维码弹窗（640px 位图后台编码 + 等尺寸白底占位 + 必留红字明文密钥警示）。 */
 @Composable
 internal fun ExportQrDialog(payload: String, onDismiss: () -> Unit) {
     val colors = AppTheme.colors
-    val qr = remember(payload) { QrCodec.encode(payload, EXPORT_QR_SIZE).asImageBitmap() }
+    val qr by produceState<ImageBitmap?>(initialValue = null, payload) {
+        value = withContext(Dispatchers.Default) {
+            QrCodec.encode(payload, EXPORT_QR_SIZE).asImageBitmap()
+        }
+    }
     AppDialog(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.api_export_qr_title),
@@ -187,7 +196,12 @@ internal fun ExportQrDialog(payload: String, onDismiss: () -> Unit) {
         onConfirm = onDismiss,
         content = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(qr, contentDescription = stringResource(R.string.api_export_qr_title), modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+                val bitmap = qr
+                if (bitmap != null) {
+                    Image(bitmap, contentDescription = stringResource(R.string.api_export_qr_title), modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+                } else {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color.White))
+                }
                 Spacer(Modifier.size(12.dp))
                 Text(stringResource(R.string.api_export_qr_warning), style = AppTypography.secondary, color = colors.status.onError)
             }

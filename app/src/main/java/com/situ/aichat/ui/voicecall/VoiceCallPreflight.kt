@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.situ.aichat.data.repository.CharacterRepository
 import com.situ.aichat.tts.TtsConfigurationRepository
+import com.situ.aichat.tts.TtsProviderType
 import com.situ.aichat.tts.TtsService
 import com.situ.aichat.tts.TtsVoiceProfile
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -56,6 +57,10 @@ class VoiceCallPreflightViewModel @Inject constructor(
      */
     suspend fun check(characterUuid: String): VoicePreflightInfo? = runCatching {
         val character = characterRepo.get(characterUuid) ?: return@runCatching null
+        // J2 快路径：双空音色无需读全局配置或做 Keystore API Key 解密。
+        if (character.voiceIdentifier.isBlank() && character.remoteVoiceID.isBlank()) {
+            return@runCatching VoicePreflightInfo(VoiceSetupNeed.CHARACTER_VOICE, character.name, character.avatarPath)
+        }
         val profile = TtsVoiceProfile(
             voiceIdentifier = character.voiceIdentifier,
             remoteVoiceID = character.remoteVoiceID,
@@ -63,15 +68,11 @@ class VoiceCallPreflightViewModel @Inject constructor(
             ttsSpeed = character.ttsSpeed,
             ttsPitch = character.ttsPitch,
         )
-        val hasVoice = TtsService.hasAvailableVoice(profile, ttsConfigRepo.getConfiguration(), ttsConfigRepo.getApiKey())
+        val config = ttsConfigRepo.getConfiguration()
+        val apiKey = if (config.providerType == TtsProviderType.SYSTEM) "" else ttsConfigRepo.getApiKey()
+        val hasVoice = TtsService.hasAvailableVoice(profile, config, apiKey)
         if (hasVoice) return@runCatching null
-        // J2：双空 voice → 先挑声音（系统音色无需任何全局配置）；否则 → 全局 config/key 缺。
-        val need = if (character.voiceIdentifier.isBlank() && character.remoteVoiceID.isBlank()) {
-            VoiceSetupNeed.CHARACTER_VOICE
-        } else {
-            VoiceSetupNeed.GLOBAL_CONFIG
-        }
-        VoicePreflightInfo(need, character.name, character.avatarPath)
+        VoicePreflightInfo(VoiceSetupNeed.GLOBAL_CONFIG, character.name, character.avatarPath)
     }.getOrNull()
 
     /** 供 VU3 自愈显示：从设置页返回聊天必经 ON_START → 重判当前音色是否已修好，写入 [setupNeed]。 */

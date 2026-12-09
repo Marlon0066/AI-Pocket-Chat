@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -149,6 +152,8 @@ internal fun LiuliChatTopBar(
             LiuliCircleButton(onClick = onStartCall, contentDescription = stringResource(R.string.voice_call_entry), modifier = Modifier.liuliFootprint(40.dp), size = 40.dp) {
                 Icon(AppPanelIcons.Call, contentDescription = null, tint = LocalContentColor.current, modifier = Modifier.size(20.dp)) // 圆钮甲：钴蓝
             }
+        } else if (!isInOfflineMode && loading) {
+            Spacer(Modifier.size(40.dp))
         }
     }
 }
@@ -173,6 +178,10 @@ private fun LiuliTopBarSubtitle(
     color: Color,
 ) {
     val top = liuliSubtitleTop(scheduleStatus, innerStateLine)
+    val hasContent = top != null || moodEmoji.isNotEmpty() || moodText.isNotEmpty()
+    val mounted = remember { BooleanArray(1) { hasContent } }
+    if (!mounted[0] && !hasContent) return
+    SideEffect { if (hasContent) mounted[0] = true }
     if (rememberReduceMotion()) {
         LiuliTopBarSubtitleContent(top, moodEmoji, moodText, color)
     } else {

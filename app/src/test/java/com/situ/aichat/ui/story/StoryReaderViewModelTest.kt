@@ -260,4 +260,34 @@ class StoryReaderViewModelTest {
         assertNotNull(viewModel.error.value)
         assertFalse(viewModel.error.value!!.retryable)
     }
+
+    @Test
+    fun openingReader_fetchesChapterExactlyOnce_andLoadsFontSizeOffMainThread() {
+        every { readingProgressStore.fontSizeIndex() } returns 3
+        giveChapter(chapter())
+        val viewModel = vm().activateAll()
+        await("字号从 IO 读回") { viewModel.fontSizeIndex.value == 3 }
+
+        coVerify(exactly = 1) { repository.getChapter("ch1") }
+    }
+
+    @Test
+    fun rewrite_singleChapterDeleted_refreshesCurrentChapterToNull() {
+        val ch1 = chapter()
+        var deleted = false
+        coEvery { repository.getChapter("ch1") } coAnswers { if (deleted) null else ch1 }
+        coEvery { repository.getChapterMetas("s1") } coAnswers { if (deleted) emptyList() else listOf(ch1) }
+        coEvery { repository.getLatestChapterMeta("s1") } coAnswers { if (deleted) null else ch1 }
+        coEvery { generationService.prepareRewrite(any(), any(), any(), any()) } coAnswers { deleted = true }
+        coEvery { repository.getStory("s1") } returns story
+        every { taskManager.startGeneration(any()) } returns Unit
+
+        val viewModel = vm().activateAll()
+        assertEquals("ch1", viewModel.currentChapter.value?.id)
+
+        viewModel.rewrite("重新开篇")
+        await("唯一第 1 章被删后 currentChapter 须刷新为 null，不可滞留僵尸章") {
+            viewModel.currentChapter.value == null
+        }
+    }
 }

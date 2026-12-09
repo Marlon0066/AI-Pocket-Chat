@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
+import com.situ.aichat.ui.chat.peekChatWallpaper
 import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.util.WallpaperBlur
 import com.situ.aichat.util.WallpaperStore
@@ -69,8 +70,19 @@ fun OfflineBackgroundView(
     )
     val curtainProgress = if (reduceMotion) 1f else dimAnim
 
-    // per-角色聊天壁纸最高优先（契约 §3.3/D8·盖过粒子/纯色/角色专属图）。同 produceState 内一次算平均亮度缓存（§4.2）。
-    val chatWallpaper by produceState<StageWallpaper?>(initialValue = null, chatWallpaperPath) {
+    // per-角色聊天壁纸最高优先（契约 §3.3/D8·盖过粒子/纯色/角色专属图）。首帧优先同步读已组装暖缓存（零主线程亮度重算）。
+    val peeked = remember(chatWallpaperPath) {
+        chatWallpaperPath?.let { p ->
+            peekChatWallpaper(p, needFrosted = false)?.let {
+                StageWallpaper(it.sharp, (it.topLuma + it.midLuma + it.bottomLuma) / 3f)
+            }
+        }
+    }
+    val chatWallpaper by produceState<StageWallpaper?>(initialValue = peeked, chatWallpaperPath) {
+        if (peeked != null) {
+            value = peeked
+            return@produceState
+        }
         value = chatWallpaperPath?.let { path ->
             withContext(Dispatchers.IO) {
                 WallpaperStore.load(path)?.let { bmp ->

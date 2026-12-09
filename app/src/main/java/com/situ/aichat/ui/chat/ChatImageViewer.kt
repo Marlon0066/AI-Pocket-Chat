@@ -71,48 +71,44 @@ import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.designsystem.OnGlass
 import com.situ.aichat.util.ContentImageStore
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * 聊天屏的图片相关瞬态（查看器开关 + 发图入口显隐 + 查看器保存回调与内态）。
  * 暖陶与琉璃双脸共用单源，收成一个 holder 防 `ChatScreen` 继续膨胀。
  */
 @Composable
-internal fun rememberChatImageState(viewModel: ChatViewModel): ChatImageState {
-    val hasVision by viewModel.image.hasVision.collectAsStateWithLifecycle()
-    val viewerToast by viewModel.image.viewerToast.collectAsStateWithLifecycle()
-    val viewerSaving by viewModel.image.viewerSaving.collectAsStateWithLifecycle()
-    val holder = remember(viewModel) {
+internal fun rememberChatImageState(viewModel: ChatViewModel): ChatImageState =
+    remember(viewModel) {
         ChatImageState(
+            hasVisionFlow = viewModel.image.hasVision,
+            viewerToastFlow = viewModel.image.viewerToast,
+            viewerSavingFlow = viewModel.image.viewerSaving,
             onSaveImage = { path -> viewModel.image.saveToGallery(path, fromViewer = true) },
             onConsumeViewerToast = { viewModel.image.consumeViewerToast() },
         )
     }
-    holder.chatModelHasVision = hasVision
-    holder.viewerToast = viewerToast
-    holder.viewerSaving = viewerSaving
-    return holder
-}
 
-/** 见 [rememberChatImageState]。 */
+/** 见 [rememberChatImageState]。持有只读流句柄，仅在查看器/「+」菜单打开时按需订阅。 */
 @Stable
 internal class ChatImageState(
+    val hasVisionFlow: StateFlow<Boolean> = MutableStateFlow(false),
+    val viewerToastFlow: StateFlow<String?> = MutableStateFlow(null),
+    val viewerSavingFlow: StateFlow<Boolean> = MutableStateFlow(false),
     val onSaveImage: (String) -> Unit = {},
     val onConsumeViewerToast: () -> Unit = {},
 ) {
     /** 非空 = 全屏查看器打开中，值为原图路径。 */
     var viewerImagePath by mutableStateOf<String?>(null)
-    /** 当前聊天是否支持发图（CHAT 原生视觉或 IMAGE_UNDERSTANDING 借眼视觉）。 */
-    var chatModelHasVision by mutableStateOf(false)
-    /** 查看器独立窗口内的保存轻提示文案。 */
-    var viewerToast by mutableStateOf<String?>(null)
-    /** 保存进行中防连点锁。 */
-    var viewerSaving by mutableStateOf(false)
 }
 
-/** 查看器宿主：非空即开（暖陶与琉璃双脸共用）。 */
+/** 查看器宿主：非空即开（暖陶与琉璃双脸共用），仅打开时订阅保存状态与轻提示流。 */
 @Composable
 internal fun ChatImageViewerHost(state: ChatImageState) {
     state.viewerImagePath?.let { path ->
+        val viewerToast by state.viewerToastFlow.collectAsStateWithLifecycle()
+        val viewerSaving by state.viewerSavingFlow.collectAsStateWithLifecycle()
         ChatImageViewer(
             imagePath = path,
             onDismiss = {
@@ -120,8 +116,8 @@ internal fun ChatImageViewerHost(state: ChatImageState) {
                 state.viewerImagePath = null
             },
             onSaveImage = state.onSaveImage,
-            saving = state.viewerSaving,
-            viewerToast = state.viewerToast,
+            saving = viewerSaving,
+            viewerToast = viewerToast,
             onConsumeViewerToast = state.onConsumeViewerToast,
         )
     }
@@ -214,8 +210,9 @@ internal fun ChatImageViewer(
             when (val s = loadState) {
                 ViewerLoadState.Loading -> Unit
                 is ViewerLoadState.Ready -> {
+                    val imageBitmap = remember(s.bitmap) { s.bitmap.asImageBitmap() }
                     Image(
-                        bitmap = s.bitmap.asImageBitmap(),
+                        bitmap = imageBitmap,
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier

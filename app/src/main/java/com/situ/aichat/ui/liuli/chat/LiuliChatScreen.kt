@@ -3,17 +3,22 @@ package com.situ.aichat.ui.liuli.chat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.situ.aichat.data.model.MessageKind
+import com.situ.aichat.diagnostics.perf.FrameSceneObserver
+import com.situ.aichat.diagnostics.perf.PerfScenes
 import com.situ.aichat.ui.chat.ChatPetViewModel
 import com.situ.aichat.ui.chat.ChatViewModel
 import com.situ.aichat.ui.chat.ChatWallpaper
-import com.situ.aichat.ui.chat.ChatWorldStatusViewModel
 import com.situ.aichat.ui.chat.chatEntrySettleDelayMs
 import com.situ.aichat.ui.chat.loadChatWallpaper
 import com.situ.aichat.ui.chat.peekChatWallpaper
+import com.situ.aichat.ui.chat.rememberDeferredChatWorldStatus
 import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.ui.voicecall.VoiceCallPreflightViewModel
 import com.situ.aichat.ui.voicecall.rememberPreflightVoiceCallStarter
@@ -39,33 +44,57 @@ fun LiuliChatScreen(
     onOpenPromises: (String) -> Unit = {},
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
+    FrameSceneObserver(PerfScenes.CHAT)
     val conversationWithWallpaper by viewModel.conversationWithWallpaper.collectAsStateWithLifecycle()
     val conversation = conversationWithWallpaper?.conversation
     val character by viewModel.character.collectAsStateWithLifecycle()
+    val canStartCall by viewModel.canStartCall.collectAsStateWithLifecycle()
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val typingSlot by viewModel.pendingAssistantSlot.collectAsStateWithLifecycle(null)
-    val scheduleStatus by viewModel.currentScheduleStatus.collectAsStateWithLifecycle()
+    val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
     val characterUuid = conversation?.characterUuid
     val offlineChrome = conversation?.isInOfflineMode == true
 
-    // W13 照抄：refresh 驱动·无轮询（首刷 + ON_RESUME 复刷，后者在 [LiuliChatEffects] 的生命周期观察者里）。
-    val worldStatusVm: ChatWorldStatusViewModel = hiltViewModel()
-    val worldPill by worldStatusVm.pill.collectAsStateWithLifecycle()
-    LaunchedEffect(characterUuid) { characterUuid?.let(worldStatusVm::refresh) }
-
-    // VU1 门 + VU3 尾巴自愈判定单源（同 owner 单实例·照抄）。
+    // 卷一 §3.2 #5：非首屏流 300ms 延后门控；前 300ms 沿用列表首帧快照副标题、零 Room 查库抢池。
     val reduceMotion = rememberReduceMotion()
+    var entrySettled by remember { mutableStateOf(reduceMotion) }
+    LaunchedEffect(reduceMotion) {
+        if (!reduceMotion) {
+            val settleDelay = chatEntrySettleDelayMs(false)
+            if (settleDelay > 0L) delay(settleDelay)
+            entrySettled = true
+        }
+    }
+    val scheduleStatus by if (entrySettled) {
+        viewModel.currentScheduleStatus.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf(viewModel.initialScheduleStatus) }
+    }
+
+    // W13：世界开关关闭时 0 VM 构造、0 DataStore 订阅、0 Room 查询；开启后 300ms 延后挂载并经 ON_RESUME 复刷。
+    val (worldPill, onRefreshWorld) = rememberDeferredChatWorldStatus(
+        active = appSettings.worldSystemEnabled && !offlineChrome && entrySettled,
+        characterUuid = characterUuid,
+    )
+
+    // VU1 拨号门 + VU3 失败通话卡尾巴自愈：仅当会话存在通话卡且进页 300ms 稳态后才预检（拨号点击仍实时 check）。
     val preflightVm: VoiceCallPreflightViewModel = hiltViewModel()
     val voiceSetupNeed by preflightVm.setupNeed.collectAsStateWithLifecycle()
-    LaunchedEffect(character?.uuid) {
+    val hasCallRecordCards = remember(messages) {
+        messages.any { it.messageKindRaw == MessageKind.CALL_RECORD_CARD.raw }
+    }
+    LaunchedEffect(character?.uuid, entrySettled, hasCallRecordCards) {
+        if (!entrySettled || !hasCallRecordCards) return@LaunchedEffect
         val uuid = character?.uuid ?: return@LaunchedEffect
-        val settleDelay = chatEntrySettleDelayMs(reduceMotion)
-        if (settleDelay > 0L) delay(settleDelay)
         preflightVm.refresh(uuid)
     }
-    val chatPetVm: ChatPetViewModel = hiltViewModel()
-    val chatPet by chatPetVm.pet.collectAsStateWithLifecycle()
-    LaunchedEffect(characterUuid) { chatPetVm.bindCharacter(characterUuid) }
+
+    val hasPetMessages = remember(messages) { messages.any { it.isPetMessage } }
+    val chatPetVm: ChatPetViewModel? = if (entrySettled && hasPetMessages) hiltViewModel() else null
+    val chatPet by chatPetVm?.pet?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
+    LaunchedEffect(chatPetVm, characterUuid) {
+        if (chatPetVm != null && characterUuid != null) chatPetVm.bindCharacter(characterUuid)
+    }
     val startVoiceCall = rememberPreflightVoiceCallStarter(
         onCallStarted = onOpenVoiceCall,
         onOpenCharacterVoiceSettings = onOpenCharacterVoiceSettings,
@@ -97,10 +126,11 @@ fun LiuliChatScreen(
     LiuliChatEffects(
         session = session,
         viewModel = viewModel,
-        worldStatusVm = worldStatusVm,
+        onRefreshWorld = onRefreshWorld,
         preflightVm = preflightVm,
         characterUuid = characterUuid,
         characterUuidForVoice = character?.uuid,
+        hasCallRecordCards = hasCallRecordCards,
         typingSlot = typingSlot,
         messages = messages,
         offlineChrome = offlineChrome,
@@ -122,18 +152,22 @@ fun LiuliChatScreen(
         wallpaperPeeked = peekedWallpaper != null,
         voiceSetupNeeded = voiceSetupNeed != null,
         reduceMotion = reduceMotion,
-        canStartCall = conversation != null && character != null,
+        canStartCall = canStartCall,
         onStartCall = {
             val convo = conversation
-            val char = character
-            if (convo != null && char != null) startVoiceCall(convo.uuid, char.uuid)
+            val charUuid = character?.uuid ?: convo?.characterUuid
+            if (convo != null && charUuid != null) startVoiceCall(convo.uuid, charUuid)
         },
         onBack = onBack,
-        onOpenProfile = onOpenProfile,
+        onOpenProfile = { uuid ->
+            character?.takeIf { it.uuid == uuid }?.let(com.situ.aichat.ui.character.CharacterProfileSnapshotCache::put)
+            onOpenProfile(uuid)
+        },
         onOpenPromises = onOpenPromises,
         onOpenStickerManagement = onOpenStickerManagement,
         onOpenWorldAt = onOpenWorldAt,
         pet = chatPet,
-        onOpenPet = chatPetVm::openPetDetail,
+        onOpenPet = chatPetVm?.let { vm -> vm::openPetDetail },
+        entrySettled = entrySettled,
     )
 }

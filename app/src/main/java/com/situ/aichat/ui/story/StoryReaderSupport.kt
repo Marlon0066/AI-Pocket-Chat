@@ -205,10 +205,27 @@ internal fun storyReaderSeekIndex(fraction: Float, totalItems: Int): Int {
     return (f * totalItems).toInt().coerceIn(0, totalItems - 1)
 }
 
-/** 顶栏书名兜底：空白 → 「未命名」。 */
+/** 顶栏书名纯解析（T1）：加载中（`!loaded` 且无标题）返 `""` 防闪「未命名章节」；已加载且空白才回落 [untitledFallback]。 */
+internal fun resolveStoryReaderCapsuleTitle(
+    storyTitle: String?,
+    loaded: Boolean,
+    untitledFallback: String,
+): String = when {
+    !storyTitle.isNullOrBlank() -> storyTitle
+    !loaded -> ""
+    else -> untitledFallback
+}
+
+/** 顶栏书名兜底：加载中返回空串不闪现，实体已就绪且空白才回落「未命名章节」。 */
 @Composable
-internal fun storyReaderCapsuleTitle(storyTitle: String?): String =
-    storyTitle?.takeIf { it.isNotBlank() } ?: stringResource(R.string.story_reader_untitled)
+internal fun storyReaderCapsuleTitle(
+    storyTitle: String?,
+    loaded: Boolean = storyTitle != null,
+): String = resolveStoryReaderCapsuleTitle(
+    storyTitle = storyTitle,
+    loaded = loaded,
+    untitledFallback = stringResource(R.string.story_reader_untitled),
+)
 
 /** 顶栏「· 第 N 章」：直播态优先显示正在写的 [chapterNumberOverride]，否则取当前落库章号；均空 → null。 */
 @Composable

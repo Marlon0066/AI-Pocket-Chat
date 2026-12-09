@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -37,6 +38,7 @@ import com.situ.aichat.ui.chat.RegenerableTurn
 import com.situ.aichat.ui.chat.chatImeListMotion
 import com.situ.aichat.ui.chat.emotionBubbleEntry
 import com.situ.aichat.ui.chat.giftRedPacketArcEntry
+import com.situ.aichat.ui.chat.rememberRelativeTimeStrings
 import com.situ.aichat.ui.chat.userBubbleEntryScale
 import com.situ.aichat.ui.components.AppMotion
 import kotlinx.coroutines.delay
@@ -114,6 +116,8 @@ internal fun LiuliChatList(
         if (removalSpringWindow) AppMotion.messageReceiveSpring(IntOffset.VisibilityThreshold) else null
     val settledImePx = imeMotion?.settledImePxState?.value ?: 0
     val settledImeDp = with(LocalDensity.current) { settledImePx.toDp() }
+    val relStrings = rememberRelativeTimeStrings()
+    val sharedTextMeasurer = rememberTextMeasurer(cacheSize = 32)
 
     LazyColumn(
         state = listState,
@@ -236,6 +240,8 @@ internal fun LiuliChatList(
                             dividerEntryAnimation = newArrival,
                             pet = pet,
                             onOpenPet = onOpenPet,
+                            relStrings = relStrings,
+                            textMeasurer = sharedTextMeasurer,
                         )
                     }
                 }

@@ -105,17 +105,33 @@ fun StickerImage(stickerId: String, customStickers: List<CustomStickerEntity>, s
     // 仅当该 id 对应的真实来源变化时才重解码——避免此前「整个 customStickers 列表当 key」导致任一贴纸
     // 导入/删除就触发全屏贴纸气泡重解（对齐 iOS「一次性解码、非持续观察」的本意）。
     val source = remember(stickerId, customStickers) { StickerService.resolveSource(stickerId, customStickers) }
-    var render by remember(source) { mutableStateOf<StickerRender?>(null) }
+    val peekedStatic = remember(source) {
+        val isStatic = when (source) {
+            is StickerSource.Asset -> !source.isAnimated
+            is StickerSource.CustomFile -> !source.isAnimated
+            null -> false
+        }
+        if (isStatic && source != null) {
+            StickerRenderCache.get(source.cacheKey)?.let { StickerRender.Static(it) }
+        } else {
+            null
+        }
+    }
+    var render by remember(source) { mutableStateOf<StickerRender?>(peekedStatic) }
     LaunchedEffect(source) {
+        if (peekedStatic != null) return@LaunchedEffect
         render = if (source == null) StickerRender.Failed else loadStickerRender(context, source)
     }
     when (val r = render) {
-        is StickerRender.Static -> Image(
-            bitmap = r.bitmap.asImageBitmap(),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.size(size),
-        )
+        is StickerRender.Static -> {
+            val imgBmp = remember(r.bitmap) { r.bitmap.asImageBitmap() }
+            Image(
+                bitmap = imgBmp,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(size),
+            )
+        }
         // 动画贴纸用固定尺寸 Box 包住 AndroidView——AndroidView 在 LazyColumn 里高度是异步测量的（drawable 加载
         // 前后变化），直接 Modifier.size 会让 LazyColumn 按「贴纸未加载」缓存矮 item 高度、定位好下方打字气泡后，
         // 贴纸长出却不重测 item → 时间戳/打字气泡错位重叠（2026-06-22 真机实证）。Box(size) 提供与内容无关的确定

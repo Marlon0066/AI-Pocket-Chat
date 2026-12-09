@@ -279,7 +279,7 @@ fun AIChatApp(
     Scaffold { innerPadding ->
         val backMotion = rememberPredictiveBackMotion(navController, topRoutes)
         val homeGlassActive = backMotion.isHomeGlassCaptureActive(currentRoute, topRoutes)
-        val navGlassInMotion = backMotion.isGlassMotionActive(currentRoute, topRoutes)
+        val navGlassInMotion = backMotion.isGlassMotionActive(currentRoute, topRoutes, backStackEntry?.id)
         LiuliHomeHost(
             modifier = Modifier.fillMaxSize(),
             active = homeGlassActive,

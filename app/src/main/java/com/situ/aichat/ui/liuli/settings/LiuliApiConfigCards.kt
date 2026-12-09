@@ -28,11 +28,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -67,6 +70,8 @@ import com.situ.aichat.ui.settings.resolvedCapabilityTags
 import com.situ.aichat.ui.settings.supportsBalance
 import com.situ.aichat.ui.theme.LocalIsDarkTheme
 import com.situ.aichat.util.QrCodec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val CARD_PILL_SHAPE = RoundedCornerShape(percent = 50)
 private val CARD_CHIP_SHAPE = RoundedCornerShape(6.dp)
@@ -331,10 +336,14 @@ private fun LiuliCapabilityBadges(cfg: ApiConfigEntity, isDetecting: Boolean) {
     }
 }
 
-/** 配置二维码导出弹窗（640px 位图 + 必留红字明文密钥警示；须在 LiuliPage 内容层内调用）。 */
+/** 配置二维码导出弹窗（640px 位图后台编码 + 等尺寸白底占位 + 必留红字明文密钥警示；须在 LiuliPage 内容层内调用）。 */
 @Composable
 internal fun LiuliExportQrDialog(payload: String, onDismiss: () -> Unit) {
-    val qr = remember(payload) { QrCodec.encode(payload, QR_SIZE).asImageBitmap() }
+    val qr by produceState<ImageBitmap?>(initialValue = null, payload) {
+        value = withContext(Dispatchers.Default) {
+            QrCodec.encode(payload, QR_SIZE).asImageBitmap()
+        }
+    }
     LiuliDialog(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.api_export_qr_title),
@@ -342,11 +351,16 @@ internal fun LiuliExportQrDialog(payload: String, onDismiss: () -> Unit) {
         onConfirm = onDismiss,
         content = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(
-                    bitmap = qr,
-                    contentDescription = stringResource(R.string.api_export_qr_title),
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(LiuliShapes.small),
-                )
+                val bitmap = qr
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = stringResource(R.string.api_export_qr_title),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(LiuliShapes.small),
+                    )
+                } else {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(LiuliShapes.small).background(Color.White))
+                }
                 Box(Modifier.size(12.dp))
                 Text(stringResource(R.string.api_export_qr_warning), style = AppTypography.secondary, color = AppTheme.colors.status.onError)
             }

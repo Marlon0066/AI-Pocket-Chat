@@ -4,14 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.situ.aichat.data.local.SettingsPreferences
 import com.situ.aichat.data.local.dao.LogDao
-import com.situ.aichat.data.model.AppSettings
 import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.data.model.AppearanceMode
 import com.situ.aichat.data.repository.ApiConfigRepository
 import com.situ.aichat.data.repository.SettingsRepository
 import com.situ.aichat.data.worldbook.WorldBookRepository
 import com.situ.aichat.diagnostics.FailureRateAudit
-import com.situ.aichat.notification.EconomyNotificationTier
 import com.situ.aichat.prompt.memory.TextEmbedder
 import com.situ.aichat.tts.TtsConfigurationRepository
 import com.situ.aichat.ui.settings.hub.SettingsHubSnapshot
@@ -68,48 +66,27 @@ class SettingsOverviewViewModel @Inject constructor(
         settingsRepository.autoBackupConfig,
         recentFailures24h,
     ) { core, s, backup, failures24h ->
-        val activeNotifCategories = listOf(
-            s.notificationsEnabled,
-            s.worldSystemEnabled && s.notificationsEnabled && s.worldNotificationTier != AppSettings.WORLD_NOTIFICATION_SILENT,
-            s.economyNotificationTier != EconomyNotificationTier.OFF.raw,
-            s.milestoneNotificationEnabled,
-            s.momentNewPostNotificationEnabled || s.notifMomentInteractionEnabled,
-            s.notifStoryFinishedEnabled,
-            s.notifMeetingReminderEnabled,
-            s.notifRedPacketExpiringEnabled,
-        ).count { it }
-        val companionActiveCount = listOf(
-            s.growthSystemEnabled,
-            s.scheduleSystemEnabled,
-            s.petSystemEnabled,
-            s.currencySystemEnabled,
-            s.calendarIntegrationEnabled,
-            s.worldSystemEnabled,
-        ).count { it }
-        SettingsHubSnapshot(
+        SettingsHubSnapshot.fromSettings(
+            settings = s,
+            backup = backup,
             activeConfigLabel = core.activeConfigLabel,
             appSkin = core.appSkin,
             appearanceMode = core.appearanceMode,
-            replySegmentRange = s.sanitizedReplySegmentRange,
-            stickersEnabled = s.characterCanSendStickersEnabled,
             ttsProviderName = core.ttsProviderName,
-            offlineAtmosphere = OfflineAtmospherePreset.fromSettings(s),
-            memoryPreset = MemoryPreset.detectOrNull(s),
             enabledWorldBookCount = core.enabledWorldBookCount,
-            companionActiveCount = companionActiveCount,
-            worldSystemEnabled = s.worldSystemEnabled,
-            worldVividnessTier = s.worldVividnessTier,
-            diaryAutoEnabled = s.diaryAutoGenerateEnabled,
-            diaryAutoTime = s.diaryAutoGenerateTime,
-            momentAutoPostFrequency = s.momentAutoPostFrequency,
-            storyTemperature = s.sanitizedStoryCreationTemperature,
-            notificationsEnabled = s.notificationsEnabled,
-            activeNotifCategoryCount = activeNotifCategories.takeIf { it > 0 },
-            autoBackupEnabled = backup.enabled,
-            lastBackupAt = backup.lastBackupAt,
             recentFailures24h = failures24h,
+            loaded = true,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsHubSnapshot())
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        SettingsHubSnapshot.initialFrom(
+            settings = settingsRepository.currentSettings,
+            appSkin = settingsPreferences.currentAppSkin,
+            appearanceMode = settingsPreferences.currentAppearanceMode,
+            backup = settingsRepository.currentAutoBackupConfig,
+        ),
+    )
 
     private data class CorePart(
         val activeConfigLabel: String?,

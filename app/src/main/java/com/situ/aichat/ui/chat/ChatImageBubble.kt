@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,7 +58,24 @@ internal fun ChatImageBubble(
     // 三态而非两态：`produceState` 的 producer 在合成之后才启动，若把「还没加载完」与「文件没了」并成
     // 同一个 else 分支，**每个图片气泡至少有一帧显示「图片已失效」**。
     // 卷一 E14：若缩略图文件缺失但原图存在，自动回退加载原图 `imagePath`，不误报「图片已失效」。
-    val state by produceState<ImageLoadState>(initialValue = ImageLoadState.Loading, thumbnailPath, imagePath) {
+    val peeked = remember(thumbnailPath, imagePath) {
+        ContentImageStore.peek(thumbnailPath ?: imagePath, ContentImageStore.THUMBNAIL_EDGE)
+            ?: if (thumbnailPath != null && imagePath != null && imagePath != thumbnailPath) {
+                ContentImageStore.peek(imagePath, ContentImageStore.THUMBNAIL_EDGE)
+            } else {
+                null
+            }
+    }
+    val wasWarmHit = remember(thumbnailPath, imagePath) { peeked != null }
+    val state by produceState<ImageLoadState>(
+        initialValue = peeked?.let { ImageLoadState.Ready(it) } ?: ImageLoadState.Loading,
+        thumbnailPath,
+        imagePath,
+    ) {
+        if (peeked != null) {
+            value = ImageLoadState.Ready(peeked)
+            return@produceState
+        }
         val primary = thumbnailPath ?: imagePath
         val loaded = ContentImageStore.load(primary, ContentImageStore.THUMBNAIL_EDGE)
             ?: if (thumbnailPath != null && imagePath != null && imagePath != thumbnailPath) {
@@ -95,15 +113,16 @@ internal fun ChatImageBubble(
         val reduceMotion = rememberReduceMotion()
         Crossfade(
             targetState = state,
-            animationSpec = if (reduceMotion) snap() else tween(AppMotion.SMOOTH_MS),
+            animationSpec = if (reduceMotion || wasWarmHit) snap() else tween(AppMotion.SMOOTH_MS),
             label = "chatImage",
         ) { s ->
             when (s) {
                 is ImageLoadState.Ready -> {
                     val bmp = s.bitmap
+                    val imageBitmap = remember(bmp) { bmp.asImageBitmap() }
                     val ratio = (bmp.width.toFloat() / bmp.height.toFloat()).coerceIn(MIN_RATIO, MAX_RATIO)
                     Image(
-                        bitmap = bmp.asImageBitmap(),
+                        bitmap = imageBitmap,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier

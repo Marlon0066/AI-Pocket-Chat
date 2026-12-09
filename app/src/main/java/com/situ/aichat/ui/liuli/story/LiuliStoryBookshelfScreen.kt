@@ -74,6 +74,7 @@ internal data class LiuliShelfData(
     val stories: List<StoryEntity>,
     val generations: Map<String, StoryGenerationTaskManager.GenerationProgress>,
     val lastReadNumbers: Map<String, Int>,
+    val loaded: Boolean = true,
 )
 
 /** 书架的全部回调（与暖陶同一批 VM 方法、同一批实参）。 */
@@ -109,13 +110,14 @@ internal fun LiuliStoryBookshelfScreen(
     viewModel: StoryBookshelfViewModel = hiltViewModel(),
 ) {
     val stories by viewModel.stories.collectAsStateWithLifecycle()
+    val storiesLoaded by viewModel.storiesLoaded.collectAsStateWithLifecycle()
     val activeGenerations by viewModel.activeGenerations.collectAsStateWithLifecycle()
     val lastReadNumbers by viewModel.lastReadChapterNumbers.collectAsStateWithLifecycle()
 
     StoryBookshelfEffects(viewModel, onOpenChapter, onOpenStory)
 
     LiuliStoryBookshelfPage(
-        LiuliShelfData(stories, activeGenerations, lastReadNumbers),
+        LiuliShelfData(stories, activeGenerations, lastReadNumbers, loaded = storiesLoaded),
         LiuliShelfCallbacks(
             onBack, onCreateStory, onOpenGlobalSettings, onOpenStory,
             viewModel::continueReading, viewModel::retryGeneration, viewModel::archiveStory,
@@ -156,7 +158,11 @@ internal fun LiuliStoryBookshelfPage(data: LiuliShelfData, callbacks: LiuliShelf
             LiuliPageCircleAction(onClick = callbacks.onCreate, contentDescription = stringResource(R.string.story_create_new), icon = AppTopBarIcons.Add)
         },
     ) {
-        if (data.stories.isEmpty()) {
+        if (data.stories.isEmpty() && !data.loaded) {
+            Column(Modifier.fillMaxSize().contentMaxWidth().padding(top = LiuliPageGeometry.navRow)) {
+                LiuliLargeTitle(title)
+            }
+        } else if (data.stories.isEmpty()) {
             Column(Modifier.fillMaxSize().contentMaxWidth().padding(top = LiuliPageGeometry.navRow)) {
                 LiuliLargeTitle(title)
                 StoryEmptyState(Modifier.weight(1f)) {

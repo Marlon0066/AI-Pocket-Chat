@@ -63,7 +63,6 @@ import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTopBar
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * 模板墙（ST7b·契约 §3.1 / §6.2·照 mockup 屏二）= 新默认创建入口：12 套模板卡两列瀑布（程序化封面 + 模板名 +
@@ -234,7 +233,7 @@ internal fun UserStoryTemplateEntity.toDisplayTemplate(tagline: String): StoryTe
 
 /** 卡片副行的存入日期（「8/2」·跟随系统语言与时区）。 */
 internal fun formatTemplateDate(millis: Long): String =
-    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("M/d"))
+    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(com.situ.aichat.util.DateFormatters.cachedFormatter("M/d"))
 
 /** 「我的模板」卡长按菜单（族语言与书架卡菜单同源 = [StoryGlassMenu]）。 */
 @Composable

@@ -43,19 +43,14 @@ class LiuliScrollEdgeTest {
         }
     }
 
-    @Test fun safetyStops_solidUntil60PercentOfFade_thenZeroAtBottom() {
-        val stops = liuliScrollEdgeSafetyStops(overscanPx = 32f, statusBarPx = 40f, heightPx = 134f)
-        val solid = 72f / 134f
-        val expected = listOf(0f to 1f, (solid + (1f - solid) * 0.6f) to 1f, 1f to 0f)
-        assertEquals(3, stops.size)
-        expected.zip(stops).forEachIndexed { i, (e, a) ->
-            assertEquals("停点 $i 位置", e.first, a.first, 1e-4f)
-            assertEquals("停点 $i 浓度", e.second, a.second, 1e-4f)
-        }
-        listOf(Triple(32f, 0f, 94f), Triple(64f, 96f, 344f)).forEach { (o, s, h) ->
-            val p = liuliScrollEdgeSafetyStops(o, s, h).map { it.first } + liuliScrollEdgeWashStops(o, s, h, 0.5f).map { it.first }
-            p.take(3).zipWithNext().forEach { (a, b) -> assertTrue("保险停点应递增：$p", b > a) }
-            p.drop(3).zipWithNext().forEach { (a, b) -> assertTrue("遮挡色停点应递增：$p", b > a) }
+    @Test fun washStops_andEdgeStops_positionsMonotonic_andHazeSkipsSafetyStops() {
+        listOf(Triple(32f, 0f, 94f), Triple(64f, 96f, 344f), Triple(32f, 40f, 134f)).forEach { (o, s, h) ->
+            val washPos = liuliScrollEdgeWashStops(o, s, h, 0.5f).map { it.first }
+            val maskPos = liuliScrollEdgeStops(o, s, h).map { it.first }
+            assertEquals(0f, washPos.first(), 0f)
+            assertEquals(1f, washPos.last(), 0f)
+            washPos.zipWithNext().forEach { (a, b) -> assertTrue("遮挡色停点应递增：$washPos", b > a) }
+            maskPos.zipWithNext().forEach { (a, b) -> assertTrue("遮罩停点应递增：$maskPos", b > a) }
         }
     }
 

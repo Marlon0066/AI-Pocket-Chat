@@ -488,7 +488,15 @@ interface MessageDao {
      * refreshOfflineSessionMessages 的独立非窗口 fetch。含 `isHeldForDelivery = 0`：保持与改造前（剧场读窗口化
      * observeVisible，本就排除暂扣未投递）完全一致的可见性。
      */
-    @Query("SELECT * FROM messages WHERE conversationUuid = :conversationUuid AND isOfflineMode = 1 AND offlineSessionId = :sessionId AND isHeldForDelivery = 0 ORDER BY timestamp ASC")
+    @SuppressWarnings(androidx.room.RoomWarnings.QUERY_MISMATCH)
+    @Query(
+        "SELECT messageUUID, conversationUuid, roleRaw, content, timestamp, isVoiceMessage, isPartOfVoiceCall, " +
+            "audioRelativePath, audioDuration, imageRelativePath, imageThumbnailRelativePath, mediaMemorySummary, " +
+            "isContentRevealed, isHeldForDelivery, scheduledDeliveryDate, quotedMessageUUID, quotedContent, " +
+            "quotedSenderRole, emotionTag, isPetMessage, isOfflineMode, offlineSessionId, messageKindRaw " +
+            "FROM messages WHERE conversationUuid = :conversationUuid AND isOfflineMode = 1 " +
+            "AND offlineSessionId = :sessionId AND isHeldForDelivery = 0 ORDER BY timestamp ASC",
+    )
     fun observeOfflineSessionMessages(conversationUuid: String, sessionId: String): Flow<List<MessageEntity>>
 
     /**

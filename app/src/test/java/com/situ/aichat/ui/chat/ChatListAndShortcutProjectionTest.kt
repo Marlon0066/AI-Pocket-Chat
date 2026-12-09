@@ -21,10 +21,13 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -86,7 +89,9 @@ class ChatListAndShortcutProjectionTest {
         )
 
         try {
+            org.junit.Assert.assertFalse("首发射前 loaded 须为 false", vm.loaded.value)
             val rows = withTimeout(5_000L) { vm.visibleRows.first { it.isNotEmpty() } }
+            org.junit.Assert.assertTrue("首次发射后 loaded 须翻 true", vm.loaded.value)
             assertEquals(1, rows.size)
             assertEquals("林夕", rows[0].displayName)
             assertEquals("/wp/1.jpg", rows[0].character?.chatWallpaperPath)
@@ -99,6 +104,47 @@ class ChatListAndShortcutProjectionTest {
             verify(exactly = 1) { charRepo.observeListItems() }
             verify(exactly = 0) { charRepo.observeAll() }
         } finally {
+            vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin()
+            vm.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun `Room 未首发射前已订阅 visibleRows 时 loaded 必须保持 false_首发射后才翻 true`() = runBlocking {
+        val convFlow = MutableSharedFlow<List<ConversationEntity>>(replay = 0)
+        val convRepo = mockk<ConversationRepository>(relaxed = true)
+        every { convRepo.observeActive() } returns convFlow
+        val charRepo = mockk<CharacterRepository>(relaxed = true)
+        every { charRepo.observeListItems() } returns flowOf(emptyList())
+        val settingsRepo = mockk<SettingsRepository>(relaxed = true)
+        every { settingsRepo.appSettings } returns MutableStateFlow(AppSettings(scheduleSystemEnabled = false))
+        val settingsPrefs = mockk<SettingsPreferences>(relaxed = true)
+        every { settingsPrefs.appSkin } returns MutableStateFlow(AppSkin.LIULI)
+
+        val vm = ChatListViewModel(
+            conversationRepo = convRepo,
+            characterRepo = charRepo,
+            deletionService = mockk(relaxed = true),
+            messageRepo = mockk(relaxed = true),
+            quickReplyService = mockk(relaxed = true),
+            scheduleDao = mockk<ScheduleDao>(relaxed = true),
+            settingsRepository = settingsRepo,
+            settingsPreferences = settingsPrefs,
+        )
+
+        val collectJob = launch { vm.visibleRows.collect {} }
+        try {
+            repeat(5) { yield() }
+            org.junit.Assert.assertFalse(
+                "已订阅 visibleRows 但 Room observeActive 尚未首发射时，loaded 绝不可被 activeRows 假初值提前翻 true",
+                vm.loaded.value,
+            )
+
+            convFlow.emit(emptyList())
+            repeat(5) { yield() }
+            org.junit.Assert.assertTrue("Room 首发射（即便空表）后 loaded 须翻 true", vm.loaded.value)
+        } finally {
+            collectJob.cancel()
             vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin()
             vm.viewModelScope.cancel()
         }

@@ -190,9 +190,12 @@ class MomentsViewModelTest {
 
     @Test
     fun `空库 feed空且没有更早的`() {
-        vm()
-        settle()
-        assertTrue("空库应给空列表", feedUuids.isEmpty())
-        assertEquals(false, hasMore)
+        val rawVm = MomentsViewModel(momentRepo, characterRepo, db.userProfileDao(), generationService, interactionService)
+        vms += rawVm
+        assertFalse("未订阅发射前 feedLoaded 须为 false", rawVm.feedLoaded.value)
+        jobs += CoroutineScope(Dispatchers.Main).launch { rawVm.feed.collect {} }
+        await("空库首次发射后 feedLoaded 翻 true") { rawVm.feedLoaded.value }
+        assertTrue("空库应给空列表", rawVm.feed.value.isEmpty())
+        assertFalse(rawVm.hasMoreOlderPosts.value)
     }
 }

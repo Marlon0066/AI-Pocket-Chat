@@ -1,6 +1,7 @@
 package com.situ.aichat.data.repository
 
 import com.situ.aichat.meeting.MeetingAppointmentStore
+import com.situ.aichat.ui.chat.ChatEntrySnapshotCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,6 +35,7 @@ class ConversationDeletionService @Inject constructor(
             // 活人感一期 P2：惦记的事无 FK 不随会话级联删 → 手动清该会话的 loops（图纸 §3.2·E11）。
             // 未来到期 worker 即使已排，到点见不到 open loop 会静默退出（E4），无需在此撤销。
             openLoopRepository.deleteByConversation(conversationUuid)
+            ChatEntrySnapshotCache.evictConversation(conversationUuid)
             conversationRepo.deleteById(conversationUuid)
         }
     }

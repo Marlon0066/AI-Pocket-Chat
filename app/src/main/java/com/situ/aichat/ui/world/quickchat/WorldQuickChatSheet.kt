@@ -321,8 +321,18 @@ private fun QcTyping() {
         ) {
             val t = rememberInfiniteTransition(label = "qcTyping")
             repeat(3) { i ->
-                val f by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse, StartOffset(i * 180)), label = "d$i")
-                Box(Modifier.size(6.dp).graphicsLayer { translationY = -4.dp.toPx() * f; alpha = 0.45f + 0.55f * f }.clip(CircleShape).background(QcTypingDot))
+                val fState = t.animateFloat(0f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse, StartOffset(i * 180)), label = "d$i")
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .graphicsLayer {
+                            val f = fState.value
+                            translationY = -4.dp.toPx() * f
+                            alpha = 0.45f + 0.55f * f
+                        }
+                        .clip(CircleShape)
+                        .background(QcTypingDot),
+                )
             }
         }
     }

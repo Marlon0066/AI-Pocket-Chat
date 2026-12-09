@@ -100,4 +100,14 @@ class StoryReaderSupportTest {
         assertEquals(0, storyReaderSeekIndex(Float.NaN, 4))
         assertEquals(-1, storyReaderSeekIndex(0.5f, 0))
     }
+
+    // ── resolveStoryReaderCapsuleTitle（E8）──
+
+    @Test
+    fun capsuleTitle_loadingStateReturnsBlank_loadedBlankFallsBackToUntitled() {
+        assertEquals("", resolveStoryReaderCapsuleTitle(storyTitle = null, loaded = false, untitledFallback = "未命名章节"))
+        assertEquals("未命名章节", resolveStoryReaderCapsuleTitle(storyTitle = null, loaded = true, untitledFallback = "未命名章节"))
+        assertEquals("未命名章节", resolveStoryReaderCapsuleTitle(storyTitle = "   ", loaded = true, untitledFallback = "未命名章节"))
+        assertEquals("雨夜来信", resolveStoryReaderCapsuleTitle(storyTitle = "雨夜来信", loaded = false, untitledFallback = "未命名章节"))
+    }
 }

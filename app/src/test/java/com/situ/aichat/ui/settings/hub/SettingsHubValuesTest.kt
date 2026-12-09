@@ -65,6 +65,17 @@ class SettingsHubValuesTest {
         assertEquals(R.string.settings_api_not_configured, ai.textRes)
         assertTrue(ai.warning)
 
+        // E5：未加载完成前（loaded=false 且 activeConfigLabel=null）不闪现琥珀「未配置」
+        assertNull(trailingValueFor(SettingsHubEntry.AI_SERVICE, snap.copy(loaded = false), true, "1.8.0"))
+        val aiReadyWhileUnloaded = trailingValueFor(
+            SettingsHubEntry.AI_SERVICE,
+            snap.copy(activeConfigLabel = "gpt-4o", loaded = false),
+            true,
+            "1.8.0",
+        )!!
+        assertEquals("gpt-4o", aiReadyWhileUnloaded.literalText)
+        assertFalse(aiReadyWhileUnloaded.warning)
+
         val chat = trailingValueFor(SettingsHubEntry.CHAT_AND_STICKERS, snap, true, "1.8.0")!!
         assertEquals(R.string.settings_hub_val_chat_with_stickers, chat.textRes)
         assertEquals(listOf(2, 6), chat.formatArgs)

@@ -177,9 +177,11 @@ class StoryBookshelfViewModelTest {
             repo, taskManager, readingProgressStore, StoryArchiver(repo, taskManager),
             StoryDeleter(repo),
         )
+        org.junit.Assert.assertFalse("首发射前 storiesLoaded 须为 false", viewModel.storiesLoaded.value)
         val scope = CoroutineScope(Dispatchers.Main)
         scope.launch { viewModel.lastReadChapterNumbers.collect {} }
         await("读取 lastReadChapterNumbers") { viewModel.lastReadChapterNumbers.value["s1"] == 7 }
+        assertTrue("首次发射后 storiesLoaded 须翻 true", viewModel.storiesLoaded.value)
         assertEquals(mapOf("s1" to 7), viewModel.lastReadChapterNumbers.value)
         scope.cancel()
     }

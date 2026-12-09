@@ -39,6 +39,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.CharacterEntity
+import com.situ.aichat.ui.character.CharacterProfileSnapshotCache
 import com.situ.aichat.ui.liuli.home.sheets.LiuliContactActionSheet
 import com.situ.aichat.ui.contacts.ContactsViewModel
 import com.situ.aichat.ui.designsystem.AppTheme
@@ -74,6 +75,7 @@ fun LiuliContactsScreen(
     viewModel: ContactsViewModel = hiltViewModel(),
 ) {
     val rows by viewModel.rows.collectAsStateWithLifecycle()
+    val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val fallbackUuids by viewModel.fallbackCharacterUuids.collectAsStateWithLifecycle()
     val shareText by viewModel.shareText.collectAsStateWithLifecycle()
@@ -95,10 +97,14 @@ fun LiuliContactsScreen(
         onOpenRow = { row ->
             if (shareMode) viewModel.shareTo(row.character, onOpenChat) else viewModel.openChat(row.character, onOpenChat)
         },
-        onOpenProfile = { onOpenProfile(it.character.uuid) },
+        onOpenProfile = {
+            CharacterProfileSnapshotCache.put(it.character)
+            onOpenProfile(it.character.uuid)
+        },
         onEdit = { onEditCharacter(it.character.uuid) },
         onRequestDelete = { pendingDelete = it.character },
         onLongPress = { actionTarget = it.character },
+        loaded = loaded,
     )
 
     pendingDelete?.let { target ->
@@ -121,7 +127,11 @@ fun LiuliContactsScreen(
         LiuliContactActionSheet(
             character = target,
             onDismiss = { actionTarget = null },
-            onViewProfile = { actionTarget = null; onOpenProfile(target.uuid) },
+            onViewProfile = {
+                actionTarget = null
+                CharacterProfileSnapshotCache.put(target)
+                onOpenProfile(target.uuid)
+            },
             onEdit = { actionTarget = null; onEditCharacter(target.uuid) },
             onDelete = { actionTarget = null; pendingDelete = target },
         )
@@ -145,8 +155,10 @@ internal fun LiuliContactsContent(
     onRequestDelete: (ContactsViewModel.Row) -> Unit,
     onLongPress: (ContactsViewModel.Row) -> Unit,
     listState: LazyListState = rememberLazyListState(),
+    loaded: Boolean = true,
 ) {
     val title = stringResource(R.string.tab_contacts)
+    val rowPairs = remember(rows) { rows.chunked(2) }
     LiuliHomeScaffold(
         title = title,
         collapsed = rememberLargeTitleCollapsed(listState),
@@ -158,7 +170,13 @@ internal fun LiuliContactsContent(
     ) {
         val bottomInset = LiuliHomeGeometry.listBottomInset +
             WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        if (rows.isEmpty()) {
+        if (rows.isEmpty() && !loaded) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().padding(bottom = bottomInset)) {
+                LiuliLargeTitle(title)
+                if (shareMode) LiuliShareBanner(onCancelShare)
+                LiuliContactsSearchSlot(query, onQueryChange)
+            }
+        } else if (rows.isEmpty()) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(bottom = bottomInset)) {
                 LiuliLargeTitle(title)
                 if (shareMode) LiuliShareBanner(onCancelShare)
@@ -190,7 +208,7 @@ internal fun LiuliContactsContent(
                 if (shareMode) item(key = "share-banner") { LiuliShareBanner(onCancelShare) }
                 item(key = "search") { LiuliContactsSearchSlot(query, onQueryChange) }
                 // 两列卡（卷三 §4.9·用户选甲）：LazyColumn 两两成行——大标题收起判据与分享横幅 / 搜索槽都在同一个列表里。
-                items(rows.chunked(2), key = { pair -> pair.joinToString("|") { it.character.uuid } }) { pair ->
+                items(rowPairs, key = { pair -> pair.joinToString("|") { it.character.uuid } }) { pair ->
                     Row(
                         Modifier
                             .animateItem()

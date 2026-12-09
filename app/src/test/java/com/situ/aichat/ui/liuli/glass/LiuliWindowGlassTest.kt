@@ -13,14 +13,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.situ.aichat.data.model.AppSkin
-import com.situ.aichat.data.model.GlassTier
 import com.situ.aichat.ui.components.AppHaptics
 import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.liuli.designsystem.LiuliDialog
 import com.situ.aichat.ui.liuli.designsystem.LiuliMenuEntry
 import com.situ.aichat.ui.liuli.designsystem.LiuliPopupMenu
 import com.situ.aichat.ui.liuli.designsystem.LiuliSheetShell
-import com.situ.aichat.ui.liuli.designsystem.LocalGlassTier
 import com.situ.aichat.ui.liuli.designsystem.rememberLiuliInstantSheetState
 import com.situ.aichat.ui.theme.AIPocketChatTheme
 import io.mockk.mockk
@@ -37,14 +35,13 @@ import org.robolectric.annotation.Config
 enum class WindowShell { Sheet, Dialog, Menu }
 
 /**
- * T2-3（卷二图纸 §7）：三种弹层壳 × 三档玻璃 × {壳放在 [LiuliGlassHost] 的 content 里、壳不在宿主里} 共 18 例——
- * 真玻璃分支（通透 / 标准 + 在宿主里）与兜底分支（毛玻璃档 / 不在宿主里）都能正常组合、壳内文字显示（E1–E4）。
- * 壳放在 **content** 里是最常见的弹出位置（行内菜单、删除确认·E3）：取景源两层都提供才拿得到。
+ * T2（卷二收敛为 6 组）：三种弹层壳 × {壳放在 [LiuliGlassHost] 的 content 里、壳不在宿主里} 共 6 例——
+ * 真玻璃分支（在宿主里）与兜底分支（不在宿主里）都能正常组合、壳内文字显示。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "zh-rCN-w411dp-h891dp")
-class LiuliWindowGlassTest(private val shell: WindowShell, private val tier: GlassTier, private val inHost: Boolean) {
+class LiuliWindowGlassTest(private val shell: WindowShell, private val inHost: Boolean) {
 
     @get:Rule
     val compose = createComposeRule()
@@ -65,7 +62,6 @@ class LiuliWindowGlassTest(private val shell: WindowShell, private val tier: Gla
             AIPocketChatTheme(darkTheme = false, skin = AppSkin.LIULI) {
                 CompositionLocalProvider(
                     LocalAppHaptics provides mockk<AppHaptics>(relaxed = true),
-                    LocalGlassTier provides tier,
                 ) {
                     if (inHost) {
                         LiuliGlassHost(
@@ -90,14 +86,14 @@ class LiuliWindowGlassTest(private val shell: WindowShell, private val tier: Gla
         private const val SHELL_TEXT = "弹层里的字"
 
         @JvmStatic
-        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}·{1}·inHost={2}")
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}·inHost={1}")
         fun cases(): List<Array<Any>> = WindowShell.entries.flatMap { shell ->
-            GlassTier.entries.flatMap { tier -> listOf(true, false).map { host -> arrayOf<Any>(shell, tier, host) } }
+            listOf(true, false).map { host -> arrayOf<Any>(shell, host) }
         }
     }
 }
 
-/** T2-3 另一例（§3.3）：宿主 `active` 时 content 与 overlay 都拿得到跨窗口取景源；`active = false` 时两边都为空。 */
+/** 宿主 `active` 时 content 与 overlay 都拿得到跨窗口取景源；`active = false` 时两边都为空。 */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LiuliWindowGlassSourceTest {

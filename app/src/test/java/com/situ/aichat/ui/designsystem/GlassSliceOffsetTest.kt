@@ -5,24 +5,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
-import com.situ.aichat.data.model.GlassTier
-import com.situ.aichat.ui.liuli.designsystem.LocalGlassTier
-import com.situ.aichat.ui.liuli.glass.LiuliGlassHost
-import com.situ.aichat.ui.liuli.glass.LiuliGlassHostState
-import com.situ.aichat.ui.liuli.glass.liuliSliceOffset
-import com.situ.aichat.ui.liuli.glass.rememberLiuliGlassHostState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,10 +21,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 玻璃切片偏移在「整页缩放」下必须不变（工具链轮三复核 R1 🔴-1·2026-09-24）。
+ * 暖陶玻璃切片偏移在「整页缩放」下必须不变（工具链轮三复核 R1 🔴-1·2026-09-24；琉璃 `liuliSliceOffset` 随 `FROSTED_BLUR` 退役）。
  *
  * 场景复刻导航 2.10 的预测性返回：页面祖先挂 `graphicsLayer` 缩到 0.5。玻璃在页面里的布局位置是固定的
- * (40dp, 120dp)，切片偏移（暖陶按参照框、琉璃按宿主）必须恒等于这个布局位置；按根坐标算的旧口径会被缩放带偏——
+ * (40dp, 120dp)，暖陶按参照框求得的切片偏移必须恒等于这个布局位置；按根坐标算的旧口径会被缩放带偏——
  * 同一场景下断言旧口径 ≠ 布局位置，证明本测试抓得住回归。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -85,29 +76,5 @@ class GlassSliceOffsetTest {
         // 旧口径（不给参照框 = 按窗口根坐标）在缩放下被带偏：这正是修复前的错位。
         val rootBased = glassSliceOf(glass, null).first
         assertNotEquals(expected().y, rootBased.y, 0.5f)
-    }
-
-    @Test
-    fun 琉璃_宿主内偏移不受整页缩放影响() {
-        var state: LiuliGlassHostState? = null
-        var self: LayoutCoordinates? = null
-        compose.setContent {
-            // 切片偏移只在自研毛玻璃档用得上（琉璃 2.0 卷一图纸 §7 T2-4）。
-            CompositionLocalProvider(LocalGlassTier provides GlassTier.FROSTED) {
-                Box(pageModifier) {
-                    val st = rememberLiuliGlassHostState().also { state = it }
-                    LiuliGlassHost(modifier = Modifier.fillMaxSize(), state = st, content = {}, overlay = { GlassProbe { self = it } })
-                }
-            }
-        }
-        compose.waitForIdle()
-
-        val glass = self!!
-        val host = state!!.backdrop
-        assertOffset(expected(), liuliSliceOffset(glass, host))
-
-        // 旧口径 = 自身根坐标 - 宿主根坐标，在缩放下被带偏。
-        val oldWay = glass.positionInRoot() - host.hostOrigin
-        assertTrue("旧口径应被缩放带偏（${oldWay.y} vs ${expected().y}）", kotlin.math.abs(oldWay.y - expected().y) > 1f)
     }
 }

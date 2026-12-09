@@ -99,7 +99,7 @@ internal fun BoxScope.LiuliStoryReaderCapsule(
     liveChapterNumber: Int? = null,
 ) {
     LiuliCompactTopBar(
-        title = storyReaderCapsuleTitle(storyTitle),
+        title = storyReaderCapsuleTitle(storyTitle, loaded = storyTitle != null || chapter != null),
         visible = visible,
         leading = { LiuliPageCircleAction(onClick = onBack, contentDescription = stringResource(R.string.action_back), icon = AppTopBarIcons.Back) },
         trailing = {

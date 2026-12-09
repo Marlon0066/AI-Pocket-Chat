@@ -1,11 +1,7 @@
 package com.situ.aichat.ui.liuli.chat
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.CharacterEntity
@@ -16,7 +12,6 @@ import com.situ.aichat.data.model.relationshipPressure
 import com.situ.aichat.prompt.InnerStateRenderer
 import com.situ.aichat.prompt.InnerStateScripts
 import com.situ.aichat.prompt.growth.fieldForRead
-import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 
@@ -65,26 +60,20 @@ internal fun liuliFirstInnerSentence(rendered: String): String? {
 }
 
 /**
- * 副标用的「此刻」一句（[LiuliChatScreen] 收一次下传）：角色 / 昵称 / 成长开关任一变即重算，另有
- * 60 秒自转的心跳——与 VM 的 `scheduleTicker` 同周期、但**不进 VM**（纯派生无状态·A-6）。
+ * 副标用的「此刻」一句（[LiuliChatLayout] 收一次下传）：角色 / 昵称 / 成长开关或外层共享 [minuteTick] 任一变即重算，
+ * 与情绪场色族共用同一 60 秒心跳协程，不重复开定时任务（纯派生无状态·A-6）。
  */
 @Composable
 internal fun rememberLiuliInnerStateLine(
     character: CharacterEntity?,
     userNickname: String?,
     growthEnabled: Boolean,
+    minuteTick: Int,
 ): String? {
     // 无昵称回退「用户」——与提示词侧 `resolvedUserName` 同一个兜底资源。
     val fallback = stringResource(R.string.pb_user_fallback)
     val userName = userNickname?.trim().orEmpty().ifEmpty { fallback }
-    var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(INNER_LINE_TICK_MS)
-            tick++
-        }
-    }
-    return remember(character, userName, growthEnabled, tick) {
+    return remember(character, userName, growthEnabled, minuteTick) {
         character?.let {
             liuliInnerStateFirstSentence(it, userName, System.currentTimeMillis(), ZoneId.systemDefault(), growthEnabled)
         }
@@ -93,6 +82,3 @@ internal fun rememberLiuliInnerStateLine(
 
 /** 句号（内心行的句子一律以它收尾·`InnerStateScripts` 口径）。 */
 private const val SENTENCE_END = '。'
-
-/** 副标心跳周期（与 `ChatViewModel.scheduleTicker` 同 60 秒）。 */
-private const val INNER_LINE_TICK_MS = 60_000L

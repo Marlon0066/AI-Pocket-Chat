@@ -7,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
-import com.situ.aichat.data.model.GlassTier
 import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.ui.liuli.designsystem.LiuliMaterials
 import com.situ.aichat.ui.liuli.designsystem.liuliSoftShadow
@@ -26,12 +25,11 @@ internal fun Modifier.liuliHazeGlass(
     shape: RoundedCornerShape,
     dark: Boolean,
     role: LiuliGlassRole,
-    tier: GlassTier,
     haze: HazeState,
     thick: Boolean = false,
     softFloatingShadow: Boolean = false,
 ): Modifier {
-    val recipe = liuliHazeRecipe(role, tier, dark, thick)
+    val recipe = liuliHazeRecipe(role, dark, thick)
     val reduceMotion = rememberReduceMotion()
     val style = remember(recipe, shape, dark) {
         (if (recipe.clearStyle) GlassStyle.clear else GlassStyle.regular).then {

@@ -64,10 +64,20 @@ object WallpaperStore {
         }.getOrNull()
     }
 
-    // 清晰壁纸缓存：全屏图较大（~1080×1920 ARGB ≈ 8MB/张），容量按当前角色 + 最近切换估。
-    private const val SHARP_CACHE_BYTES = 32 * 1024 * 1024
+    private val deleteListeners = CopyOnWriteArrayList<(String) -> Unit>()
+    private val trimMemoryListeners = CopyOnWriteArrayList<(Int) -> Unit>()
+    private val evictListeners = CopyOnWriteArrayList<(String) -> Unit>()
+
+    // 清晰壁纸缓存：全屏图较大（~8–14MB/张），48MB 足以容下聊天列表前 3 张高分/方形预热壁纸且不互挤。
+    internal const val SHARP_CACHE_BYTES = 48 * 1024 * 1024
     private val sharpCache = object : LruCache<String, Bitmap>(SHARP_CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+        override fun entryRemoved(evicted: Boolean, key: String, oldValue: Bitmap, newValue: Bitmap?) {
+            // 淘汰或移除时联动清理派生组装态缓存；绝不调用 oldValue.recycle()（Compose 可能仍在显示）。
+            if (evicted || newValue == null) {
+                evictListeners.forEach { it(key) }
+            }
+        }
     }
 
     // 磨砂（预糊）小图缓存：每张壁纸 frost 一次，玻璃栏复用（[WallpaperBlur] 降采样后 ≈ 260px，~0.3MB/张）。
@@ -110,16 +120,19 @@ object WallpaperStore {
     /** 同步读已缓存的磨砂壁纸（同 [peekSharp]）。 */
     fun peekFrosted(path: String?): Bitmap? = if (path.isNullOrEmpty()) null else frostCache.get(path)
 
-    private val deleteListeners = CopyOnWriteArrayList<(String) -> Unit>()
-    private val trimMemoryListeners = CopyOnWriteArrayList<(Int) -> Unit>()
-
-    /** 注册派生壁纸缓存失效钩子（如组装态缓存），同步响应删除与系统内存收缩且保持 util 不反向依赖 ui。 */
+    /** 注册派生壁纸缓存失效钩子（如组装态缓存），同步响应删除、LRU 逐出与系统内存收缩且保持 util 不反向依赖 ui。 */
     internal fun registerCacheLifecycle(
         onDelete: (String) -> Unit,
         onTrimMemory: (Int) -> Unit,
+        onEvict: (String) -> Unit = {},
     ) {
         deleteListeners.add(onDelete)
         trimMemoryListeners.add(onTrimMemory)
+        evictListeners.add(onEvict)
+    }
+
+    internal fun putSharpForTest(path: String, bitmap: Bitmap) {
+        sharpCache.put(path, bitmap)
     }
 
     /** 删壁纸文件（best-effort）+ 清两层缓存。换图/移除壁纸/删角色时调。 */

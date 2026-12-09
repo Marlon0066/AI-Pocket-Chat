@@ -46,15 +46,17 @@ class PetSnapshotStoreTest {
     }
 
     @Before
+    @Suppress("DEPRECATION")
     fun setUp() {
         PetSnapshotStore.snapshotDir(context).deleteRecursively()
-        PetSnapshotStore.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        PetSnapshotStore.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_MODERATE)
     }
 
     @After
+    @Suppress("DEPRECATION")
     fun tearDown() {
         PetSnapshotStore.snapshotDir(context).deleteRecursively()
-        PetSnapshotStore.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        PetSnapshotStore.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_MODERATE)
     }
 
     @Test
@@ -74,7 +76,11 @@ class PetSnapshotStoreTest {
         assertEquals(256, first!!.width)
         assertSame(first, second)
 
+        // UI_HIDDEN(20) 保持温热不清空；MODERATE(60) 才全清重读（卷一 §3.1）。
         PetSnapshotStore.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        assertSame(first, PetSnapshotStore.peekPortrait("pet-a", "aabbcc112233"))
+        @Suppress("DEPRECATION")
+        PetSnapshotStore.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_MODERATE)
         assertNull(PetSnapshotStore.peekPortrait("pet-a", "aabbcc112233"))
         val reloaded = PetSnapshotStore.loadPortrait(context, "pet-a", "aabbcc112233")
         assertNotNull(reloaded)
@@ -144,5 +150,30 @@ class PetSnapshotStoreTest {
 
         assertEquals(rev0, PetSnapshotStore.revision.value)
         assertFalse(PetSnapshotStore.hasSnapshot(context, "pet-1", "aabbccddeeff"))
+    }
+
+    @Test
+    fun `deleteForPet removes disk files including tmp and memory cache for target pet only`() = runBlocking {
+        val p1 = pngBase64(128, 128, Color.MAGENTA)
+        val f1 = pngBase64(256, 256, Color.CYAN)
+        assertTrue(PetSnapshotStore.saveSnapshots(context, "pet-del", "112233445566", p1, f1))
+        assertTrue(PetSnapshotStore.saveSnapshots(context, "pet-keep", "665544332211", p1, f1))
+        val orphanTmp = File(PetSnapshotStore.snapshotDir(context), "pet-del_portrait_old.png.999.tmp").apply {
+            writeText("orphan")
+        }
+        assertNotNull(PetSnapshotStore.loadPortrait(context, "pet-del", "112233445566"))
+        assertNotNull(PetSnapshotStore.loadPortrait(context, "pet-keep", "665544332211"))
+
+        val revBefore = PetSnapshotStore.revision.value
+        PetSnapshotStore.deleteForPet(context, "pet-del")
+
+        assertFalse(PetSnapshotStore.hasSnapshot(context, "pet-del", "112233445566"))
+        assertFalse("orphan tmp file for deleted pet must be removed", orphanTmp.exists())
+        assertNull(PetSnapshotStore.peekPortrait("pet-del", "112233445566"))
+        assertEquals(revBefore + 1, PetSnapshotStore.revision.value)
+
+        // 别宠文件与内存缓存丝毫不受影响
+        assertTrue(PetSnapshotStore.hasSnapshot(context, "pet-keep", "665544332211"))
+        assertNotNull(PetSnapshotStore.peekPortrait("pet-keep", "665544332211"))
     }
 }

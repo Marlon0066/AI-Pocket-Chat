@@ -57,10 +57,14 @@ class SettingsOverviewViewModelTest {
         val prefs = mockk<SettingsPreferences> {
             every { appSkin } returns flowOf(skin)
             every { appearanceMode } returns flowOf(mode)
+            every { currentAppSkin } returns skin
+            every { currentAppearanceMode } returns mode
         }
         val settingsRepo = mockk<SettingsRepository> {
             every { this@mockk.appSettings } returns flowOf(appSettings)
             every { autoBackupConfig } returns flowOf(backupConfig)
+            every { currentSettings } returns appSettings
+            every { currentAutoBackupConfig } returns backupConfig
         }
         val ttsRepo = mockk<TtsConfigurationRepository> {
             every { configuration } returns flowOf(TtsConfiguration(providerType = provider))
@@ -208,6 +212,28 @@ class SettingsOverviewViewModelTest {
         val vm = buildVm(activeConfig = blankModelCfg)
         withSubscription(vm) {
             assertEquals("OpenRouter", vm.snapshot.value.activeConfigLabel)
+        }
+    }
+
+    @Test
+    fun `首帧未发射前 loaded 为 false 且预填同步快照，首发射后翻 true（E5）`() {
+        val vm = buildVm(
+            skin = AppSkin.LIULI,
+            mode = AppearanceMode.DARK,
+            appSettings = AppSettings(worldSystemEnabled = true),
+            backupConfig = AutoBackupConfig(enabled = true, lastBackupAt = 123_456L),
+        )
+        val initial = vm.snapshot.value
+        assertFalse("未订阅发射前 loaded 须为 false（防闪琥珀未配置）", initial.loaded)
+        assertNull(initial.activeConfigLabel)
+        assertEquals(AppSkin.LIULI, initial.appSkin)
+        assertEquals(AppearanceMode.DARK, initial.appearanceMode)
+        assertTrue(initial.worldSystemEnabled)
+        assertTrue(initial.autoBackupEnabled)
+        assertEquals(123_456L, initial.lastBackupAt)
+
+        withSubscription(vm) {
+            assertTrue("Room/DataStore 首次发射后 loaded 须翻 true", vm.snapshot.value.loaded)
         }
     }
 }

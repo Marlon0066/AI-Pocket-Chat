@@ -9,6 +9,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -17,7 +18,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.data.local.entity.MessageEntity
 import com.situ.aichat.ui.chat.ChatViewModel
 import com.situ.aichat.ui.chat.ChatWallpaper
-import com.situ.aichat.ui.chat.ChatWorldStatusViewModel
 import com.situ.aichat.ui.chat.HANDSHAKE_TIMEOUT_MS
 import com.situ.aichat.ui.chat.TypingSlot
 import com.situ.aichat.ui.chat.chatEntrySettleDelayMs
@@ -37,10 +37,11 @@ import kotlinx.coroutines.delay
 internal fun LiuliChatEffects(
     session: LiuliChatSession,
     viewModel: ChatViewModel,
-    worldStatusVm: ChatWorldStatusViewModel,
+    onRefreshWorld: (String) -> Unit,
     preflightVm: VoiceCallPreflightViewModel,
     characterUuid: String?,
     characterUuidForVoice: String?,
+    hasCallRecordCards: Boolean,
     typingSlot: TypingSlot?,
     messages: List<MessageEntity>,
     offlineChrome: Boolean,
@@ -80,6 +81,11 @@ internal fun LiuliChatEffects(
     }
 
     // P1-13 / P1-4 / P0-27 / 审计 R6 照抄：入场可见窗口 + 视图可见性 + 退后台停录音 + 情绪不可见区间表。
+    // 卷一 §3.2 #6：统一经 rememberUpdatedState 活读 uuid 与刷新回调，彻底修复冷进第 0 帧捕获 null 致返页不刷新 Bug。
+    val latestCharacterUuid by rememberUpdatedState(characterUuid)
+    val latestVoiceCharUuid by rememberUpdatedState(characterUuidForVoice)
+    val latestHasCallRecordCards by rememberUpdatedState(hasCallRecordCards)
+    val latestRefreshWorld by rememberUpdatedState(onRefreshWorld)
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val initiallyStarted = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
@@ -88,13 +94,13 @@ internal fun LiuliChatEffects(
         var emotionHiddenSince: Long? = if (initiallyStarted) null else System.currentTimeMillis()
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> characterUuid?.let(worldStatusVm::refresh)
+                Lifecycle.Event.ON_RESUME -> latestCharacterUuid?.let(latestRefreshWorld)
                 Lifecycle.Event.ON_START -> {
                     viewModel.setViewVisible(true)
                     session.animateArrivalsSinceMillis = System.currentTimeMillis()
                     emotionHiddenSince?.let { session.emotionHiddenIntervals.add(it..System.currentTimeMillis()) }
                     emotionHiddenSince = null
-                    characterUuidForVoice?.let(preflightVm::refresh)
+                    if (latestHasCallRecordCards) latestVoiceCharUuid?.let(preflightVm::refresh)
                 }
                 Lifecycle.Event.ON_STOP -> {
                     viewModel.setViewVisible(false)
@@ -141,7 +147,7 @@ internal fun LiuliChatEffects(
     LaunchedEffect(lastMessageId, typingSlot) {
         if (hasItems && (!session.userHasScrolled || session.isNearBottom)) {
             session.scrollCoordinator.stickToBottom(animate = session.didInitialScroll && !reduceMotion)
-            session.didInitialScroll = true
+            if (messages.isNotEmpty()) session.didInitialScroll = true
         }
     }
     // 12.3 上翻加载更早消息（照抄·反转口径：接近视觉顶部 = 最大可见 index 进入最早 4 项）。

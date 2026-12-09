@@ -11,7 +11,7 @@ import org.junit.Test
 class WidgetTargetPxTest {
 
     @Test
-    fun `xiaomi 14 density yields 173px for 60dp avatar`() {
+    fun `high-dpi phone density yields 173px for 60dp avatar`() {
         // 高密度机 460dpi → density≈2.875；ceil(60×2.875)=ceil(172.5)=173。
         assertEquals(173, widgetTargetPx(60f, 2.875f))
     }

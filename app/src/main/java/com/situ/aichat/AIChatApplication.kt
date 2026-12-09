@@ -10,6 +10,9 @@ import com.situ.aichat.notification.NotificationChannels
 import com.situ.aichat.prompt.memory.MessageEmbeddingMemoryPool
 import com.situ.aichat.prompt.memory.TextEmbedder
 import com.situ.aichat.sticker.StickerRenderCache
+import com.situ.aichat.ui.character.CharacterProfileSnapshotCache
+import com.situ.aichat.ui.chat.ChatEntrySnapshotCache
+import com.situ.aichat.ui.chat.TurnMediaAttachments
 import com.situ.aichat.ui.gift.GiftImageStore
 import com.situ.aichat.ui.pet.PetSnapshotStore
 import com.situ.aichat.ui.pet.PetSpriteLoader
@@ -64,6 +67,9 @@ class AIChatApplication : Application(), Configuration.Provider {
         PetSnapshotStore.onTrimMemory(level)
         BundledArtStore.onTrimMemory(level)
         StickerRenderCache.onTrimMemory(level)
+        ChatEntrySnapshotCache.onTrimMemory(level)
+        CharacterProfileSnapshotCache.onTrimMemory(level)
+        TurnMediaAttachments.onTrimMemory(level)
         if (::textEmbedder.isInitialized) textEmbedder.onTrimMemory(level)
         if (::messageEmbeddingMemoryPool.isInitialized) messageEmbeddingMemoryPool.onTrimMemory(level)
     }

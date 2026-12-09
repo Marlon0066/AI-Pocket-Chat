@@ -6,12 +6,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,7 +45,7 @@ import com.situ.aichat.ui.designsystem.AppTypography
 
 /** 五张卡的解析产物（只搬 `when` 用·避免分派函数参数表爆炸）。 */
 @Immutable
-internal class LiuliParsedCards(
+internal data class LiuliParsedCards(
     val gift: GiftCardData?,
     val redPacket: RedPacketData?,
     val offline: OfflineInviteData?,
@@ -53,7 +56,7 @@ internal class LiuliParsedCards(
 
 /** 贴纸两态（判据在 [LiuliMessageRow] 里算·此处只消费）。 */
 @Immutable
-internal class LiuliStickerState(val isStickerOnly: Boolean, val hasStickerTags: Boolean)
+internal data class LiuliStickerState(val isStickerOnly: Boolean, val hasStickerTags: Boolean)
 
 /**
  * 行内容分派（图纸 2026-09-05 卷二C §3.1 · A-11 · §9 ⑦ 「> 300 行即拆·只搬 `when`」）：
@@ -83,6 +86,7 @@ internal fun LiuliMessageContent(
     fold: LiuliFoldState,
     pet: CharacterPetEntity? = null,
     onOpenPet: (() -> Unit)? = null,
+    textMeasurer: TextMeasurer? = null,
 ) {
     when {
         message.isVoiceMessage -> VoiceMessageBubble(
@@ -182,11 +186,12 @@ internal fun LiuliMessageContent(
             horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(MixedStickerGap),
         ) {
-            val textPart = StickerTagParser.stripStickerTags(message.content)
+            val textPart = remember(message.content) { StickerTagParser.stripStickerTags(message.content) }
+            val stickerIds = remember(message.content) { StickerTagParser.extractStickerIds(message.content) }
             if (textPart.isNotEmpty()) {
-                LiuliBubble(message, textPart, isUser, bubbleMaxWidth, characterName, openMenu, onDoubleReact, bubbleSentence, fold)
+                LiuliBubble(message, textPart, isUser, bubbleMaxWidth, characterName, openMenu, onDoubleReact, bubbleSentence, fold, textMeasurer)
             }
-            StickerTagParser.extractStickerIds(message.content).forEach { id ->
+            stickerIds.forEach { id ->
                 StickerImage(stickerId = id, customStickers = customStickers, size = MixedStickerSize)
             }
         }
@@ -204,7 +209,7 @@ internal fun LiuliMessageContent(
             } else {
                 message.content
             }
-            LiuliBubble(message, displayText, isUser, bubbleMaxWidth, characterName, openMenu, onDoubleReact, bubbleSentence, fold)
+            LiuliBubble(message, displayText, isUser, bubbleMaxWidth, characterName, openMenu, onDoubleReact, bubbleSentence, fold, textMeasurer)
         }
     }
 }
@@ -221,6 +226,7 @@ private fun LiuliBubble(
     onDoubleClick: (() -> Unit)?,
     a11yDescription: String?,
     fold: LiuliFoldState,
+    textMeasurer: TextMeasurer? = null,
 ) {
     val quotedSender = message.quotedSenderRole?.let { if (it == "user") "你" else characterName }
     if (isUser) {
@@ -236,6 +242,18 @@ private fun LiuliBubble(
         )
     } else {
         val colors = AppTheme.colors
+        val density = LocalDensity.current
+        val maxTextWidth = maxWidth - 24.dp
+        val isExpanded by remember(message.messageUUID, fold) {
+            derivedStateOf { fold.isExpanded(message.messageUUID) }
+        }
+        val allowResizeAnimation = remember(text, maxTextWidth, density) {
+            liuliQuickFoldDecision(
+                text = text,
+                widthPx = with(density) { maxTextWidth.roundToPx() },
+                fontSizePx = with(density) { AppTypography.body.fontSize.toPx() },
+            ) != false
+        }
         AssistantTextBubble(
             revealed = message.isContentRevealed,
             text = text,
@@ -246,6 +264,7 @@ private fun LiuliBubble(
             onLongClick = onLongClick,
             a11yDescription = a11yDescription,
             onDoubleClick = onDoubleClick,
+            allowResizeAnimation = allowResizeAnimation,
             body = {
                 LiuliFoldableText(
                     text = text,
@@ -253,9 +272,11 @@ private fun LiuliBubble(
                     color = colors.text.primary,
                     revealed = message.isContentRevealed,
                     isUser = false,
-                    expanded = fold.isExpanded(message.messageUUID),
+                    expanded = isExpanded,
                     onExpand = { fold.expand(message.messageUUID) },
                     fadeColor = colors.bubble.ai,
+                    maxTextWidth = maxTextWidth,
+                    textMeasurer = textMeasurer,
                 )
             },
         )

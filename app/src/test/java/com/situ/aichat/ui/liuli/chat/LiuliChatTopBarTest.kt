@@ -3,7 +3,11 @@ package com.situ.aichat.ui.liuli.chat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -13,6 +17,8 @@ import com.situ.aichat.ui.components.LocalAppHaptics
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import kotlin.math.abs
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -186,5 +192,99 @@ class LiuliChatTopBarTest {
         assertEquals("在咖啡店窗边看一…", liuliSubtitleTop("在咖啡店窗边看一本旧书 📖", "有点想你。"))
         assertEquals("今天心情很好，说话都带笑。", liuliSubtitleTop(null, "今天心情很好，说话都带笑。"))
         assertNull(liuliSubtitleTop(null, null))
+    }
+
+    // ── T2-7 冷进稳框 + 首次副标题直出（用户拍板 #4A）────────────────────────────
+
+    @Test fun coldLoading_reservesRightSpacer_matchingReadyCallButtonWidth() {
+        val loadingState = mutableStateOf(true)
+        val canCallState = mutableStateOf(false)
+        setContent {
+            LiuliChatTopBar(
+                characterName = "云野",
+                loading = loadingState.value,
+                avatarPath = null,
+                innerStateLine = null,
+                scheduleStatus = null,
+                moodEmoji = "",
+                moodText = "",
+                isInOfflineMode = false,
+                characterUuid = "uuid-1",
+                onBack = {},
+                onOpenProfile = {},
+                onEndMeeting = {},
+                canStartCall = canCallState.value,
+                onStartCall = {},
+            )
+        }
+        val headingMatcher = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        val loadingRight = compose.onNode(headingMatcher).getUnclippedBoundsInRoot().right.value
+        compose.onNodeWithContentDescription("语音通话").assertDoesNotExist()
+
+        loadingState.value = false
+        canCallState.value = true
+        compose.waitForIdle()
+        val readyRight = compose.onNode(headingMatcher).getUnclippedBoundsInRoot().right.value
+
+        assertTrue(
+            "冷进占位期名片右缘($loadingRight)应与就绪态($readyRight)一致，消除 50dp 宽窄跳动",
+            abs(loadingRight - readyRight) < 1f,
+        )
+
+        // 反向对照：loading=false 且 canStartCall=false 时不占位，名片应向右侧扩宽约 50dp（40+10）
+        canCallState.value = false
+        compose.waitForIdle()
+        val noCallRight = compose.onNode(headingMatcher).getUnclippedBoundsInRoot().right.value
+        assertTrue(
+            "非加载无通话态名片($noCallRight)应比有通话态($readyRight)更宽",
+            noCallRight > readyRight + 40f,
+        )
+    }
+
+    @Test fun firstNonEmptySubtitle_snapsImmediately_subsequentChangeCrossfades() {
+        val schedule = mutableStateOf<String?>(null)
+        setContent {
+            LiuliChatTopBar(
+                characterName = "云野",
+                loading = false,
+                avatarPath = null,
+                innerStateLine = null,
+                scheduleStatus = schedule.value,
+                moodEmoji = "",
+                moodText = "",
+                isInOfflineMode = false,
+                characterUuid = "uuid-1",
+                onBack = {},
+                onOpenProfile = {},
+                onEndMeeting = {},
+                canStartCall = true,
+                onStartCall = {},
+            )
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("在写稿").assertDoesNotExist()
+
+        // 切手动时钟后首次收到非空副标题：直出呈现，1 帧即显示，无需等 300ms
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread {
+            schedule.value = "在写稿"
+            Snapshot.sendApplyNotifications()
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithText("在写稿").assertIsDisplayed()
+
+        // 后续切换：走正常 300ms Crossfade，100ms 时旧/新两节点并存
+        compose.runOnUiThread {
+            schedule.value = "在散步"
+            Snapshot.sendApplyNotifications()
+        }
+        compose.mainClock.advanceTimeBy(100L)
+        compose.onNodeWithText("在写稿").assertExists()
+        compose.onNodeWithText("在散步").assertExists()
+
+        compose.mainClock.advanceTimeBy(400L)
+        compose.onNodeWithText("在散步").assertIsDisplayed()
+        compose.onNodeWithText("在写稿").assertDoesNotExist()
     }
 }

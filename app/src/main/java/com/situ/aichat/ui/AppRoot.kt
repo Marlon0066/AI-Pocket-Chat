@@ -43,7 +43,6 @@ fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
         darkTheme = appearance.mode.resolveDarkTheme(isSystemInDarkTheme()),
         dynamicColor = appearance.useDynamicColor,
         skin = appearance.skin,
-        glassTier = appearance.glassTier,
     ) {
         // P15.2a：全局分级触觉底座注入，下游各模块经 LocalAppHaptics.current 取用。
         // 图纸 2026-11-29 L1：顶层统一缓存系统「移除动画」开关并于 ON_START 刷新，避免进页首帧主线程重复 Binder IPC。

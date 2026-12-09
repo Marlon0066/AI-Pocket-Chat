@@ -39,7 +39,6 @@ import com.situ.aichat.ui.contextlog.model.LogMediaTag
 import com.situ.aichat.ui.contextlog.model.LogTurnQuoteText
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * 原列表页的中文字面量（四期·图纸四 §4.9：**逐字**收进这里供两张脸的「全部流水」共用，不进资源——
@@ -119,7 +118,7 @@ fun chineseUnits(): Boolean = LocalConfiguration.current.locales[0].language == 
 @Composable
 @ReadOnlyComposable
 fun formatDate(date: LocalDate, @StringRes pattern: Int): String =
-    date.format(DateTimeFormatter.ofPattern(stringResource(pattern), LocalConfiguration.current.locales[0]))
+    date.format(com.situ.aichat.util.DateFormatters.cachedFormatter(stringResource(pattern), LocalConfiguration.current.locales[0]))
 
 @Composable
 @ReadOnlyComposable

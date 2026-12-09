@@ -121,6 +121,25 @@ object AppMotion {
     /** 强减速·先快后极缓地停（Telegram EASE_OUT_QUINT）：高级感「落位」；弧线飞入 X 轴用它。 */
     val EaseOutQuint: Easing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
 
+    /**
+     * 全局导航转场专用「解析临界阻尼弹簧」缓动（2026-12-09 拍板 · 对齐 AppMotion.calmSpring ζ=1.0, ω=2π）：
+     * 精确闭式解 s(u) = (1 - (1 + 2πu)·e^(-2πu)) / (1 - (1 + 2π)·e^(-2π))，u ∈ [0, 1]。
+     * 特性：s(0)=0、s'(0)=0（零前冲跳变）、s(1)=1（精确落位无漂移）、单调无过冲；
+     * Push 300ms 关键点：16.7ms=4.9%、33.3ms=15.7%、50ms=28.6%、100ms=62.8%、200ms=93.4%。
+     */
+    private val NAV_SPRING_OMEGA = 2.0 * PI
+    private val NAV_SPRING_NORM = 1.0 - (1.0 + NAV_SPRING_OMEGA) * kotlin.math.exp(-NAV_SPRING_OMEGA)
+
+    val NavCalmSpring: Easing = Easing { fraction ->
+        val u = fraction.coerceIn(0f, 1f).toDouble()
+        if (u <= 0.0) 0f
+        else if (u >= 1.0) 1f
+        else {
+            val w = NAV_SPRING_OMEGA * u
+            ((1.0 - (1.0 + w) * kotlin.math.exp(-w)) / NAV_SPRING_NORM).toFloat().coerceIn(0f, 1f)
+        }
+    }
+
     /** 过冲回弹·冲过头一点再回（Telegram EASE_OUT_BACK·y 控制点 1.56>1 → 越过 1 再落）。 */
     val EaseOutBack: Easing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
 

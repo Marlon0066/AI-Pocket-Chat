@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.data.model.AppSkin
@@ -48,7 +49,15 @@ internal fun rememberBackCardStageStyle(): BackCardStageStyle {
     }
 }
 
-internal fun DrawScope.drawBackCardStage(style: BackCardStageStyle) {
+internal data class CachedAmbientGlow(val center: Offset, val radius: Float, val brush: Brush)
+
+internal fun DrawScope.drawBackCardStage(style: BackCardStageStyle, cache: BackCardDrawCache? = null) {
+    val cachedGlows = cache?.ambientGlows
+    if (cachedGlows != null) {
+        drawRect(style.base)
+        cachedGlows.forEach { g -> drawCircle(brush = g.brush, radius = g.radius, center = g.center) }
+        return
+    }
     val glows = style.glows
     if (glows != null) drawLiuliAmbient(style.base, glows) else drawRect(style.base)
 }
@@ -58,12 +67,79 @@ internal fun DrawScope.drawBackStageVeil(style: BackCardStageStyle, alpha: Float
 }
 
 /**
- * 转场前景边缘影尺寸缓存（图纸 2026-11-29 §4.5 #3 / L8）：
- * 退役每帧全屏路径模糊，改用 GPU 线性渐变条带 + 圆角径向扇面（宽度锁定 26dp = 8 + 18）。
+ * 转场绘制着色器缓存（卷一 §4.2 #5）：
+ * 在 `drawWithCache` 内一次构建单位 alpha 水平/竖直条带渐变、舞台柔光径向渐变及单槽圆角径向渐变，
+ * 绘制期仅经 `translate` + `alpha` 复用，消除每帧原生 `LinearGradient`/`RadialGradient` 着色器分配。
  */
-internal class BackCardShadowPaints(density: Density) {
+internal class BackCardDrawCache(
+    density: Density,
+    style: BackCardStageStyle,
+    canvasSize: Size,
+) {
     val shadowSpanPx: Float = with(density) {
         (BackCardSpec.EDGE_SHADOW_OFFSET_DP + BackCardSpec.EDGE_SHADOW_BLUR_DP).dp.toPx()
+    }
+    private val tint = style.tint
+    private val c0 = tint.copy(alpha = 0f)
+    private val c1 = tint.copy(alpha = SHADOW_ALPHA_MID_OUT)
+    private val c2 = tint.copy(alpha = SHADOW_ALPHA_MID_IN)
+    private val c3 = tint.copy(alpha = 1f)
+
+    val unitHStripBrush: Brush = Brush.horizontalGradient(
+        SHADOW_STOP_OUTER to c0,
+        SHADOW_STOP_MID_OUT to c1,
+        SHADOW_STOP_MID_IN to c2,
+        SHADOW_STOP_EDGE to c3,
+        startX = 0f,
+        endX = shadowSpanPx.coerceAtLeast(1f),
+    )
+
+    val unitVStripBrush: Brush = Brush.verticalGradient(
+        SHADOW_STOP_OUTER to c0,
+        SHADOW_STOP_MID_OUT to c1,
+        SHADOW_STOP_MID_IN to c2,
+        SHADOW_STOP_EDGE to c3,
+        startY = 0f,
+        endY = shadowSpanPx.coerceAtLeast(1f),
+    )
+
+    val ambientGlows: List<CachedAmbientGlow>? = style.glows
+        ?.takeIf { canvasSize.width > 0f && canvasSize.height > 0f }
+        ?.let { glows ->
+            val radius = LiuliAmbientSpec.RADIUS_FRACTION * canvasSize.width
+            glows.mapIndexed { i, c ->
+                val center = Offset(
+                    LiuliAmbientSpec.centers[i].x * canvasSize.width,
+                    LiuliAmbientSpec.centers[i].y * canvasSize.height,
+                )
+                CachedAmbientGlow(
+                    center = center,
+                    radius = radius,
+                    brush = Brush.radialGradient(colors = listOf(c, c.copy(alpha = 0f)), center = center, radius = radius),
+                )
+            }
+        }
+
+    private var lastCornerRadius = -1f
+    private var lastCornerBrush: Brush? = null
+
+    fun unitCornerBrush(cornerRadius: Float): Brush {
+        val existing = lastCornerBrush
+        if (existing != null && cornerRadius == lastCornerRadius) return existing
+        val outerRadius = cornerRadius + shadowSpanPx
+        val inner = cornerRadius / outerRadius
+        val radialSpan = 1f - inner
+        val built = Brush.radialGradient(
+            inner to c3,
+            (inner + (1f - SHADOW_STOP_MID_IN) * radialSpan) to c2,
+            (inner + (1f - SHADOW_STOP_MID_OUT) * radialSpan) to c1,
+            1f to c0,
+            center = Offset.Zero,
+            radius = outerRadius,
+        )
+        lastCornerRadius = cornerRadius
+        lastCornerBrush = built
+        return built
     }
 }
 
@@ -79,23 +155,18 @@ internal fun DrawScope.drawForegroundEdgeShadow(
     style: BackCardStageStyle,
     family: NavTransitionFamily,
     card: CardTransform,
-    paints: BackCardShadowPaints,
+    cache: BackCardDrawCache,
     applyCardTranslation: Boolean,
 ) {
     val k = (card.edgeEmergence * card.alpha).coerceIn(0f, 1f)
     if (k <= 0f) return
-    val span = paints.shadowSpanPx
+    val span = cache.shadowSpanPx
     if (span <= 0f) return
     val peakAlpha = (style.tone.edgeShadow * k * (1f + BackCardSpec.CONTACT_ALPHA_RATIO * 0.5f)).coerceIn(0f, 1f)
     if (peakAlpha <= 0f) return
 
-    val base = style.tint
     val left = if (applyCardTranslation) card.translationX else 0f
     val top = if (applyCardTranslation) card.translationY else 0f
-    val c0 = base.copy(alpha = 0f)
-    val c1 = base.copy(alpha = SHADOW_ALPHA_MID_OUT * peakAlpha)
-    val c2 = base.copy(alpha = SHADOW_ALPHA_MID_IN * peakAlpha)
-    val c3 = base.copy(alpha = peakAlpha)
 
     when (family) {
         NavTransitionFamily.LateralParallax -> {
@@ -103,36 +174,28 @@ internal fun DrawScope.drawForegroundEdgeShadow(
             val rBot = card.bottomLeftCornerPx.coerceAtLeast(0f)
             val stripH = (size.height - rTop - rBot).coerceAtLeast(0f)
             if (stripH > 0f) {
-                val stripBrush = Brush.horizontalGradient(
-                    SHADOW_STOP_OUTER to c0,
-                    SHADOW_STOP_MID_OUT to c1,
-                    SHADOW_STOP_MID_IN to c2,
-                    SHADOW_STOP_EDGE to c3,
-                    startX = left - span,
-                    endX = left,
-                )
-                drawRect(
-                    brush = stripBrush,
-                    topLeft = Offset(left - span, top + rTop),
-                    size = Size(span, stripH),
-                )
+                translate(left = left - span, top = top + rTop) {
+                    drawRect(brush = cache.unitHStripBrush, size = Size(span, stripH), alpha = peakAlpha)
+                }
             }
             if (rTop > CORNER_SHADOW_MIN_PX) {
                 drawCornerShadowFan(
+                    cache = cache,
                     center = Offset(left + rTop, top + rTop),
                     cornerRadius = rTop,
                     span = span,
-                    c0 = c0, c1 = c1, c2 = c2, c3 = c3,
+                    peakAlpha = peakAlpha,
                     clipLeft = left - span, clipTop = top - span,
                     clipRight = left + rTop, clipBottom = top + rTop,
                 )
             }
             if (rBot > CORNER_SHADOW_MIN_PX) {
                 drawCornerShadowFan(
+                    cache = cache,
                     center = Offset(left + rBot, top + size.height - rBot),
                     cornerRadius = rBot,
                     span = span,
-                    c0 = c0, c1 = c1, c2 = c2, c3 = c3,
+                    peakAlpha = peakAlpha,
                     clipLeft = left - span, clipTop = top + size.height - rBot,
                     clipRight = left + rBot, clipBottom = top + size.height + span,
                 )
@@ -143,36 +206,28 @@ internal fun DrawScope.drawForegroundEdgeShadow(
             val rRight = card.topRightCornerPx.coerceAtLeast(0f)
             val stripW = (size.width - rLeft - rRight).coerceAtLeast(0f)
             if (stripW > 0f) {
-                val stripBrush = Brush.verticalGradient(
-                    SHADOW_STOP_OUTER to c0,
-                    SHADOW_STOP_MID_OUT to c1,
-                    SHADOW_STOP_MID_IN to c2,
-                    SHADOW_STOP_EDGE to c3,
-                    startY = top - span,
-                    endY = top,
-                )
-                drawRect(
-                    brush = stripBrush,
-                    topLeft = Offset(left + rLeft, top - span),
-                    size = Size(stripW, span),
-                )
+                translate(left = left + rLeft, top = top - span) {
+                    drawRect(brush = cache.unitVStripBrush, size = Size(stripW, span), alpha = peakAlpha)
+                }
             }
             if (rLeft > CORNER_SHADOW_MIN_PX) {
                 drawCornerShadowFan(
+                    cache = cache,
                     center = Offset(left + rLeft, top + rLeft),
                     cornerRadius = rLeft,
                     span = span,
-                    c0 = c0, c1 = c1, c2 = c2, c3 = c3,
+                    peakAlpha = peakAlpha,
                     clipLeft = left - span, clipTop = top - span,
                     clipRight = left + rLeft, clipBottom = top + rLeft,
                 )
             }
             if (rRight > CORNER_SHADOW_MIN_PX) {
                 drawCornerShadowFan(
+                    cache = cache,
                     center = Offset(left + size.width - rRight, top + rRight),
                     cornerRadius = rRight,
                     span = span,
-                    c0 = c0, c1 = c1, c2 = c2, c3 = c3,
+                    peakAlpha = peakAlpha,
                     clipLeft = left + size.width - rRight, clipTop = top - span,
                     clipRight = left + size.width + span, clipBottom = top + rRight,
                 )
@@ -183,40 +238,36 @@ internal fun DrawScope.drawForegroundEdgeShadow(
 }
 
 private fun DrawScope.drawCornerShadowFan(
+    cache: BackCardDrawCache,
     center: Offset,
     cornerRadius: Float,
     span: Float,
-    c0: Color,
-    c1: Color,
-    c2: Color,
-    c3: Color,
+    peakAlpha: Float,
     clipLeft: Float,
     clipTop: Float,
     clipRight: Float,
     clipBottom: Float,
 ) {
     val outerRadius = cornerRadius + span
-    val inner = cornerRadius / outerRadius
-    val radialSpan = 1f - inner
-    val brush = Brush.radialGradient(
-        inner to c3,
-        (inner + (1f - SHADOW_STOP_MID_IN) * radialSpan) to c2,
-        (inner + (1f - SHADOW_STOP_MID_OUT) * radialSpan) to c1,
-        1f to c0,
-        center = center,
-        radius = outerRadius,
-    )
+    val brush = cache.unitCornerBrush(cornerRadius)
     clipRect(left = clipLeft, top = clipTop, right = clipRight, bottom = clipBottom) {
-        drawCircle(brush = brush, radius = outerRadius, center = center)
+        translate(left = center.x, top = center.y) {
+            drawCircle(brush = brush, radius = outerRadius, center = Offset.Zero, alpha = peakAlpha)
+        }
     }
 }
 
-internal fun DrawScope.drawForegroundEdgeRim(style: BackCardStageStyle, family: NavTransitionFamily, card: CardTransform, rimPath: Path) {
+internal fun DrawScope.drawForegroundEdgeRim(
+    style: BackCardStageStyle,
+    family: NavTransitionFamily,
+    card: CardTransform,
+    rimPath: Path,
+    rimStroke: Stroke = Stroke(width = BackCardSpec.RIM_DP.dp.toPx()),
+) {
     val rim = style.rim ?: return
     val emergence = card.edgeEmergence.coerceIn(0f, 1f)
     if (emergence <= 0f) return
-    val rimPx = BackCardSpec.RIM_DP.dp.toPx()
-    val i = rimPx / 2f; val w = size.width; val h = size.height
+    val i = rimStroke.width / 2f; val w = size.width; val h = size.height
     rimPath.rewind()
     when (family) {
         NavTransitionFamily.LateralParallax -> {
@@ -237,5 +288,5 @@ internal fun DrawScope.drawForegroundEdgeRim(style: BackCardStageStyle, family: 
         }
         else -> return
     }
-    drawPath(rimPath, color = rim, alpha = emergence, style = Stroke(width = rimPx))
+    drawPath(rimPath, color = rim, alpha = emergence, style = rimStroke)
 }

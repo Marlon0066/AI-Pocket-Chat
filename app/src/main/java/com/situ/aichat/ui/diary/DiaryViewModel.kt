@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -43,8 +44,13 @@ class DiaryViewModel @Inject constructor(
     petRepository: PetRepository,
 ) : ViewModel() {
 
+    private val _entriesLoaded = MutableStateFlow(false)
+    /** 首帧 Room 发射前为 false（防空态插画闪烁）；首次发射后恒为 true。 */
+    val entriesLoaded: StateFlow<Boolean> = _entriesLoaded.asStateFlow()
+
     val entries: StateFlow<List<DiaryEntryWithComments>> =
         diaryRepository.observeAllWithComments()
+            .onEach { _entriesLoaded.value = true }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** characterUuid → 角色（信笺卡署名 / 信封位·R4）。 */

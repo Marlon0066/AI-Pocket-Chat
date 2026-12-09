@@ -26,7 +26,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -100,7 +104,6 @@ internal fun BoxScope.LiuliPlusPopover(
     replyTarget: MessageEntity?,
     quoteHint: QuoteTextOnlyHintState,
     isOfflineMode: Boolean,
-    chatModelHasVision: Boolean,
     reduceMotion: Boolean,
     anchorBottomPadding: Dp,
     topChromeClearancePx: Int,
@@ -111,13 +114,20 @@ internal fun BoxScope.LiuliPlusPopover(
         ActivityResultContracts.PickMultipleVisualMedia(MAX_CHAT_IMAGES_PER_PICK),
     ) { uris -> if (uris.isNotEmpty()) viewModel.sendImages(uris) }
 
+    // 卷一 §3.2 #3：仅在「+」小窗打开时订阅 hasVision，进页 T=0ms 零 api_configs Room 查询；退场动画沿用上次值防闪烁。
+    var lastHasVision by remember { mutableStateOf(false) }
+    if (plusMenu.open) {
+        val liveHasVision by viewModel.image.hasVision.collectAsStateWithLifecycle()
+        lastHasVision = liveHasVision
+    }
+
     LiuliPlusPopoverContent(
         sheets = sheets,
         plusMenu = plusMenu,
         replyTarget = replyTarget,
         quoteHint = quoteHint,
         isOfflineMode = isOfflineMode,
-        chatModelHasVision = chatModelHasVision,
+        chatModelHasVision = lastHasVision,
         reduceMotion = reduceMotion,
         anchorBottomPadding = anchorBottomPadding,
         topChromeClearancePx = topChromeClearancePx,

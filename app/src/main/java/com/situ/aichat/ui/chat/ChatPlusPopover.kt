@@ -25,7 +25,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,7 +73,6 @@ internal fun BoxScope.ChatPlusPopoverLayer(
     replyTarget: MessageEntity?,
     quoteHint: QuoteTextOnlyHintState,
     isOfflineMode: Boolean,
-    chatModelHasVision: Boolean,
     wpFrosted: ImageBitmap?,
     wpBottomDark: Boolean,
     reduceMotion: Boolean,
@@ -82,13 +85,20 @@ internal fun BoxScope.ChatPlusPopoverLayer(
         ActivityResultContracts.PickMultipleVisualMedia(MAX_CHAT_IMAGES_PER_PICK),
     ) { uris -> if (uris.isNotEmpty()) viewModel.sendImages(uris) }
 
+    // 卷一 §3.2 #3：仅在「+」小窗打开时订阅 hasVision，进页零 api_configs Room 查库；退场沿用上次值防闪。
+    var lastHasVision by remember { mutableStateOf(false) }
+    if (plusMenu.open) {
+        val liveHasVision by viewModel.image.hasVision.collectAsStateWithLifecycle()
+        lastHasVision = liveHasVision
+    }
+
     ChatPlusPopoverContent(
         plusMenu = plusMenu,
         sheets = sheets,
         replyTarget = replyTarget,
         quoteHint = quoteHint,
         isOfflineMode = isOfflineMode,
-        chatModelHasVision = chatModelHasVision,
+        chatModelHasVision = lastHasVision,
         wpFrosted = wpFrosted,
         wpBottomDark = wpBottomDark,
         reduceMotion = reduceMotion,

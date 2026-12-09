@@ -77,7 +77,6 @@ internal fun ChatScreenSheets(
     viewModel: ChatViewModel,
     characterName: String,
     avatarPath: String?,
-    coinBalance: Int,
     customStickers: List<CustomStickerEntity>,
     offlineRecoveryVisible: Boolean,
     onOpenStickerManagement: () -> Unit,
@@ -94,6 +93,7 @@ internal fun ChatScreenSheets(
         )
     }
     if (sheets.showGiftSheet) {
+        val coinBalance by viewModel.coinBalance.collectAsStateWithLifecycle()
         InChatGiftSheet(
             characterName = characterName,
             avatarPath = avatarPath,
@@ -104,6 +104,7 @@ internal fun ChatScreenSheets(
         )
     }
     if (sheets.showRedPacketSheet) {
+        val coinBalance by viewModel.coinBalance.collectAsStateWithLifecycle()
         RedPacketComposerSheet(
             characterName = characterName,
             balance = coinBalance,

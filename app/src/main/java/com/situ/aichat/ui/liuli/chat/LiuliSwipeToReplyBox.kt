@@ -1,22 +1,23 @@
 package com.situ.aichat.ui.liuli.chat
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import com.situ.aichat.ui.designsystem.AppActionIcons
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -37,6 +38,13 @@ import kotlin.math.roundToInt
 private val SWIPE_MAX = 80.dp        // 气泡右移上限。
 private val SWIPE_THRESHOLD = 60.dp  // 越此距离触发引用 + 触觉。
 private val SWIPE_REVEAL = 4.dp      // 越此距离才显回弹箭头。
+
+// 1:1 iOS .spring(duration:0.3, bounce:0.1)。
+private val SwipeSpringBack = spring<Float>(
+    dampingRatio = Spring.DampingRatioLowBouncy,
+    stiffness = Spring.StiffnessMediumLow,
+)
+private val SwipeArrowScaleSpring = spring<Float>(stiffness = Spring.StiffnessMedium)
 
 /**
  * 琉璃右滑引用（图纸 2026-09-05 卷二B §4.8）：手势块**逐字搬**暖陶 `SwipeToReplyBox`
@@ -62,37 +70,11 @@ internal fun LiuliSwipeToReplyBox(
     val maxPx = with(density) { SWIPE_MAX.toPx() }
     val thresholdPx = with(density) { SWIPE_THRESHOLD.toPx() }
     val revealPx = with(density) { SWIPE_REVEAL.toPx() }
-    var hasTriggeredHaptic by remember { mutableStateOf(false) }
-    // 1:1 iOS .spring(duration:0.3, bounce:0.1)。
-    val springBack = spring<Float>(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)
+    val showArrow by remember(revealPx) { derivedStateOf { offsetX.value > revealPx } }
 
     Box {
-        val progress = (offsetX.value / thresholdPx).coerceIn(0f, 1f)
-        val arrowScale by animateFloatAsState(
-            targetValue = if (offsetX.value >= thresholdPx) ARROW_SCALE_OVER else ARROW_SCALE_UNDER,
-            animationSpec = spring(stiffness = Spring.StiffnessMedium),
-            label = "liuliSwipeReplyArrowScale",
-        )
-        if (offsetX.value > revealPx) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(LiuliChatGeometry.swipeArrow)
-                    .graphicsLayer {
-                        scaleX = arrowScale
-                        scaleY = arrowScale
-                        alpha = progress
-                    }
-                    .liuliGlass(CircleShape, dark = dark, role = LiuliGlassRole.Button),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    AppActionIcons.Reply,
-                    contentDescription = null,
-                    tint = if (offsetX.value >= thresholdPx) AppTheme.colors.accent.text else LiuliTheme.onGlass.primary,
-                    modifier = Modifier.size(ARROW_ICON_SIZE),
-                )
-            }
+        if (showArrow) {
+            LiuliSwipeReplyArrow(offsetX = offsetX, thresholdPx = thresholdPx, dark = dark)
         }
         Box(
             modifier = Modifier
@@ -100,6 +82,7 @@ internal fun LiuliSwipeToReplyBox(
                 // enabled 作 pointerInput key：翻转时重启手势协程——禁用态不装手势（结构不变只关交互）。
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
+                    var hasTriggeredHaptic = false
                     detectHorizontalDragGestures(
                         onDragStart = { hasTriggeredHaptic = false },
                         onDragEnd = {
@@ -107,11 +90,11 @@ internal fun LiuliSwipeToReplyBox(
                                 haptics.light() // 落定（双段之二）
                                 onTriggered()
                             }
-                            scope.launch { offsetX.animateTo(0f, springBack) }
+                            scope.launch { offsetX.animateTo(0f, SwipeSpringBack) }
                             hasTriggeredHaptic = false
                         },
                         onDragCancel = {
-                            scope.launch { offsetX.animateTo(0f, springBack) }
+                            scope.launch { offsetX.animateTo(0f, SwipeSpringBack) }
                             hasTriggeredHaptic = false
                         },
                     ) { change, dragAmount ->
@@ -128,6 +111,39 @@ internal fun LiuliSwipeToReplyBox(
         ) {
             content()
         }
+    }
+}
+
+@Composable
+private fun BoxScope.LiuliSwipeReplyArrow(
+    offsetX: Animatable<Float, AnimationVector1D>,
+    thresholdPx: Float,
+    dark: Boolean,
+) {
+    val reachedThreshold by remember(thresholdPx) { derivedStateOf { offsetX.value >= thresholdPx } }
+    val arrowScale by animateFloatAsState(
+        targetValue = if (reachedThreshold) ARROW_SCALE_OVER else ARROW_SCALE_UNDER,
+        animationSpec = SwipeArrowScaleSpring,
+        label = "liuliSwipeReplyArrowScale",
+    )
+    Box(
+        modifier = Modifier
+            .align(Alignment.CenterStart)
+            .size(LiuliChatGeometry.swipeArrow)
+            .graphicsLayer {
+                scaleX = arrowScale
+                scaleY = arrowScale
+                alpha = (offsetX.value / thresholdPx).coerceIn(0f, 1f)
+            }
+            .liuliGlass(CircleShape, dark = dark, role = LiuliGlassRole.Button),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            AppActionIcons.Reply,
+            contentDescription = null,
+            tint = if (reachedThreshold) AppTheme.colors.accent.text else LiuliTheme.onGlass.primary,
+            modifier = Modifier.size(ARROW_ICON_SIZE),
+        )
     }
 }
 

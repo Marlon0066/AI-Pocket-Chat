@@ -1,9 +1,11 @@
 package com.situ.aichat.ui.liuli.designsystem
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -12,12 +14,26 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.invalidateMeasurement
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.situ.aichat.ui.components.AppMotion
+import com.situ.aichat.ui.components.LocalReduceMotion
+import com.situ.aichat.ui.components.readSystemReduceMotion
 import com.situ.aichat.ui.components.rememberReduceMotion
 import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.theme.LocalIsDarkTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * 琉璃的两个面修饰符（契约 FABLE5_THEME_LIULI_PROPOSAL.md §3.4 / §4.1 · 图纸 §4.4）。
@@ -36,22 +52,138 @@ fun Modifier.liuliCardSurface(shape: Shape = LiuliShapes.medium): Modifier = com
 }
 
 /**
- * 琉璃按压反馈（灵感板 12 · 契约 §4.1）：缩 0.96。提亮另走 [liuliPressBrighten]，挂在调用方裁好形状之后。
- * [rememberReduceMotion] 时不缩（触觉与 ripple 由调用方保留）。
+ * 琉璃按压反馈（灵感板 12 · 卷二 §4.2 轻量化 `ModifierNodeElement`）：
+ * 缩 0.96 + `AppMotion.calmSpring()`，仅在首次按下时懒分配 `Animatable`，静止列表卡片零 `Animatable` / 零动画重绘。
+ * 提亮另走 [liuliPressBrighten]，挂在调用方裁好形状之后；`rememberReduceMotion()` 或 `!enabled` 时不缩。
  */
 internal fun Modifier.liuliPressable(
     interactionSource: MutableInteractionSource,
     enabled: Boolean,
-): Modifier = composed {
-    val reduceMotion = rememberReduceMotion()
-    val pressed by interactionSource.collectIsPressedAsState()
-    val active = pressed && enabled && !reduceMotion
-    val scale by animateFloatAsState(
-        targetValue = if (active) 0.96f else 1f,
-        animationSpec = AppMotion.calmSpring(),
-        label = "liuliPress",
-    )
-    this.graphicsLayer { scaleX = scale; scaleY = scale }
+): Modifier = this.then(LiuliPressableElement(interactionSource, enabled))
+
+private data class LiuliPressableElement(
+    val interactionSource: MutableInteractionSource,
+    val enabled: Boolean,
+) : ModifierNodeElement<LiuliPressableNode>() {
+    override fun create(): LiuliPressableNode = LiuliPressableNode(interactionSource, enabled)
+
+    override fun update(node: LiuliPressableNode) {
+        node.updateParams(interactionSource, enabled)
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "liuliPressable"
+        properties["enabled"] = enabled
+    }
+}
+
+private class LiuliPressableNode(
+    private var interactionSource: MutableInteractionSource,
+    private var enabled: Boolean,
+) : Modifier.Node(), LayoutModifierNode, CompositionLocalConsumerModifierNode {
+
+    private var scaleAnim: Animatable<Float, AnimationVector1D>? = null
+    private var collectJob: Job? = null
+    private var animJob: Job? = null
+    private var pressedCount: Int = 0
+    private var cachedReduceMotion: Boolean? = null
+
+    private fun isReduceMotion(): Boolean {
+        currentValueOf(LocalReduceMotion)?.let { return it }
+        return cachedReduceMotion ?: readSystemReduceMotion(currentValueOf(LocalContext)).also {
+            cachedReduceMotion = it
+        }
+    }
+
+    private fun resetScaleToIdle() {
+        animJob?.cancel()
+        animJob = null
+        pressedCount = 0
+        if (scaleAnim != null) {
+            scaleAnim = null
+            if (isAttached) invalidateMeasurement()
+        }
+    }
+
+    override fun onAttach() {
+        startCollecting()
+    }
+
+    override fun onDetach() {
+        collectJob?.cancel()
+        collectJob = null
+        animJob?.cancel()
+        animJob = null
+        pressedCount = 0
+        scaleAnim = null
+        cachedReduceMotion = null
+    }
+
+    fun updateParams(newSource: MutableInteractionSource, newEnabled: Boolean) {
+        val sourceChanged = interactionSource !== newSource
+        val enabledChanged = enabled != newEnabled
+        interactionSource = newSource
+        enabled = newEnabled
+        if (sourceChanged) {
+            resetScaleToIdle()
+            if (isAttached) startCollecting()
+        }
+        if (enabledChanged && !enabled) {
+            resetScaleToIdle()
+        }
+    }
+
+    private fun startCollecting() {
+        collectJob?.cancel()
+        pressedCount = 0
+        collectJob = coroutineScope.launch {
+            interactionSource.interactions.collect { interaction ->
+                if (!isAttached) return@collect
+                when (interaction) {
+                    is PressInteraction.Press -> {
+                        pressedCount++
+                        if (enabled && !isReduceMotion()) animateTo(0.96f)
+                    }
+                    is PressInteraction.Release, is PressInteraction.Cancel -> {
+                        pressedCount = (pressedCount - 1).coerceAtLeast(0)
+                        if (pressedCount == 0 && scaleAnim != null) {
+                            animateTo(1f)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun animateTo(target: Float) {
+        val newlyAllocated = scaleAnim == null
+        val anim = scaleAnim ?: Animatable(1f).also { scaleAnim = it }
+        if (newlyAllocated && isAttached) invalidateMeasurement()
+        animJob?.cancel()
+        animJob = coroutineScope.launch {
+            anim.animateTo(target, animationSpec = AppMotion.calmSpring())
+            if (target == 1f && pressedCount == 0 && scaleAnim === anim) {
+                scaleAnim = null
+                if (isAttached) invalidateMeasurement()
+            }
+        }
+    }
+
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            val anim = scaleAnim
+            if (anim == null) {
+                placeable.place(0, 0)
+            } else {
+                placeable.placeWithLayer(0, 0) {
+                    val s = anim.value
+                    scaleX = s
+                    scaleY = s
+                }
+            }
+        }
+    }
 }
 
 /**

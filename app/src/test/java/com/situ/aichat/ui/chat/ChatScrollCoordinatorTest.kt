@@ -77,6 +77,29 @@ class ChatScrollCoordinatorTest {
         job.cancel()
     }
 
+    @Test
+    fun instantRequest_skipsSnap_whenAlreadyAtBottom() = runBlocking {
+        val calls = mutableListOf<String>()
+        var atBottom = true
+        val scroller = object : BottomScroller {
+            override suspend fun animateTo(index: Int) { calls.add("a$index") }
+            override suspend fun snapTo(index: Int) { calls.add("s$index") }
+            override fun isAtBottom(): Boolean = atBottom
+        }
+        val job = Job()
+        val coord = ChatScrollCoordinator(scroller, CoroutineScope(coroutineContext + job))
+
+        coord.stickToBottom(animate = false)
+        repeat(5) { yield() }
+        assertEquals("已在 (0,0) 时应跳过冗余 scrollToItem(0)", emptyList<String>(), calls)
+
+        atBottom = false
+        coord.stickToBottom(animate = false)
+        withTimeout(2_000) { while (calls.isEmpty()) yield() }
+        assertEquals(listOf("s0"), calls)
+        job.cancel()
+    }
+
     private fun recordingScroller(calls: MutableList<String>) = object : BottomScroller {
         override suspend fun animateTo(index: Int) { calls.add("a$index") }
         override suspend fun snapTo(index: Int) { calls.add("s$index") }

@@ -2108,19 +2108,13 @@
 	<string name="appearance_palette_section">Theme color</string>
 	<string name="appearance_palette_clay">Clay</string>
 	<string name="appearance_palette_liuli">Liuli glass</string>
-	<string name="appearance_glass_section">Glass style</string>
-	<string name="appearance_glass_frosted">Frosted</string>
-	<string name="appearance_glass_standard">Standard</string>
-	<string name="appearance_glass_sheer">Clear</string>
-	<string name="appearance_glass_footer">Clear looks most like real glass; Frosted is the softest. Glass over a chat wallpaper thickens automatically so text stays readable.</string>
-	<string name="appearance_glass_needs_android13">Standard and Clear need Android 13 or later, so Frosted is used for now.</string>
 	<string name="appearance_mode_section">Theme mode</string>
 	<string name="appearance_mode_system">Follow system</string>
 	<string name="appearance_mode_light">Light</string>
 	<string name="appearance_mode_dark">Dark</string>
 	<string name="appearance_lang_title">Appearance &amp; Language</string>
 	<string name="appearance_preview_title">Live preview</string>
-	<string name="appearance_preview_liuli_badge">Liuli · %1$s</string>
+	<string name="appearance_preview_liuli_badge">Liuli Clear</string>
 	<string name="appearance_preview_clay_badge">Warm Clay</string>
 	<string name="appearance_preview_ai_msg">Changed into a new look, like it?</string>
 	<string name="appearance_preview_user_msg">So crisp and cozy!</string>
@@ -3774,7 +3768,7 @@
 		<item>API</item><item>Model</item><item>Key</item><item>Provider</item><item>Function assignment</item><item>Smart Cache Optimization</item><item>cache</item><item>Cache saver</item><item>QR scan</item>
 	</string-array>
 	<string-array name="settings_kw_appearance">
-		<item>Theme</item><item>Dark mode</item><item>Light mode</item><item>Skin</item><item>Warm Clay</item><item>Liuli</item><item>Glass</item><item>Language</item><item>Chinese</item><item>English</item><item>Locale</item>
+		<item>Theme</item><item>Dark mode</item><item>Light mode</item><item>Skin</item><item>Warm Clay</item><item>Liuli</item><item>Language</item><item>Chinese</item><item>English</item><item>Locale</item>
 	</string-array>
 	<string-array name="settings_kw_chat_stickers">
 		<item>Temperature</item><item>Creativity</item><item>Segments</item><item>Texting tone</item><item>Stickers</item><item>Emoji</item><item>Meme</item><item>GIF</item><item>Custom sticker</item>

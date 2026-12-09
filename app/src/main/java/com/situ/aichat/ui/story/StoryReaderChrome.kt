@@ -110,8 +110,10 @@ internal fun ChapterCover(
         val displayTitle = if (isLiveStreaming) {
             liveTitle?.takeIf { it.isNotBlank() }?.let(::storyCleanTitle)
                 ?: stringResource(R.string.story_reader_generating, resolvedLiveNum)
+        } else if (chapter == null) {
+            ""
         } else {
-            storyCleanTitle(chapter?.title ?: stringResource(R.string.story_reader_untitled))
+            storyCleanTitle(chapter.title.ifBlank { stringResource(R.string.story_reader_untitled) })
         }
         Text(
             text = displayTitle,

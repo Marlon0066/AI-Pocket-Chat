@@ -8,6 +8,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,19 +19,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -67,10 +66,11 @@ internal fun NavGraphBuilder.backCardComposable(
     }
 }
 
+/** 等半径四角圆角（`roundRect.isSimple == true`，命中 Android RenderNode 硬件 `Outline.setRoundRect()`）。 */
 @Immutable
-private data class PixelCornerShape(val tl: Float, val tr: Float, val br: Float, val bl: Float) : Shape {
+internal data class UniformPixelCornerShape(val radiusPx: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Rounded(RoundRect(Rect(0f, 0f, size.width, size.height), CornerRadius(tl), CornerRadius(tr), CornerRadius(br), CornerRadius(bl)))
+        Outline.Rounded(RoundRect(0f, 0f, size.width, size.height, radiusPx, radiusPx))
 }
 
 private data class CardRenderSlice(val family: NavTransitionFamily, val role: BackCardRole, val fromGesture: Boolean, val frame: TransitionFrame)
@@ -89,14 +89,22 @@ private fun PredictiveBackMotion.resolveSlice(entryId: String, w: Float, h: Floa
 private fun PredictiveBackCard(entryId: String, visibilityScope: AnimatedVisibilityScope, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalNavEntryId provides entryId) {
         val motion = LocalPredictiveBackMotion.current ?: run { content(); return@CompositionLocalProvider }
-        DisposableEffect(motion, entryId) { onDispose { motion.forget(entryId) } }
+        val transition = visibilityScope.transition
+        val animProgress = transition.animateFloat(
+            transitionSpec = {
+                if (motion.reduceMotion) snap()
+                else {
+                    val dur = motion.regularSession?.takeIf { it.upperId == entryId }?.durationMs ?: BackCardSpec.PUSH_MS
+                    tween(dur, easing = AppMotion.NavCalmSpring)
+                }
+            },
+            label = "navUncovered",
+        ) { state -> if (state == EnterExitState.Visible) 0f else 1f }
+        DisposableEffect(motion, entryId, animProgress) {
+            motion.registerCardProgress(entryId, animProgress)
+            onDispose { motion.forget(entryId) }
+        }
         motion.regularSession?.takeIf { it.upperId == entryId }?.let { regular ->
-            val transition = visibilityScope.transition
-            val animProgress = transition.animateFloat(
-                transitionSpec = { tween(regular.durationMs, easing = AppMotion.EaseOutQuint) },
-                label = "navUncovered",
-            ) { state -> if (state == EnterExitState.Visible) 0f else 1f }
-            SideEffect { regular.progressState = animProgress }
             val expectedEnd = if (regular.isPop) EnterExitState.PostExit else EnterExitState.Visible
             val settled = !transition.isRunning && transition.currentState == expectedEnd && transition.targetState == expectedEnd
             LaunchedEffect(regular, settled) { if (settled) motion.clearRegularTransition(regular) }
@@ -107,11 +115,15 @@ private fun PredictiveBackCard(entryId: String, visibilityScope: AnimatedVisibil
         val sheetPx = with(density) { BackCardSpec.SHEET_CORNER_DP.dp.toPx() }
         Box(
             Modifier.fillMaxSize().drawWithCache {
-                val shadowPaints by lazy { BackCardShadowPaints(this) }
+                val drawCache = BackCardDrawCache(this, stage, size)
                 onDrawWithContent {
+                    if (motion.session == null && motion.regularSession == null) {
+                        drawContent()
+                        return@onDrawWithContent
+                    }
                     val slice = motion.resolveSlice(entryId, size.width, size.height, peelPx, sheetPx, stage.tone)
-                    if (slice != null && slice.role == BackCardRole.Entering && slice.frame.drawStageUnderEntering) drawBackCardStage(stage)
-                    if (slice != null && slice.role == BackCardRole.Closing) drawForegroundEdgeShadow(stage, slice.family, slice.frame.closing, shadowPaints, slice.fromGesture)
+                    if (slice != null && slice.role == BackCardRole.Entering && slice.frame.drawStageUnderEntering) drawBackCardStage(stage, drawCache)
+                    if (slice != null && slice.role == BackCardRole.Closing) drawForegroundEdgeShadow(stage, slice.family, slice.frame.closing, drawCache, slice.fromGesture)
                     drawContent()
                     if (slice != null && slice.role == BackCardRole.Entering) drawBackStageVeil(stage, slice.frame.veilAlpha, slice.frame.useScrimForVeil)
                 }
@@ -125,25 +137,40 @@ private fun PredictiveBackCard(entryId: String, visibilityScope: AnimatedVisibil
                         layout(placeable.width, placeable.height) { if (!motion.isHidden(entryId)) placeable.place(0, 0) }
                     }
                     .graphicsLayer {
+                        if (motion.session == null && motion.regularSession == null) {
+                            scaleX = 1f; scaleY = 1f; translationX = 0f; translationY = 0f; alpha = 1f
+                            shape = RectangleShape; clip = false
+                            return@graphicsLayer
+                        }
                         val slice = motion.resolveSlice(entryId, size.width, size.height, peelPx, sheetPx, stage.tone)
                         val t = if (slice != null) (if (slice.role == BackCardRole.Closing) slice.frame.closing else slice.frame.entering) else null
                         if (slice != null && t != null && (slice.fromGesture || (slice.role == BackCardRole.Entering && slice.family != NavTransitionFamily.LateralParallax))) {
                             scaleX = t.scale; scaleY = t.scale; translationX = t.translationX; translationY = t.translationY; alpha = t.alpha
                         } else { scaleX = 1f; scaleY = 1f; translationX = 0f; translationY = 0f; alpha = 1f }
-                        if (slice != null && slice.role == BackCardRole.Closing && t != null && t.hasClip) {
-                            shape = PixelCornerShape(t.topLeftCornerPx, t.topRightCornerPx, t.bottomRightCornerPx, t.bottomLeftCornerPx); clip = true
-                        } else { shape = RectangleShape; clip = false }
+                        val uniformR = if (slice != null && slice.role == BackCardRole.Closing && t != null && t.hasClip) {
+                            maxOf(t.topLeftCornerPx, t.topRightCornerPx, t.bottomRightCornerPx, t.bottomLeftCornerPx)
+                        } else {
+                            0f
+                        }
+                        if (uniformR > 0f) {
+                            shape = UniformPixelCornerShape(uniformR); clip = true
+                        } else {
+                            shape = RectangleShape; clip = false
+                        }
                     }
                     .drawBehind {
+                        if (motion.session == null && motion.regularSession == null) return@drawBehind
                         val slice = motion.resolveSlice(entryId, size.width, size.height, peelPx, sheetPx, stage.tone)
                         if (slice != null && slice.family != NavTransitionFamily.TheaterVeil && (slice.fromGesture || slice.role == BackCardRole.Closing)) drawRect(stage.base)
                     }
                     .drawWithCache {
                         val rimPath = Path()
+                        val rimStroke = Stroke(width = BackCardSpec.RIM_DP.dp.toPx())
                         onDrawWithContent {
                             drawContent()
+                            if (motion.session == null && motion.regularSession == null) return@onDrawWithContent
                             val slice = motion.resolveSlice(entryId, size.width, size.height, peelPx, sheetPx, stage.tone)
-                            if (slice != null && slice.role == BackCardRole.Closing) drawForegroundEdgeRim(stage, slice.family, slice.frame.closing, rimPath)
+                            if (slice != null && slice.role == BackCardRole.Closing) drawForegroundEdgeRim(stage, slice.family, slice.frame.closing, rimPath, rimStroke)
                         }
                     },
             ) { content() }

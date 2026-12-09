@@ -5,14 +5,12 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -76,9 +74,9 @@ internal class RegularTransitionSession(
     val isPop: Boolean,
     val durationMs: Int,
     private val initialUncovered: Float,
+    private val progressLookup: () -> Float?,
 ) {
-    var progressState: State<Float>? by mutableStateOf(null)
-    val uncoveredProgress: Float get() = (progressState?.value ?: initialUncovered).coerceIn(0f, 1f)
+    val uncoveredProgress: Float get() = (progressLookup() ?: initialUncovered).coerceIn(0f, 1f)
 }
 
 @Stable
@@ -95,9 +93,17 @@ internal class PredictiveBackMotion(
     private var settledRoute: String? by mutableStateOf(navController.currentBackStackEntry?.destination?.route)
     private val poppedIds = mutableStateMapOf<String, Unit>()
     private val lightStatusMap = mutableStateMapOf<String, Boolean>()
+    private val cardProgressMap = mutableStateMapOf<String, State<Float>>()
     var defaultLightStatusBars: Boolean = true
     var applyWindowLightStatusBars: ((Boolean) -> Unit)? = null
     val hasActiveGestureSession: Boolean get() = session != null
+    val hasActiveTransition: Boolean get() = session != null || regularSession != null
+
+    fun registerCardProgress(entryId: String, state: State<Float>) {
+        cardProgressMap[entryId] = state
+    }
+
+    fun cardProgressOf(entryId: String): State<Float>? = cardProgressMap[entryId]
 
     fun syncSettledEntries(visibleEntries: List<NavBackStackEntry>) {
         if (session != null || regularSession != null) return
@@ -133,15 +139,22 @@ internal class PredictiveBackMotion(
         if (session != null || upper.id == lower.id || poppedIds.containsKey(upper.id)) return
         val cur = regularSession
         if (cur != null && cur.upperId == upper.id && cur.lowerId == lower.id && cur.isPop == isPop) return
-        regularSession = RegularTransitionSession(
+        val created = RegularTransitionSession(
             upperId = upper.id, lowerId = lower.id, upperRoute = upper.destination.route,
             lowerRoute = lower.destination.route, family = family, isPop = isPop,
             durationMs = durationMs, initialUncovered = if (isPop) 0f else 1f,
+            progressLookup = { cardProgressMap[upper.id]?.value },
         )
+        regularSession = created
+        syncRegularStatusBar(created)
     }
 
     fun clearRegularTransition(target: RegularTransitionSession) {
-        if (regularSession === target) { regularSession = null; markSettledToCurrent() }
+        if (regularSession === target) {
+            regularSession = null
+            markSettledToCurrent()
+            applyWindowLightStatusBars?.invoke(currentEntryLightStatusBars(defaultLightStatusBars))
+        }
     }
 
     fun onTransitionState(state: NavigationEventTransitionState) {
@@ -162,7 +175,7 @@ internal class PredictiveBackMotion(
             poppedIds[s.closingId] = Unit
             val dur = commitDurationMs(s.progress)
             scope.launch {
-                if (dur > 0) s.clock.animateTo(1f, tween(dur, easing = AppMotion.EaseOutQuint)) else s.clock.snapTo(1f)
+                if (dur > 0) s.clock.animateTo(1f, tween(dur, easing = AppMotion.NavCalmSpring)) else s.clock.snapTo(1f)
                 applyWindowLightStatusBars?.invoke(lightStatusFor(s.enteringId, defaultLightStatusBars))
                 if (session === s) { session = null; markSettledToCurrent() }
             }
@@ -170,7 +183,7 @@ internal class PredictiveBackMotion(
             s.phase = BackCardPhase.Cancelled
             val dur = (s.progress * BackCardSpec.HOLD_MS).toInt()
             scope.launch {
-                if (dur > 0) s.clock.animateTo(1f, tween(dur, easing = FastOutSlowInEasing)) else s.clock.snapTo(1f)
+                if (dur > 0) s.clock.animateTo(1f, tween(dur, easing = AppMotion.NavCalmSpring)) else s.clock.snapTo(1f)
                 applyWindowLightStatusBars?.invoke(lightStatusFor(s.closingId, defaultLightStatusBars))
                 if (session === s) session = null
             }
@@ -179,7 +192,7 @@ internal class PredictiveBackMotion(
 
     fun registerLightStatusBars(entryId: String, light: Boolean) {
         lightStatusMap[entryId] = light
-        session?.let(::syncGestureStatusBar)
+        session?.let(::syncGestureStatusBar) ?: regularSession?.let(::syncRegularStatusBar)
     }
 
     fun lightStatusFor(entryId: String, defaultLight: Boolean): Boolean = lightStatusMap[entryId] ?: defaultLight
@@ -196,9 +209,25 @@ internal class PredictiveBackMotion(
         applyWindowLightStatusBars?.invoke(target)
     }
 
+    fun syncRegularStatusBar(r: RegularTransitionSession) {
+        val progress = if (r.isPop) r.uncoveredProgress else 1f - r.uncoveredProgress
+        val closingId = if (r.isPop) r.upperId else r.lowerId
+        val enteringId = if (r.isPop) r.lowerId else r.upperId
+        val target = resolveStatusBarLight(
+            progress = progress,
+            closingLight = lightStatusFor(closingId, defaultLightStatusBars),
+            enteringLight = lightStatusFor(enteringId, defaultLightStatusBars),
+        )
+        applyWindowLightStatusBars?.invoke(target)
+    }
+
     fun forget(entryId: String) {
-        poppedIds.remove(entryId); lightStatusMap.remove(entryId)
-        if (regularSession?.upperId == entryId) { regularSession = null; markSettledToCurrent() }
+        poppedIds.remove(entryId); lightStatusMap.remove(entryId); cardProgressMap.remove(entryId)
+        if (regularSession?.upperId == entryId) {
+            regularSession = null
+            markSettledToCurrent()
+            applyWindowLightStatusBars?.invoke(currentEntryLightStatusBars(defaultLightStatusBars))
+        }
     }
 
     fun isHidden(entryId: String): Boolean {
@@ -242,9 +271,44 @@ internal class PredictiveBackMotion(
         return HomeBarFrame(visible = vis, activeTabRoute = if (vis) currentRoute else null)
     }
 
+    /** 无进度读取的底栏可见性与激活 Tab 判据（仅依赖离散会话/路由结构，彻底消除 120Hz derivedStateOf 空转）。 */
+    fun homeBarStructure(currentRoute: String?, routes: Set<String> = topRoutes): Pair<Boolean, String?> {
+        val s = session
+        if (s != null) {
+            val closingInTop = s.closingRoute != null && s.closingRoute in routes
+            val enteringInTop = s.enteringRoute != null && s.enteringRoute in routes
+            return when {
+                closingInTop && enteringInTop ->
+                    true to (if (s.phase == BackCardPhase.Committed) s.enteringRoute else s.closingRoute)
+                enteringInTop -> true to s.enteringRoute
+                else -> false to null
+            }
+        }
+        regularSession?.let { r ->
+            val inTop = r.lowerRoute != null && r.lowerRoute in routes && (r.upperRoute == null || r.upperRoute !in routes)
+            return if (inTop) true to r.lowerRoute else false to null
+        }
+        val curEntry = navController.currentBackStackEntry
+        val prevSettledId = settledEntryId
+        if (!reduceMotion && curEntry != null && prevSettledId != null && curEntry.id != prevSettledId) {
+            val isPop = navController.previousBackStackEntry?.id != prevSettledId
+            val from = settledRoute; val to = curEntry.destination.route
+            val family = resolveTransitionFamily(from, to, isPop = isPop, isGesture = false, topRoutes = routes)
+            if (family != NavTransitionFamily.TabCrossfade) {
+                val lower = if (isPop) to else from; val upper = if (isPop) from else to
+                val inTop = lower != null && lower in routes && (upper == null || upper !in routes)
+                return if (inTop) true to lower else false to null
+            }
+        }
+        val vis = currentRoute != null && currentRoute in routes
+        return vis to (if (vis) currentRoute else null)
+    }
+
     @Composable
     fun isHomeBarActive(currentRoute: String?, routes: Set<String> = topRoutes): Boolean {
-        val active by remember(this, currentRoute, routes) { derivedStateOf { homeBarFrame(currentRoute, routes).visible } }
+        val active by remember(this, currentRoute, routes) {
+            derivedStateOf { homeBarStructure(currentRoute, routes).first }
+        }
         return active
     }
 
@@ -274,16 +338,20 @@ internal class PredictiveBackMotion(
     fun isHomeGlassCaptureActive(currentRoute: String?, routes: Set<String> = topRoutes): Boolean {
         val active by remember(this, currentRoute, routes) {
             derivedStateOf {
-                homeBarFrame(currentRoute, routes).visible && !isNonTabTransitionActive(currentRoute, routes)
+                homeBarStructure(currentRoute, routes).first && !isNonTabTransitionActive(currentRoute, routes)
             }
         }
         return active
     }
 
-    /** 全局导航转场期玻璃降载信号（喂 `ProvideLiuliGlassMotion`）。 */
+    /** 全局导航转场期玻璃降载信号（喂 `ProvideLiuliGlassMotion`）；带 [currentEntryId] 覆盖同路由模板跳页。 */
     @Composable
-    fun isGlassMotionActive(currentRoute: String?, routes: Set<String> = topRoutes): Boolean {
-        val active by remember(this, currentRoute, routes) {
+    fun isGlassMotionActive(
+        currentRoute: String?,
+        routes: Set<String> = topRoutes,
+        currentEntryId: String? = null,
+    ): Boolean {
+        val active by remember(this, currentRoute, routes, currentEntryId) {
             derivedStateOf { isNonTabTransitionActive(currentRoute, routes) }
         }
         return active
@@ -300,19 +368,30 @@ internal fun rememberPredictiveBackMotion(navController: NavController, topRoute
     val reduceMotion = rememberReduceMotion()
     val scope = rememberCoroutineScope()
     val controller = remember(view) { view.context.findWindowActivity()?.window?.let { WindowCompat.getInsetsController(it, view) } }
+    val statusApplier = remember(controller) {
+        controller?.let { c -> { light: Boolean -> c.isAppearanceLightStatusBars = light } }
+    }
     val motion = remember(navController, dispatcher, scope, reduceMotion, topRoutes) {
         PredictiveBackMotion(navController, dispatcher, scope, reduceMotion, topRoutes)
     }
-    val visibleEntries by navController.visibleEntries.collectAsState()
     SideEffect {
         motion.defaultLightStatusBars = !appIsDark
-        motion.applyWindowLightStatusBars = controller?.let { c -> { light -> c.isAppearanceLightStatusBars = light } }
-        motion.syncSettledEntries(visibleEntries)
+        motion.applyWindowLightStatusBars = statusApplier
+    }
+    LaunchedEffect(motion, navController) {
+        navController.visibleEntries.collect { motion.syncSettledEntries(it) }
     }
     LaunchedEffect(motion, dispatcher) { dispatcher.transitionState.collect { motion.onTransitionState(it) } }
     LaunchedEffect(motion) {
-        snapshotFlow { motion.session?.let { it to it.effectiveProgress() } }
-            .collect { pair -> pair?.first?.let(motion::syncGestureStatusBar) }
+        snapshotFlow {
+            motion.session?.let { s -> s to s.effectiveProgress() }
+                ?: motion.regularSession?.let { r -> r to r.uncoveredProgress }
+        }.collect { pair ->
+            when (val active = pair?.first) {
+                is BackCardSession -> motion.syncGestureStatusBar(active)
+                is RegularTransitionSession -> motion.syncRegularStatusBar(active)
+            }
+        }
     }
     return motion
 }

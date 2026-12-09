@@ -76,6 +76,7 @@ fun LiuliChatListScreen(
     viewModel: ChatListViewModel = hiltViewModel(),
 ) {
     val rows by viewModel.visibleRows.collectAsStateWithLifecycle()
+    val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val searchTerm by viewModel.searchTerm.collectAsStateWithLifecycle()
     val scheduleStatus by viewModel.scheduleStatus.collectAsStateWithLifecycle()
@@ -92,11 +93,15 @@ fun LiuliChatListScreen(
         nowMillis = rememberTimeTick(),
         relStrings = rememberRelativeTimeStrings(),
         onQueryChange = viewModel::setQuery,
-        onOpenChat = { onOpenChat(it.conversation.uuid) },
+        onOpenChat = {
+            viewModel.seedChatSnapshot(it)
+            onOpenChat(it.conversation.uuid)
+        },
         onTogglePin = { viewModel.setPinned(it.conversation.uuid, !it.conversation.isPinned) },
         onRequestDelete = { pendingDelete = it },
         onQuickReply = { quickReplyTarget = it },
         onNewConversation = { showPicker = true },
+        loaded = loaded,
     )
 
     pendingDelete?.let { target ->
@@ -163,9 +168,9 @@ internal fun LiuliChatListContent(
     onQuickReply: (ChatListViewModel.Row) -> Unit,
     onNewConversation: () -> Unit,
     listState: LazyListState = rememberLazyListState(),
+    loaded: Boolean = true,
 ) {
-    val pinned = rows.filter { it.conversation.isPinned }
-    val unpinned = rows.filterNot { it.conversation.isPinned }
+    val (pinned, unpinned) = remember(rows) { rows.partition { it.conversation.isPinned } }
     LiuliHomeScaffold(
         title = stringResource(R.string.tab_chats),
         collapsed = rememberLargeTitleCollapsed(listState),
@@ -180,7 +185,12 @@ internal fun LiuliChatListContent(
     ) {
         val bottomInset = LiuliHomeGeometry.listBottomInset +
             WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        if (rows.isEmpty() && !isSearching) {
+        if (rows.isEmpty() && !isSearching && !loaded) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().padding(bottom = bottomInset)) {
+                LiuliLargeTitle(stringResource(R.string.tab_chats))
+                LiuliChatSearchSlot(query, onQueryChange)
+            }
+        } else if (rows.isEmpty() && !isSearching) {
             // 空态：标题带 + 搜索槽照常在位，空态块占满剩余（照暖陶 F4 的三分支结构）。
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(bottom = bottomInset)) {
                 LiuliLargeTitle(stringResource(R.string.tab_chats))

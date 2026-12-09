@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.sp
 import com.situ.aichat.R
 import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.data.model.AppearanceMode
-import com.situ.aichat.data.model.GlassTier
 import com.situ.aichat.ui.designsystem.AppShapes
 import com.situ.aichat.ui.designsystem.AppTypography
 import com.situ.aichat.ui.designsystem.DarkAppColors
@@ -45,15 +44,14 @@ private val STAGE_SHAPE = RoundedCornerShape(20.dp)
 private val BUBBLE_SHAPE = RoundedCornerShape(12.dp)
 
 /**
- * 外观页顶部实时迷你效果橱窗（双脸共享·卷二 §4.6）：
- * 随 [skin] / [mode] / [glassTier] 实时渲染背景（琉璃晨光/暮夜微光晕或暖陶釉纸底）、
+ * 外观页顶部实时迷你效果橱窗（双脸共享·卷二 §4.1）：
+ * 随 [skin] / [mode] 实时渲染背景（琉璃晨光/暮夜微光晕或暖陶釉纸底）、
  * 顶部迷你悬浮条与左 AI / 右用户示例气泡。零引用 Haze 库（§9 隔离红线）。
  */
 @Composable
 internal fun AppearancePreviewStage(
     skin: AppSkin,
     mode: AppearanceMode,
-    glassTier: GlassTier,
     modifier: Modifier = Modifier,
 ) {
     val effectiveDark = when (mode) {
@@ -67,7 +65,7 @@ internal fun AppearancePreviewStage(
     }
     val isLiuli = skin == AppSkin.LIULI
     val badgeText = if (isLiuli) {
-        stringResource(R.string.appearance_preview_liuli_badge, stringResource(glassTier.labelRes()))
+        stringResource(R.string.appearance_preview_liuli_badge)
     } else {
         stringResource(R.string.appearance_preview_clay_badge)
     }
@@ -99,12 +97,11 @@ internal fun AppearancePreviewStage(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // 顶部迷你悬浮条：琉璃按 glassTier 调透明度模拟磨砂/标准/通透，暖陶走温润釉纸条
+            // 顶部迷你悬浮条：琉璃固定通透透明度，暖陶走温润釉纸条
             val barAlpha = when {
                 !isLiuli -> 0.92f
-                glassTier == GlassTier.FROSTED -> if (effectiveDark) 0.88f else 0.92f
-                glassTier == GlassTier.STANDARD -> if (effectiveDark) 0.72f else 0.78f
-                else -> if (effectiveDark) 0.56f else 0.64f
+                effectiveDark -> 0.56f
+                else -> 0.64f
             }
             Row(
                 modifier = Modifier

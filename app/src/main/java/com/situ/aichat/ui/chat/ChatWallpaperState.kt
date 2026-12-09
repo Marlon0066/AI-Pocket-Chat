@@ -11,7 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val WALLPAPER_DARK_THRESHOLD = 0.55f
-private const val WALLPAPER_ASSEMBLED_CACHE_SIZE = 8
+internal const val WALLPAPER_ASSEMBLED_CACHE_SIZE = 4
 
 /**
  * 聊天壁纸内存态（chunk3·契约 §3/§4）：清晰图(全屏背景) + 磨砂图(暖陶毛玻璃栏复用；琉璃不需磨砂时为 null) +
@@ -40,8 +40,12 @@ private val assembledWallpaperCache = LruCache<String, CachedChatWallpaper>(WALL
     WallpaperStore.registerCacheLifecycle(
         onDelete = { path -> cache.remove(path) },
         onTrimMemory = { level -> cache.trimForMemoryLevel(level) },
+        onEvict = { path -> cache.remove(path) },
     )
 }
+
+internal fun hasAssembledWallpaperCachedForTest(path: String): Boolean =
+    assembledWallpaperCache.get(path) != null
 
 internal fun getOrAssembleChatWallpaper(
     path: String,
@@ -72,8 +76,9 @@ internal suspend fun loadChatWallpaper(
 }
 
 /**
- * 同步取暖缓存壁纸（图纸 2026-11-29 L3）：先查 [assembledWallpaperCache]（引用校验防换图/清缓存后脏读），
- * O(1) 返回同实例；未组装但位图已在 [WallpaperStore] 时零拷贝直算条带亮度并入缓存。
+ * 同步取暖缓存壁纸（卷一 §3.1）：先校验 [WallpaperStore] 引用仍在缓存，再仅读 [assembledWallpaperCache]
+ * 已组装好的条目（O(1) 返回同实例）；未组装时直接返回 null，绝不在主线程调用 [assembleChatWallpaper]
+ * 扫描条带亮度，由调用侧异步走 [loadChatWallpaper] 在 IO 线程组装并回填。
  */
 internal fun peekChatWallpaper(
     path: String?,
@@ -82,7 +87,15 @@ internal fun peekChatWallpaper(
     if (path.isNullOrEmpty()) return null
     val sharp = WallpaperStore.peekSharp(path) ?: return null
     val frosted = if (needFrosted) WallpaperStore.peekFrosted(path) ?: return null else null
-    return getOrAssembleChatWallpaper(path, sharp, frosted, needFrosted)
+    val cached = assembledWallpaperCache.get(path) ?: return null
+    return if (
+        cached.sharpRef === sharp &&
+        (!needFrosted || (cached.frostedRef === frosted && cached.wallpaper.frosted != null))
+    ) {
+        cached.wallpaper
+    } else {
+        null
+    }
 }
 
 /** 由清晰+可选磨砂位图组装 [ChatWallpaper]（零拷贝条带亮度）——[loadChatWallpaper] 与 [peekChatWallpaper] 共用。 */

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<issues format="6" by="lint 9.4.1" type="baseline" client="gradle" dependencies="false" name="AGP (9.4.1)" variant="all" version="9.4.1">
+<issues format="6" by="lint 9.5.3" type="baseline" client="gradle" dependencies="false" name="AGP (9.5.3)" variant="all" version="9.5.3">
 
     <issue
         id="EmptySuperCall"
@@ -8,7 +8,7 @@
         errorLine2="              ~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/AppViewModel.kt"
-            line="234"
+            line="242"
             column="15"/>
     </issue>
 
@@ -19,7 +19,7 @@
         errorLine2="              ~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/character/CharacterEditViewModel.kt"
-            line="371"
+            line="402"
             column="15"/>
     </issue>
 
@@ -30,7 +30,7 @@
         errorLine2="              ~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/chat/ChatViewModel.kt"
-            line="203"
+            line="212"
             column="15"/>
     </issue>
 
@@ -118,11 +118,11 @@
         errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/prompt/schedule/ScheduleLivenessPromptSections.kt"
-            line="197"
+            line="230"
             column="18"/>
         <location
             file="src/main/java/com/situ/aichat/prompt/schedule/ScheduleLivenessPromptSections.kt"
-            line="196"
+            line="229"
             column="53"
             message="Previous text here"/>
     </issue>
@@ -200,7 +200,7 @@
         errorLine2="                 ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/schedule/ScheduleFullDayScreen.kt"
-            line="251"
+            line="227"
             column="18"/>
     </issue>
 
@@ -211,7 +211,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/AndroidManifest.xml"
-            line="66"
+            line="69"
             column="13"/>
     </issue>
 
@@ -222,7 +222,7 @@
         errorLine2="                         ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/backup/LiuliAutoBackupSection.kt"
-            line="61"
+            line="60"
             column="26"/>
     </issue>
 
@@ -255,7 +255,7 @@
         errorLine2="                        ~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/diary/LiuliDiaryPromptSettingsScreen.kt"
-            line="173"
+            line="172"
             column="25"/>
     </issue>
 
@@ -266,7 +266,7 @@
         errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/diary/LiuliDiarySettingsSections.kt"
-            line="47"
+            line="46"
             column="26"/>
     </issue>
 
@@ -277,7 +277,7 @@
         errorLine2="                         ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/settings/LiuliImmersiveSections.kt"
-            line="121"
+            line="83"
             column="26"/>
     </issue>
 
@@ -288,18 +288,18 @@
         errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/settings/LiuliMemoryPromptsSections.kt"
-            line="61"
+            line="60"
             column="26"/>
     </issue>
 
     <issue
         id="ComposableNaming"
         message="Composable functions that return Unit should start with an uppercase letter"
-        errorLine1="internal fun ColumnScope.liuliMemoryParamGroups(s: AppSettings, callbacks: LiuliMemoryCallbacks) {"
+        errorLine1="internal fun ColumnScope.liuliMemoryParamGroups("
         errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/settings/LiuliMemorySettingsSections.kt"
-            line="37"
+            line="83"
             column="26"/>
     </issue>
 
@@ -310,7 +310,18 @@
         errorLine2="                         ~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/settings/LiuliNotificationSections.kt"
-            line="68"
+            line="56"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="ComposableNaming"
+        message="Composable functions that return Unit should start with an uppercase letter"
+        errorLine1="internal fun ColumnScope.reliabilityStatusCard("
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/situ/aichat/ui/liuli/settings/LiuliNotificationSections.kt"
+            line="81"
             column="26"/>
     </issue>
 
@@ -321,18 +332,29 @@
         errorLine2="                         ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/settings/LiuliNotificationSections.kt"
-            line="97"
+            line="140"
             column="26"/>
     </issue>
 
     <issue
         id="ComposableNaming"
         message="Composable functions that return Unit should start with an uppercase letter"
-        errorLine1="internal fun ColumnScope.quietHoursGroup("
-        errorLine2="                         ~~~~~~~~~~~~~~~">
+        errorLine1="internal fun ColumnScope.quietHoursEntryGroup("
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/settings/LiuliNotificationSections.kt"
-            line="115"
+            line="153"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="ComposableNaming"
+        message="Composable functions that return Unit should start with an uppercase letter"
+        errorLine1="internal fun ColumnScope.worldNotificationGroup("
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/situ/aichat/ui/liuli/settings/LiuliNotificationSections.kt"
+            line="201"
             column="26"/>
     </issue>
 
@@ -343,18 +365,7 @@
         errorLine2="                         ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/settings/LiuliNotificationSections.kt"
-            line="167"
-            column="26"/>
-    </issue>
-
-    <issue
-        id="ComposableNaming"
-        message="Composable functions that return Unit should start with an uppercase letter"
-        errorLine1="internal fun ColumnScope.milestoneGroup(enabled: Boolean, onChange: (Boolean) -> Unit) {"
-        errorLine2="                         ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/liuli/settings/LiuliNotificationSections.kt"
-            line="196"
+            line="237"
             column="26"/>
     </issue>
 
@@ -365,18 +376,7 @@
         errorLine2="                         ~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/settings/LiuliNotificationSections.kt"
-            line="210"
-            column="26"/>
-    </issue>
-
-    <issue
-        id="ComposableNaming"
-        message="Composable functions that return Unit should start with an uppercase letter"
-        errorLine1="internal fun ColumnScope.perCharacterGroup("
-        errorLine2="                         ~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/liuli/settings/LiuliNotificationSections.kt"
-            line="239"
+            line="263"
             column="26"/>
     </issue>
 
@@ -387,7 +387,7 @@
         errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/settings/LiuliWorldSettingsSections.kt"
-            line="41"
+            line="34"
             column="26"/>
     </issue>
 
@@ -416,17 +416,6 @@
     <issue
         id="ConfigurationScreenWidthHeight"
         message="Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize"
-        errorLine1="    val panelMaxPx = with(LocalDensity.current) { (LocalConfiguration.current.screenHeightDp * 0.6f).dp.roundToPx() }"
-        errorLine2="                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/chat/ChatScreen.kt"
-            line="356"
-            column="52"/>
-    </issue>
-
-    <issue
-        id="ConfigurationScreenWidthHeight"
-        message="Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize"
         errorLine1="        val maxH = (LocalConfiguration.current.screenHeightDp * 0.76f).dp"
         errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
@@ -438,22 +427,11 @@
     <issue
         id="ConfigurationScreenWidthHeight"
         message="Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize"
-        errorLine1="    val panelMaxPx = with(density) { (LocalConfiguration.current.screenHeightDp * 0.6f).dp.roundToPx() }"
-        errorLine2="                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/liuli/chat/LiuliChatSession.kt"
-            line="148"
-            column="39"/>
-    </issue>
-
-    <issue
-        id="ConfigurationScreenWidthHeight"
-        message="Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize"
         errorLine1="    val maxH = LocalConfiguration.current.screenHeightDp.dp * 0.56f"
         errorLine2="               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/world/starmap/StarmapSheets.kt"
-            line="90"
+            line="91"
             column="16"/>
     </issue>
 
@@ -508,7 +486,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/worldbook/WorldBookDetailScreen.kt"
-            line="120"
+            line="121"
             column="13"/>
     </issue>
 
@@ -519,7 +497,7 @@
         errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/worldbook/WorldBookShelfScreen.kt"
-            line="104"
+            line="105"
             column="20"/>
     </issue>
 
@@ -530,7 +508,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/worldbook/WorldBookShelfScreen.kt"
-            line="135"
+            line="136"
             column="13"/>
     </issue>
 
@@ -541,7 +519,7 @@
         errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/world/WorldScreen.kt"
-            line="127"
+            line="134"
             column="53"/>
     </issue>
 
@@ -552,7 +530,7 @@
         errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/world/WorldScreen.kt"
-            line="133"
+            line="140"
             column="53"/>
     </issue>
 
@@ -563,7 +541,7 @@
         errorLine2="                                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/world/WorldScreen.kt"
-            line="396"
+            line="386"
             column="57"/>
     </issue>
 
@@ -647,12 +625,12 @@
     <issue
         id="ModifierFactoryExtensionFunction"
         message="Modifier factory functions should be extensions on Modifier"
-        errorLine1="private fun LazyItemScope.ledgerRowModifier(reduceMotion: Boolean): Modifier ="
-        errorLine2="                          ~~~~~~~~~~~~~~~~~">
+        errorLine1="internal fun LazyItemScope.ledgerRowModifier(reduceMotion: Boolean): Modifier ="
+        errorLine2="                           ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/promise/PromiseLedgerScreen.kt"
-            line="136"
-            column="27"/>
+            line="138"
+            column="28"/>
     </issue>
 
     <issue
@@ -662,7 +640,7 @@
         errorLine2="            ~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/world/starmap/StarmapCanvas.kt"
-            line="314"
+            line="318"
             column="13"/>
     </issue>
 
@@ -717,7 +695,7 @@
         errorLine2="    ~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/diary/DiaryDetailParts.kt"
-            line="51"
+            line="52"
             column="5"/>
     </issue>
 
@@ -728,52 +706,52 @@
         errorLine2="    ~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/diary/DiaryDetailParts.kt"
-            line="51"
+            line="52"
             column="5"/>
     </issue>
 
     <issue
         id="ModifierParameter"
         message="Modifier parameter should be named modifier"
-        errorLine1="    surface: Modifier = Modifier.appCardSurface(),"
+        errorLine1="    surface: Modifier = Modifier.appCardSurface(cornerRadius = 18.dp),"
         errorLine2="    ~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/diary/DiaryExchangeCard.kt"
-            line="59"
+            line="77"
             column="5"/>
     </issue>
 
     <issue
         id="ModifierParameter"
         message="Optional Modifier parameter should have a default value of `Modifier`"
-        errorLine1="    surface: Modifier = Modifier.appCardSurface(),"
+        errorLine1="    surface: Modifier = Modifier.appCardSurface(cornerRadius = 18.dp),"
         errorLine2="    ~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/diary/DiaryExchangeCard.kt"
-            line="59"
+            line="77"
             column="5"/>
     </issue>
 
     <issue
         id="ModifierParameter"
         message="Modifier parameter should be named modifier"
-        errorLine1="internal fun OnThisDayCard(hit: DiaryEntryWithComments, onOpenEntry: (String) -> Unit, surface: Modifier = Modifier.appCardSurface()) {"
-        errorLine2="                                                                                       ~~~~~~~">
+        errorLine1="    surface: Modifier = Modifier.appCardSurface(cornerRadius = 16.dp),"
+        errorLine2="    ~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/diary/DiaryTimelineParts.kt"
-            line="146"
-            column="88"/>
+            line="154"
+            column="5"/>
     </issue>
 
     <issue
         id="ModifierParameter"
         message="Optional Modifier parameter should have a default value of `Modifier`"
-        errorLine1="internal fun OnThisDayCard(hit: DiaryEntryWithComments, onOpenEntry: (String) -> Unit, surface: Modifier = Modifier.appCardSurface()) {"
-        errorLine2="                                                                                       ~~~~~~~">
+        errorLine1="    surface: Modifier = Modifier.appCardSurface(cornerRadius = 16.dp),"
+        errorLine2="    ~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/diary/DiaryTimelineParts.kt"
-            line="146"
-            column="88"/>
+            line="154"
+            column="5"/>
     </issue>
 
     <issue
@@ -783,7 +761,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/settings/LiuliApiConfigScreen.kt"
-            line="70"
+            line="99"
             column="5"/>
     </issue>
 
@@ -794,7 +772,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/backup/LiuliBackupImportPreviewScreen.kt"
-            line="116"
+            line="115"
             column="5"/>
     </issue>
 
@@ -805,7 +783,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/backup/LiuliBackupScreen.kt"
-            line="76"
+            line="74"
             column="5"/>
     </issue>
 
@@ -838,7 +816,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/page/LiuliControlRows.kt"
-            line="171"
+            line="192"
             column="5"/>
     </issue>
 
@@ -849,7 +827,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/settings/LiuliGrowthSettingsScreen.kt"
-            line="56"
+            line="84"
             column="5"/>
     </issue>
 
@@ -871,7 +849,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/chat/LiuliInputBar.kt"
-            line="72"
+            line="79"
             column="5"/>
     </issue>
 
@@ -882,7 +860,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/chat/LiuliInputBar.kt"
-            line="188"
+            line="198"
             column="5"/>
     </issue>
 
@@ -926,7 +904,7 @@
         errorLine2="    ~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/moments/MomentNotificationParts.kt"
-            line="114"
+            line="112"
             column="5"/>
     </issue>
 
@@ -937,7 +915,7 @@
         errorLine2="    ~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/moments/MomentNotificationParts.kt"
-            line="114"
+            line="112"
             column="5"/>
     </issue>
 
@@ -959,7 +937,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/offline/OfflineBackgroundView.kt"
-            line="57"
+            line="58"
             column="5"/>
     </issue>
 
@@ -981,7 +959,7 @@
         errorLine2="                                 ~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/ourdays/OurDayPageScreen.kt"
-            line="222"
+            line="231"
             column="34"/>
     </issue>
 
@@ -992,19 +970,19 @@
         errorLine2="    ~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/story/StoryBookHubArchiveTab.kt"
-            line="135"
+            line="97"
             column="5"/>
     </issue>
 
     <issue
         id="ModifierParameter"
         message="Modifier parameter should be named modifier"
-        errorLine1="private fun BeatsCard(story: StoryEntity, onOpen: () -> Unit, surface: Modifier) {"
-        errorLine2="                                                              ~~~~~~~">
+        errorLine1="private fun MasterArchiveContentCard(rawArchive: String?, onClick: () -> Unit, surface: Modifier) {"
+        errorLine2="                                                                               ~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/story/StoryBookHubArchiveTab.kt"
-            line="159"
-            column="63"/>
+            line="144"
+            column="80"/>
     </issue>
 
     <issue
@@ -1014,30 +992,8 @@
         errorLine2="    ~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/story/StoryBookHubArchiveTab.kt"
-            line="180"
+            line="179"
             column="5"/>
-    </issue>
-
-    <issue
-        id="ModifierParameter"
-        message="Modifier parameter should be named modifier"
-        errorLine1="private fun SummaryAndBibleCard(story: StoryEntity, onOpenField: (StoryEditableField) -> Unit, surface: Modifier) {"
-        errorLine2="                                                                                               ~~~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/story/StoryBookHubArchiveTab.kt"
-            line="255"
-            column="96"/>
-    </issue>
-
-    <issue
-        id="ModifierParameter"
-        message="Modifier parameter should be named modifier"
-        errorLine1="private fun HubCard(onClick: (() -> Unit)?, surface: Modifier, content: @Composable () -> Unit) {"
-        errorLine2="                                            ~~~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/story/StoryBookHubArchiveTab.kt"
-            line="294"
-            column="45"/>
     </issue>
 
     <issue
@@ -1047,7 +1003,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/story/StoryBookHubScreen.kt"
-            line="180"
+            line="153"
             column="5"/>
     </issue>
 
@@ -1058,30 +1014,8 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/story/StoryChapterListSupport.kt"
-            line="131"
+            line="86"
             column="5"/>
-    </issue>
-
-    <issue
-        id="ModifierParameter"
-        message="Modifier parameter should be the first optional parameter"
-        errorLine1="internal fun FinalePill(isDark: Boolean, onClick: () -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier) {"
-        errorLine2="                                                                                       ~~~~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/story/StoryContinueZone.kt"
-            line="270"
-            column="88"/>
-    </issue>
-
-    <issue
-        id="ModifierParameter"
-        message="Modifier parameter should be the first optional parameter"
-        errorLine1="internal fun CancelFinalePill(isDark: Boolean, onClick: () -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier) {"
-        errorLine2="                                                                                             ~~~~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/story/StoryContinueZone.kt"
-            line="327"
-            column="94"/>
     </issue>
 
     <issue
@@ -1118,17 +1052,6 @@
     </issue>
 
     <issue
-        id="RememberReturnType"
-        message="`remember` calls must not return `Unit`"
-        errorLine1="                remember { inputPanel.openPanel(currentImePx = 0, fallbackPx = FALLBACK_PANEL_PX) }"
-        errorLine2="                ~~~~~~~~">
-        <location
-            file="src/test/java/com/situ/aichat/ui/liuli/chat/LiuliPlusPanelTest.kt"
-            line="76"
-            column="17"/>
-    </issue>
-
-    <issue
         id="UnrememberedMutableState"
         message="Creating a state object during composition without using `remember`"
         errorLine1="                        deleteArm = mutableStateOf(0L),"
@@ -1153,22 +1076,11 @@
     <issue
         id="UnrememberedMutableState"
         message="Creating a state object during composition without using `remember`"
-        errorLine1="                        LiuliStoryLockLayer(ch, mutableLongStateOf(now))"
-        errorLine2="                                                ~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/test/java/com/situ/aichat/ui/liuli/story/LiuliStoryLockLayerEdgePixelTest.kt"
-            line="59"
-            column="49"/>
-    </issue>
-
-    <issue
-        id="UnrememberedMutableState"
-        message="Creating a state object during composition without using `remember`"
         errorLine1="            progress = StoryReaderProgress(mutableIntStateOf(62), mutableIntStateOf(3)),"
         errorLine2="                                           ~~~~~~~~~~~~~~~~~">
         <location
             file="src/test/java/com/situ/aichat/ui/liuli/story/LiuliStoryReaderChromeTest.kt"
-            line="143"
+            line="155"
             column="44"/>
     </issue>
 
@@ -1179,41 +1091,8 @@
         errorLine2="                                                                  ~~~~~~~~~~~~~~~~~">
         <location
             file="src/test/java/com/situ/aichat/ui/liuli/story/LiuliStoryReaderChromeTest.kt"
-            line="143"
+            line="155"
             column="67"/>
-    </issue>
-
-    <issue
-        id="UnrememberedMutableState"
-        message="Creating a state object during composition without using `remember`"
-        errorLine1="        show { LiuliStoryGenerationCard(mutableStateOf(progress(3))) { goChat++ } }"
-        errorLine2="                                        ~~~~~~~~~~~~~~">
-        <location
-            file="src/test/java/com/situ/aichat/ui/liuli/story/LiuliStoryReaderOverlaysTest.kt"
-            line="60"
-            column="41"/>
-    </issue>
-
-    <issue
-        id="UnrememberedMutableState"
-        message="Creating a state object during composition without using `remember`"
-        errorLine1="        show { LiuliStoryGenerationCard(mutableStateOf&lt;GenerationProgress?>(null)) {} }"
-        errorLine2="                                        ~~~~~~~~~~~~~~">
-        <location
-            file="src/test/java/com/situ/aichat/ui/liuli/story/LiuliStoryReaderOverlaysTest.kt"
-            line="70"
-            column="41"/>
-    </issue>
-
-    <issue
-        id="UnrememberedMutableState"
-        message="Creating a state object during composition without using `remember`"
-        errorLine1="        show { LiuliStoryLockLayer(ch, mutableLongStateOf(now)) }"
-        errorLine2="                                       ~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/test/java/com/situ/aichat/ui/liuli/story/LiuliStoryReaderOverlaysTest.kt"
-            line="87"
-            column="40"/>
     </issue>
 
     <issue
@@ -1223,7 +1102,7 @@
         errorLine2="               ~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/AIChatApp.kt"
-            line="286"
+            line="279"
             column="16"/>
     </issue>
 
@@ -1278,7 +1157,7 @@
         errorLine2="                                                     ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/test/java/com/situ/aichat/ui/settings/MemorySettingsTriggerRowsTest.kt"
-            line="76"
+            line="75"
             column="54"/>
     </issue>
 
@@ -1289,7 +1168,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="40"
+            line="28"
             column="5"/>
     </issue>
 
@@ -1300,7 +1179,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="80"
+            line="68"
             column="5"/>
     </issue>
 
@@ -1311,7 +1190,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="149"
+            line="142"
             column="5"/>
     </issue>
 
@@ -1322,7 +1201,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="268"
+            line="260"
             column="5"/>
     </issue>
 
@@ -1333,7 +1212,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="271"
+            line="263"
             column="5"/>
     </issue>
 
@@ -1344,18 +1223,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="373"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;recent&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;contextlog_cache_rate_count&quot;>from %d recent entries&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="460"
+            line="365"
             column="5"/>
     </issue>
 
@@ -1366,7 +1234,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="463"
+            line="451"
             column="5"/>
     </issue>
 
@@ -1377,7 +1245,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="560"
+            line="540"
             column="5"/>
     </issue>
 
@@ -1388,7 +1256,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="587"
+            line="566"
             column="5"/>
     </issue>
 
@@ -1399,7 +1267,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="591"
+            line="570"
             column="5"/>
     </issue>
 
@@ -1410,7 +1278,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="603"
+            line="582"
             column="5"/>
     </issue>
 
@@ -1421,7 +1289,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="604"
+            line="583"
             column="5"/>
     </issue>
 
@@ -1432,7 +1300,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="605"
+            line="584"
             column="5"/>
     </issue>
 
@@ -1443,7 +1311,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="608"
+            line="587"
             column="5"/>
     </issue>
 
@@ -1454,7 +1322,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="640"
+            line="619"
             column="5"/>
     </issue>
 
@@ -1465,7 +1333,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="764"
+            line="743"
             column="5"/>
     </issue>
 
@@ -1476,7 +1344,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="770"
+            line="749"
             column="5"/>
     </issue>
 
@@ -1487,7 +1355,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="772"
+            line="751"
             column="5"/>
     </issue>
 
@@ -1498,7 +1366,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="840"
+            line="819"
             column="5"/>
     </issue>
 
@@ -1509,7 +1377,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="856"
+            line="835"
             column="5"/>
     </issue>
 
@@ -1520,7 +1388,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="901"
+            line="880"
             column="5"/>
     </issue>
 
@@ -1531,7 +1399,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1145"
+            line="1139"
             column="2"/>
     </issue>
 
@@ -1542,7 +1410,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1207"
+            line="1201"
             column="2"/>
     </issue>
 
@@ -1553,7 +1421,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1248"
+            line="1242"
             column="2"/>
     </issue>
 
@@ -1564,7 +1432,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1345"
+            line="1339"
             column="2"/>
     </issue>
 
@@ -1575,7 +1443,18 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1361"
+            line="1355"
+            column="2"/>
+    </issue>
+
+    <issue
+        id="PluralsCandidate"
+        message="Formatting %d followed by words (&quot;chars&quot;): This should probably be a plural rather than a string"
+        errorLine1=" &lt;string name=&quot;diary_compose_word_count&quot;>%1$d chars&lt;/string>"
+        errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="1365"
             column="2"/>
     </issue>
 
@@ -1586,7 +1465,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1390"
+            line="1389"
             column="2"/>
     </issue>
 
@@ -1597,7 +1476,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1391"
+            line="1390"
             column="2"/>
     </issue>
 
@@ -1608,7 +1487,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1392"
+            line="1391"
             column="2"/>
     </issue>
 
@@ -1619,7 +1498,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1484"
+            line="1483"
             column="2"/>
     </issue>
 
@@ -1630,7 +1509,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1527"
+            line="1526"
             column="2"/>
     </issue>
 
@@ -1641,7 +1520,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1528"
+            line="1527"
             column="2"/>
     </issue>
 
@@ -1652,7 +1531,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1551"
+            line="1550"
             column="2"/>
     </issue>
 
@@ -1663,7 +1542,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1564"
+            line="1563"
             column="2"/>
     </issue>
 
@@ -1674,7 +1553,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1565"
+            line="1564"
             column="2"/>
     </issue>
 
@@ -1685,7 +1564,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1573"
+            line="1572"
             column="2"/>
     </issue>
 
@@ -1696,7 +1575,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1577"
+            line="1576"
             column="2"/>
     </issue>
 
@@ -1707,7 +1586,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1589"
+            line="1588"
             column="2"/>
     </issue>
 
@@ -1718,7 +1597,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1617"
+            line="1616"
             column="2"/>
     </issue>
 
@@ -1729,7 +1608,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1628"
+            line="1627"
             column="2"/>
     </issue>
 
@@ -1740,7 +1619,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1634"
+            line="1633"
             column="2"/>
     </issue>
 
@@ -1751,62 +1630,18 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1642"
-            column="2"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;chapters&quot;): This should probably be a plural rather than a string"
-        errorLine1=" &lt;string name=&quot;story_detail_planned&quot;>%1$s · %2$d chapters planned&lt;/string>"
-        errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1699"
+            line="1641"
             column="2"/>
     </issue>
 
     <issue
         id="PluralsCandidate"
         message="Formatting %d followed by words (&quot;read&quot;): This should probably be a plural rather than a string"
-        errorLine1=" &lt;string name=&quot;story_chapter_head_meta&quot;>%1$s · %2$d read · %3$d choices&lt;/string>"
-        errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        errorLine1=" &lt;string name=&quot;story_chapter_head_meta_v2&quot;>%1$s · %2$d read&lt;/string>"
+        errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1703"
-            column="2"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;seconds&quot;): This should probably be a plural rather than a string"
-        errorLine1=" &lt;string name=&quot;story_choice_undo_a11y&quot;>Undo choice, %1$d seconds left&lt;/string>"
-        errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1726"
-            column="2"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;chars&quot;): This should probably be a plural rather than a string"
-        errorLine1=" &lt;string name=&quot;story_custom_choice_count&quot;>%1$d chars&lt;/string>"
-        errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1735"
-            column="2"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;chapters&quot;): This should probably be a plural rather than a string"
-        errorLine1=" &lt;string name=&quot;story_hub_arc_range&quot;>This arc starts at chapter %1$d · about %2$d chapters planned&lt;/string>"
-        errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="2006"
+            line="1677"
             column="2"/>
     </issue>
 
@@ -1817,7 +1652,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2145"
+            line="2030"
             column="2"/>
     </issue>
 
@@ -1828,7 +1663,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2146"
+            line="2031"
             column="2"/>
     </issue>
 
@@ -1839,7 +1674,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2185"
+            line="2068"
             column="2"/>
     </issue>
 
@@ -1850,7 +1685,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2280"
+            line="2163"
             column="2"/>
     </issue>
 
@@ -1861,7 +1696,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2281"
+            line="2164"
             column="2"/>
     </issue>
 
@@ -1872,7 +1707,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2325"
+            line="2223"
             column="2"/>
     </issue>
 
@@ -1883,7 +1718,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2326"
+            line="2224"
             column="2"/>
     </issue>
 
@@ -1894,7 +1729,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2328"
+            line="2226"
             column="2"/>
     </issue>
 
@@ -1905,7 +1740,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2494"
+            line="2410"
             column="2"/>
     </issue>
 
@@ -1916,7 +1751,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2520"
+            line="2436"
             column="2"/>
     </issue>
 
@@ -1927,7 +1762,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2521"
+            line="2437"
             column="2"/>
     </issue>
 
@@ -1938,7 +1773,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2566"
+            line="2482"
             column="2"/>
     </issue>
 
@@ -1949,7 +1784,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2576"
+            line="2492"
             column="2"/>
     </issue>
 
@@ -1960,7 +1795,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2620"
+            line="2536"
             column="2"/>
     </issue>
 
@@ -1971,7 +1806,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2640"
+            line="2556"
             column="2"/>
     </issue>
 
@@ -1982,7 +1817,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2782"
+            line="2703"
             column="2"/>
     </issue>
 
@@ -1993,7 +1828,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2805"
+            line="2726"
             column="2"/>
     </issue>
 
@@ -2004,7 +1839,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2810"
+            line="2731"
             column="2"/>
     </issue>
 
@@ -2015,7 +1850,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2845"
+            line="2764"
             column="2"/>
     </issue>
 
@@ -2026,7 +1861,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2848"
+            line="2767"
             column="2"/>
     </issue>
 
@@ -2037,7 +1872,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2849"
+            line="2768"
             column="2"/>
     </issue>
 
@@ -2048,7 +1883,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2850"
+            line="2769"
             column="2"/>
     </issue>
 
@@ -2059,7 +1894,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2857"
+            line="2776"
             column="2"/>
     </issue>
 
@@ -2070,7 +1905,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2865"
+            line="2784"
             column="2"/>
     </issue>
 
@@ -2081,7 +1916,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2869"
+            line="2788"
             column="2"/>
     </issue>
 
@@ -2092,7 +1927,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2878"
+            line="2797"
             column="2"/>
     </issue>
 
@@ -2103,18 +1938,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2882"
-            column="2"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;chars&quot;): This should probably be a plural rather than a string"
-        errorLine1=" &lt;string name=&quot;wb_char_count&quot;>%1$d chars&lt;/string>"
-        errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="2909"
+            line="2801"
             column="2"/>
     </issue>
 
@@ -2125,7 +1949,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2935"
+            line="2854"
             column="2"/>
     </issue>
 
@@ -2136,7 +1960,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2999"
+            line="2918"
             column="2"/>
     </issue>
 
@@ -2147,7 +1971,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3116"
+            line="3045"
             column="2"/>
     </issue>
 
@@ -2158,7 +1982,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3175"
+            line="3104"
             column="2"/>
     </issue>
 
@@ -2169,7 +1993,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3197"
+            line="3126"
             column="2"/>
     </issue>
 
@@ -2180,7 +2004,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3199"
+            line="3128"
             column="2"/>
     </issue>
 
@@ -2191,7 +2015,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3219"
+            line="3148"
             column="2"/>
     </issue>
 
@@ -2202,7 +2026,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3220"
+            line="3149"
             column="2"/>
     </issue>
 
@@ -2213,7 +2037,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3221"
+            line="3150"
             column="2"/>
     </issue>
 
@@ -2224,7 +2048,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3228"
+            line="3157"
             column="2"/>
     </issue>
 
@@ -2235,7 +2059,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3233"
+            line="3162"
             column="2"/>
     </issue>
 
@@ -2246,7 +2070,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3240"
+            line="3169"
             column="2"/>
     </issue>
 
@@ -2257,7 +2081,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3241"
+            line="3170"
             column="2"/>
     </issue>
 
@@ -2268,7 +2092,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3263"
+            line="3192"
             column="2"/>
     </issue>
 
@@ -2279,7 +2103,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3371"
+            line="3300"
             column="2"/>
     </issue>
 
@@ -2290,7 +2114,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3376"
+            line="3305"
             column="2"/>
     </issue>
 
@@ -2301,7 +2125,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3388"
+            line="3317"
             column="2"/>
     </issue>
 
@@ -2312,7 +2136,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3389"
+            line="3318"
             column="2"/>
     </issue>
 
@@ -2323,7 +2147,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3403"
+            line="3332"
             column="2"/>
     </issue>
 
@@ -2334,7 +2158,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3422"
+            line="3351"
             column="2"/>
     </issue>
 
@@ -2345,7 +2169,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3423"
+            line="3352"
             column="2"/>
     </issue>
 
@@ -2356,7 +2180,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3426"
+            line="3355"
             column="2"/>
     </issue>
 
@@ -2367,7 +2191,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3427"
+            line="3356"
             column="2"/>
     </issue>
 
@@ -2378,7 +2202,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3428"
+            line="3357"
             column="2"/>
     </issue>
 
@@ -2389,7 +2213,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3429"
+            line="3358"
             column="2"/>
     </issue>
 
@@ -2400,7 +2224,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3432"
+            line="3361"
             column="2"/>
     </issue>
 
@@ -2411,7 +2235,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3433"
+            line="3362"
             column="2"/>
     </issue>
 
@@ -2422,7 +2246,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3434"
+            line="3363"
             column="2"/>
     </issue>
 
@@ -2433,7 +2257,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3435"
+            line="3364"
             column="2"/>
     </issue>
 
@@ -2444,7 +2268,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3436"
+            line="3365"
             column="2"/>
     </issue>
 
@@ -2455,7 +2279,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3437"
+            line="3366"
             column="2"/>
     </issue>
 
@@ -2466,7 +2290,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3443"
+            line="3372"
             column="2"/>
     </issue>
 
@@ -2477,7 +2301,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3456"
+            line="3385"
             column="2"/>
     </issue>
 
@@ -2488,7 +2312,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3468"
+            line="3397"
             column="2"/>
     </issue>
 
@@ -2499,7 +2323,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3471"
+            line="3400"
             column="2"/>
     </issue>
 
@@ -2510,7 +2334,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3492"
+            line="3421"
             column="2"/>
     </issue>
 
@@ -2521,7 +2345,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3493"
+            line="3422"
             column="2"/>
     </issue>
 
@@ -2532,7 +2356,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3531"
+            line="3460"
             column="2"/>
     </issue>
 
@@ -2543,7 +2367,7 @@
         errorLine2=" ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3532"
+            line="3461"
             column="2"/>
     </issue>
 
@@ -2587,7 +2411,7 @@
         errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/AndroidManifest.xml"
-            line="54"
+            line="56"
             column="38"/>
     </issue>
 
@@ -2601,12 +2425,12 @@
     <issue
         id="UnnecessaryArrayInit"
         message="This initialization lambda (`{ 0L }`) is unnecessary and is less efficient"
-        errorLine1="        val typeBuf = LongBuffer.wrap(LongArray(n) { 0L })"
-        errorLine2="                                                   ~~~~~~">
+        errorLine1="                typeTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(LongArray(n) { 0L }), shape)"
+        errorLine2="                                                                                       ~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/prompt/memory/TextEmbedder.kt"
-            line="93"
-            column="52"/>
+            line="58"
+            column="88"/>
     </issue>
 
     <issue
@@ -2627,18 +2451,7 @@
         errorLine2="                                     ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/settings/ApiConfigEditScreen.kt"
-            line="128"
-            column="38"/>
-    </issue>
-
-    <issue
-        id="FrequentlyChangingValue"
-        message="Reading a value annotated with @FrequentlyChangingValue inside composition"
-        errorLine1="                lifted = scrollState.value > 0,"
-        errorLine2="                                     ~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/settings/AppearanceSettingsScreen.kt"
-            line="85"
+            line="130"
             column="38"/>
     </issue>
 
@@ -2660,7 +2473,7 @@
         errorLine2="                                     ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/backup/BackupScreen.kt"
-            line="130"
+            line="129"
             column="38"/>
     </issue>
 
@@ -2682,7 +2495,7 @@
         errorLine2="                                     ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/character/CharacterEditScreen.kt"
-            line="114"
+            line="116"
             column="38"/>
     </issue>
 
@@ -2693,7 +2506,7 @@
         errorLine2="                                     ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/settings/ContentFilterSettingsScreen.kt"
-            line="114"
+            line="111"
             column="38"/>
     </issue>
 
@@ -2704,52 +2517,8 @@
         errorLine2="                                           ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/settings/ContentFilterSettingsScreen.kt"
-            line="315"
+            line="302"
             column="44"/>
-    </issue>
-
-    <issue
-        id="FrequentlyChangingValue"
-        message="Reading a value annotated with @FrequentlyChangingValue inside composition"
-        errorLine1="                lifted = scrollState.value > 0,"
-        errorLine2="                                     ~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/contextlog/ContextLogDetailScreen.kt"
-            line="71"
-            column="38"/>
-    </issue>
-
-    <issue
-        id="FrequentlyChangingValue"
-        message="Reading a value annotated with @FrequentlyChangingValue inside composition"
-        errorLine1="                lifted = scrollState.value > 0,"
-        errorLine2="                                     ~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/contextlog/ContextLogSegmentsScreen.kt"
-            line="51"
-            column="38"/>
-    </issue>
-
-    <issue
-        id="FrequentlyChangingValue"
-        message="Reading a value annotated with @FrequentlyChangingValue inside composition"
-        errorLine1="                lifted = scrollState.value > 0,"
-        errorLine2="                                     ~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/contextlog/ContextLogSettingsScreen.kt"
-            line="64"
-            column="38"/>
-    </issue>
-
-    <issue
-        id="FrequentlyChangingValue"
-        message="Reading a value annotated with @FrequentlyChangingValue inside composition"
-        errorLine1="                lifted = scrollState.value > 0,"
-        errorLine2="                                     ~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/diary/DiaryDetailScreen.kt"
-            line="72"
-            column="38"/>
     </issue>
 
     <issue
@@ -2770,39 +2539,6 @@
         errorLine2="                                     ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/diary/DiaryPromptSettingsScreen.kt"
-            line="56"
-            column="38"/>
-    </issue>
-
-    <issue
-        id="FrequentlyChangingValue"
-        message="Reading a value annotated with @FrequentlyChangingValue inside composition"
-        errorLine1="                lifted = scrollState.value > 0,"
-        errorLine2="                                     ~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/diary/DiarySettingsScreen.kt"
-            line="61"
-            column="38"/>
-    </issue>
-
-    <issue
-        id="FrequentlyChangingValue"
-        message="Reading a value annotated with @FrequentlyChangingValue inside composition"
-        errorLine1="                lifted = scrollState.value > 0,"
-        errorLine2="                                     ~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/gift/GiftReactionScreen.kt"
-            line="109"
-            column="38"/>
-    </issue>
-
-    <issue
-        id="FrequentlyChangingValue"
-        message="Reading a value annotated with @FrequentlyChangingValue inside composition"
-        errorLine1="                lifted = scrollState.value > 0,"
-        errorLine2="                                     ~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/settings/GrowthSettingsScreen.kt"
             line="55"
             column="38"/>
     </issue>
@@ -2813,8 +2549,19 @@
         errorLine1="                lifted = scrollState.value > 0,"
         errorLine2="                                     ~~~~~">
         <location
-            file="src/main/java/com/situ/aichat/ui/settings/ImmersiveSettingsScreen.kt"
+            file="src/main/java/com/situ/aichat/ui/diary/DiarySettingsScreen.kt"
             line="60"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="FrequentlyChangingValue"
+        message="Reading a value annotated with @FrequentlyChangingValue inside composition"
+        errorLine1="                lifted = scrollState.value > 0,"
+        errorLine2="                                     ~~~~~">
+        <location
+            file="src/main/java/com/situ/aichat/ui/gift/GiftReactionScreen.kt"
+            line="111"
             column="38"/>
     </issue>
 
@@ -2836,18 +2583,7 @@
         errorLine2="                                     ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/character/MemoryEditScreen.kt"
-            line="78"
-            column="38"/>
-    </issue>
-
-    <issue
-        id="FrequentlyChangingValue"
-        message="Reading a value annotated with @FrequentlyChangingValue inside composition"
-        errorLine1="                lifted = scrollState.value > 0,"
-        errorLine2="                                     ~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/settings/MemoryHubScreen.kt"
-            line="31"
+            line="79"
             column="38"/>
     </issue>
 
@@ -2869,19 +2605,8 @@
         errorLine2="                                                                                                     ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/moments/MomentsHubScreen.kt"
-            line="97"
+            line="96"
             column="102"/>
-    </issue>
-
-    <issue
-        id="FrequentlyChangingValue"
-        message="Reading a value annotated with @FrequentlyChangingValue inside composition"
-        errorLine1="                lifted = scrollState.value > 0,"
-        errorLine2="                                     ~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/settings/NotificationSettingsScreen.kt"
-            line="99"
-            column="38"/>
     </issue>
 
     <issue
@@ -2902,7 +2627,7 @@
         errorLine2="                                     ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/perflog/PerfCollectScreen.kt"
-            line="108"
+            line="107"
             column="38"/>
     </issue>
 
@@ -2924,7 +2649,7 @@
         errorLine2="                                     ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/gift/ReceivedGiftDetailScreen.kt"
-            line="111"
+            line="112"
             column="38"/>
     </issue>
 
@@ -2935,18 +2660,7 @@
         errorLine2="                                     ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/wallet/RedeemCodeScreen.kt"
-            line="120"
-            column="38"/>
-    </issue>
-
-    <issue
-        id="FrequentlyChangingValue"
-        message="Reading a value annotated with @FrequentlyChangingValue inside composition"
-        errorLine1="                lifted = scrollState.value > 0,"
-        errorLine2="                                     ~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/settings/ReplyRuleSettingsScreen.kt"
-            line="56"
+            line="119"
             column="38"/>
     </issue>
 
@@ -2957,18 +2671,7 @@
         errorLine2="                                     ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/schedule/ScheduleFullDayScreen.kt"
-            line="96"
-            column="38"/>
-    </issue>
-
-    <issue
-        id="FrequentlyChangingValue"
-        message="Reading a value annotated with @FrequentlyChangingValue inside composition"
-        errorLine1="                lifted = scrollState.value > 0,"
-        errorLine2="                                     ~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/settings/SettingsScreen.kt"
-            line="152"
+            line="94"
             column="38"/>
     </issue>
 
@@ -2979,7 +2682,7 @@
         errorLine2="                                     ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/sticker/StickerImportScreen.kt"
-            line="68"
+            line="71"
             column="38"/>
     </issue>
 
@@ -3001,7 +2704,7 @@
         errorLine2="                                     ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/settings/StoryGlobalSettingsScreen.kt"
-            line="58"
+            line="123"
             column="38"/>
     </issue>
 
@@ -3023,7 +2726,7 @@
         errorLine2="                                     ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/settings/TtsConfigurationScreen.kt"
-            line="126"
+            line="129"
             column="38"/>
     </issue>
 
@@ -3034,7 +2737,7 @@
         errorLine2="                                     ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/profile/UserProfileEditScreen.kt"
-            line="102"
+            line="105"
             column="38"/>
     </issue>
 
@@ -3056,7 +2759,7 @@
         errorLine2="                                     ~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/worldbook/WorldBookEntryEditScreen.kt"
-            line="93"
+            line="92"
             column="38"/>
     </issue>
 
@@ -3085,22 +2788,11 @@
     <issue
         id="AutoboxingStateCreation"
         message="Prefer `mutableFloatStateOf` instead of `mutableStateOf`"
-        errorLine1="    var live by remember(opacity) { mutableStateOf(opacity) }"
-        errorLine2="                                    ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/settings/AppearanceSettingsScreen.kt"
-            line="189"
-            column="37"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableFloatStateOf` instead of `mutableStateOf`"
         errorLine1="        var scale by remember { mutableStateOf(0f) } // 0 = 还没初始化"
         errorLine2="                                ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/character/AvatarCropScreen.kt"
-            line="168"
+            line="171"
             column="33"/>
     </issue>
 
@@ -3122,7 +2814,7 @@
         errorLine2="                   ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/chat/ChatBubbles.kt"
-            line="302"
+            line="313"
             column="20"/>
     </issue>
 
@@ -3133,7 +2825,7 @@
         errorLine2="                                                 ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/chat/ChatScreen.kt"
-            line="278"
+            line="220"
             column="50"/>
     </issue>
 
@@ -3144,7 +2836,7 @@
         errorLine2="                               ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/chat/ChatScreen.kt"
-            line="389"
+            line="332"
             column="32"/>
     </issue>
 
@@ -3155,7 +2847,7 @@
         errorLine2="                   ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/chat/ChatScreenParts.kt"
-            line="91"
+            line="90"
             column="20"/>
     </issue>
 
@@ -3177,7 +2869,7 @@
         errorLine2="                               ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/chat/LiuliChatSession.kt"
-            line="169"
+            line="157"
             column="32"/>
     </issue>
 
@@ -3188,7 +2880,7 @@
         errorLine2="                                          ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/chat/LiuliChatSession.kt"
-            line="181"
+            line="169"
             column="43"/>
     </issue>
 
@@ -3199,7 +2891,7 @@
         errorLine2="                                   ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/chat/LiuliChatSession.kt"
-            line="182"
+            line="170"
             column="36"/>
     </issue>
 
@@ -3210,18 +2902,7 @@
         errorLine2="                   ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/chat/LiuliMicButton.kt"
-            line="87"
-            column="20"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableFloatStateOf` instead of `mutableStateOf`"
-        errorLine1="        remember { mutableStateOf(0f) }"
-        errorLine2="                   ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/ui/liuli/chat/LiuliMoodRing.kt"
-            line="43"
+            line="86"
             column="20"/>
     </issue>
 
@@ -3254,7 +2935,7 @@
         errorLine2="                                       ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/moments/MomentDetailParts.kt"
-            line="110"
+            line="109"
             column="40"/>
     </issue>
 
@@ -3287,7 +2968,7 @@
         errorLine2="                   ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/chat/VoiceInputComposer.kt"
-            line="192"
+            line="195"
             column="20"/>
     </issue>
 
@@ -3298,7 +2979,7 @@
         errorLine2="                   ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/chat/VoiceMessageBubble.kt"
-            line="300"
+            line="298"
             column="20"/>
     </issue>
 
@@ -3309,7 +2990,7 @@
         errorLine2="                   ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/chat/VoiceMessageBubble.kt"
-            line="313"
+            line="311"
             column="20"/>
     </issue>
 
@@ -3320,7 +3001,7 @@
         errorLine2="                            ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/character/WallpaperCropScreen.kt"
-            line="138"
+            line="142"
             column="29"/>
     </issue>
 
@@ -3342,7 +3023,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="16"
+            line="11"
             column="13"/>
     </issue>
 
@@ -3353,7 +3034,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="17"
+            line="12"
             column="13"/>
     </issue>
 
@@ -3364,7 +3045,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="34"
+            line="22"
             column="13"/>
     </issue>
 
@@ -3375,7 +3056,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="128"
+            line="121"
             column="13"/>
     </issue>
 
@@ -3386,7 +3067,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="142"
+            line="135"
             column="13"/>
     </issue>
 
@@ -3397,7 +3078,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="340"
+            line="332"
             column="13"/>
     </issue>
 
@@ -3408,7 +3089,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="411"
+            line="403"
             column="13"/>
     </issue>
 
@@ -3419,18 +3100,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="477"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.chat_effect_emotion_subtitle` appears to be unused"
-        errorLine1="    &lt;string name=&quot;chat_effect_emotion_subtitle&quot;>Play an emotion animation when character messages appear&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="479"
+            line="459"
             column="13"/>
     </issue>
 
@@ -3441,7 +3111,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="498"
+            line="478"
             column="13"/>
     </issue>
 
@@ -3452,7 +3122,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="500"
+            line="480"
             column="13"/>
     </issue>
 
@@ -3463,7 +3133,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="519"
+            line="499"
             column="13"/>
     </issue>
 
@@ -3474,7 +3144,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="528"
+            line="508"
             column="13"/>
     </issue>
 
@@ -3485,7 +3155,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="577"
+            line="557"
             column="13"/>
     </issue>
 
@@ -3496,7 +3166,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="652"
+            line="631"
             column="13"/>
     </issue>
 
@@ -3507,7 +3177,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="699"
+            line="678"
             column="13"/>
     </issue>
 
@@ -3518,7 +3188,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="700"
+            line="679"
             column="13"/>
     </issue>
 
@@ -3529,7 +3199,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="701"
+            line="680"
             column="13"/>
     </issue>
 
@@ -3540,7 +3210,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="702"
+            line="681"
             column="13"/>
     </issue>
 
@@ -3551,7 +3221,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="703"
+            line="682"
             column="13"/>
     </issue>
 
@@ -3562,7 +3232,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="704"
+            line="683"
             column="13"/>
     </issue>
 
@@ -3573,7 +3243,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="943"
+            line="921"
             column="13"/>
     </issue>
 
@@ -3584,7 +3254,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1058"
+            line="1048"
             column="13"/>
     </issue>
 
@@ -3595,7 +3265,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1109"
+            line="1106"
             column="10"/>
     </issue>
 
@@ -3606,7 +3276,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1289"
+            line="1283"
             column="10"/>
     </issue>
 
@@ -3617,7 +3287,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1324"
+            line="1318"
             column="10"/>
     </issue>
 
@@ -3628,7 +3298,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1325"
+            line="1319"
             column="10"/>
     </issue>
 
@@ -3639,7 +3309,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1401"
+            line="1400"
             column="10"/>
     </issue>
 
@@ -3650,7 +3320,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1402"
+            line="1401"
             column="10"/>
     </issue>
 
@@ -3661,7 +3331,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1404"
+            line="1403"
             column="10"/>
     </issue>
 
@@ -3672,7 +3342,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1405"
+            line="1404"
             column="10"/>
     </issue>
 
@@ -3683,7 +3353,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1407"
+            line="1406"
             column="10"/>
     </issue>
 
@@ -3694,7 +3364,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1408"
+            line="1407"
             column="10"/>
     </issue>
 
@@ -3705,7 +3375,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1410"
+            line="1409"
             column="10"/>
     </issue>
 
@@ -3716,7 +3386,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1411"
+            line="1410"
             column="10"/>
     </issue>
 
@@ -3727,7 +3397,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1413"
+            line="1412"
             column="10"/>
     </issue>
 
@@ -3738,7 +3408,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1466"
+            line="1465"
             column="10"/>
     </issue>
 
@@ -3749,7 +3419,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1484"
+            line="1483"
             column="10"/>
     </issue>
 
@@ -3760,7 +3430,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1582"
+            line="1581"
             column="10"/>
     </issue>
 
@@ -3771,7 +3441,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2183"
+            line="2066"
             column="10"/>
     </issue>
 
@@ -3782,7 +3452,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2190"
+            line="2073"
             column="10"/>
     </issue>
 
@@ -3793,7 +3463,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2225"
+            line="2107"
             column="10"/>
     </issue>
 
@@ -3804,7 +3474,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2384"
+            line="2275"
             column="10"/>
     </issue>
 
@@ -3815,7 +3485,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2466"
+            line="2382"
             column="10"/>
     </issue>
 
@@ -3826,7 +3496,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2487"
+            line="2403"
             column="10"/>
     </issue>
 
@@ -3837,7 +3507,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2546"
+            line="2462"
             column="10"/>
     </issue>
 
@@ -3848,7 +3518,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2594"
+            line="2510"
             column="10"/>
     </issue>
 
@@ -3859,7 +3529,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2630"
+            line="2546"
             column="10"/>
     </issue>
 
@@ -3870,7 +3540,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2631"
+            line="2547"
             column="10"/>
     </issue>
 
@@ -3881,7 +3551,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2754"
+            line="2675"
             column="10"/>
     </issue>
 
@@ -3892,7 +3562,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2782"
+            line="2703"
             column="10"/>
     </issue>
 
@@ -3903,7 +3573,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2835"
+            line="2754"
             column="10"/>
     </issue>
 
@@ -3914,7 +3584,7 @@
         errorLine2="         ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3294"
+            line="3223"
             column="10"/>
     </issue>
 
@@ -3967,7 +3637,7 @@
         errorLine2="             ~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/world/InteriorOverlays.kt"
-            line="174"
+            line="189"
             column="14"/>
     </issue>
 
@@ -3978,7 +3648,7 @@
         errorLine2="                         ~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/world/InteriorOverlays.kt"
-            line="234"
+            line="249"
             column="26"/>
     </issue>
 
@@ -3989,7 +3659,7 @@
         errorLine2="                         ~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/world/InteriorOverlays.kt"
-            line="242"
+            line="257"
             column="26"/>
     </issue>
 
@@ -4011,7 +3681,7 @@
         errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="303"
+            line="295"
             column="38"/>
     </issue>
 
@@ -4022,7 +3692,7 @@
         errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rCN/strings.xml"
-            line="336"
+            line="326"
             column="38"/>
     </issue>
 
@@ -4033,7 +3703,7 @@
         errorLine2="                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1212"
+            line="1206"
             column="43"/>
     </issue>
 
@@ -4044,7 +3714,7 @@
         errorLine2="                                          ~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rCN/strings.xml"
-            line="1248"
+            line="1239"
             column="43"/>
     </issue>
 
@@ -4055,7 +3725,7 @@
         errorLine2="                                       ~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1374"
+            line="1373"
             column="40"/>
     </issue>
 
@@ -4066,7 +3736,7 @@
         errorLine2="                                       ~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rCN/strings.xml"
-            line="1411"
+            line="1407"
             column="40"/>
     </issue>
 
@@ -4077,7 +3747,7 @@
         errorLine2="                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1517"
+            line="1516"
             column="39"/>
     </issue>
 
@@ -4088,7 +3758,7 @@
         errorLine2="                                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1535"
+            line="1534"
             column="44"/>
     </issue>
 
@@ -4099,7 +3769,7 @@
         errorLine2="                                      ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rCN/strings.xml"
-            line="1554"
+            line="1550"
             column="39"/>
     </issue>
 
@@ -4110,63 +3780,8 @@
         errorLine2="                                           ~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rCN/strings.xml"
-            line="1572"
+            line="1568"
             column="44"/>
-    </issue>
-
-    <issue
-        id="TypographyDashes"
-        message="Replace &quot;-&quot; with an &quot;en dash&quot; character (–, &amp;#8211;) ?"
-        errorLine1=" &lt;string name=&quot;story_finale_option_graceful_desc&quot;>Take 3-5 chapters to land it: threads resolved, arcs settled, then one extended finale chapter.&lt;/string>"
-        errorLine2="                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1670"
-            column="51"/>
-    </issue>
-
-    <issue
-        id="TypographyDashes"
-        message="Replace &quot;-&quot; with an &quot;en dash&quot; character (–, &amp;#8211;) ?"
-        errorLine1=" &lt;string name=&quot;story_finale_option_graceful_desc&quot;>接下来用 3-5 章慢慢收：伏笔一一回收、感情线落定，最后一章写一个加长的大结局。&lt;/string>"
-        errorLine2="                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-zh-rCN/strings.xml"
-            line="1737"
-            column="51"/>
-    </issue>
-
-    <issue
-        id="TypographyDashes"
-        message="Replace &quot;-&quot; with an &quot;en dash&quot; character (–, &amp;#8211;) ?"
-        errorLine1=" &lt;string name=&quot;story_alert_continue_msg&quot;>将为你生成下一章内容，可能需要等待 30-90 秒。&lt;/string>"
-        errorLine2="                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-zh-rCN/strings.xml"
-            line="1838"
-            column="42"/>
-    </issue>
-
-    <issue
-        id="TypographyDashes"
-        message="Replace &quot;-&quot; with an &quot;en dash&quot; character (–, &amp;#8211;) ?"
-        errorLine1=" &lt;string name=&quot;story_toggle_choices_sub&quot;>When on, each chapter ends with 2-3 choices; off (default) lets endings flow naturally&lt;/string>"
-        errorLine2="                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1980"
-            column="42"/>
-    </issue>
-
-    <issue
-        id="TypographyDashes"
-        message="Replace &quot;-&quot; with an &quot;en dash&quot; character (–, &amp;#8211;) ?"
-        errorLine1=" &lt;string name=&quot;story_toggle_choices_sub&quot;>打开后每章结尾给出 2-3 个选项；关闭（默认）时结尾自然收束&lt;/string>"
-        errorLine2="                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-zh-rCN/strings.xml"
-            line="2045"
-            column="42"/>
     </issue>
 
     <issue
@@ -4176,7 +3791,7 @@
         errorLine2="                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2504"
+            line="2420"
             column="43"/>
     </issue>
 
@@ -4187,7 +3802,7 @@
         errorLine2="                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2507"
+            line="2423"
             column="43"/>
     </issue>
 
@@ -4198,7 +3813,7 @@
         errorLine2="                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rCN/strings.xml"
-            line="2592"
+            line="2505"
             column="43"/>
     </issue>
 
@@ -4209,7 +3824,7 @@
         errorLine2="                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rCN/strings.xml"
-            line="2595"
+            line="2508"
             column="43"/>
     </issue>
 
@@ -4220,7 +3835,7 @@
         errorLine2="              ~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="180"
+            line="173"
             column="15"/>
     </issue>
 
@@ -4231,7 +3846,7 @@
         errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="303"
+            line="295"
             column="38"/>
     </issue>
 
@@ -4242,7 +3857,7 @@
         errorLine2="        ~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1089"
+            line="1079"
             column="9"/>
     </issue>
 
@@ -4396,7 +4011,7 @@
         errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/backup/AutoBackupSection.kt"
-            line="186"
+            line="183"
             column="53"/>
     </issue>
 
@@ -4440,7 +4055,7 @@
         errorLine2="                                                                    ~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/backup/BackupScreen.kt"
-            line="104"
+            line="103"
             column="69"/>
     </issue>
 
@@ -4484,7 +4099,7 @@
         errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/chat/ChatImmersiveMenu.kt"
-            line="328"
+            line="323"
             column="18"/>
     </issue>
 
@@ -4517,7 +4132,7 @@
         errorLine2="        ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/sticker/DisabledBuiltInStickerStore.kt"
-            line="42"
+            line="51"
             column="9"/>
     </issue>
 
@@ -4528,7 +4143,7 @@
         errorLine2="        ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/sticker/DisabledBuiltInStickerStore.kt"
-            line="46"
+            line="55"
             column="9"/>
     </issue>
 
@@ -4561,7 +4176,7 @@
         errorLine2="               ^">
         <location
             file="src/main/java/com/situ/aichat/util/ImageScaler.kt"
-            line="85"
+            line="133"
             column="16"/>
     </issue>
 
@@ -4572,7 +4187,7 @@
         errorLine2="                                                                    ~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/backup/LiuliBackupScreen.kt"
-            line="126"
+            line="123"
             column="69"/>
     </issue>
 
@@ -4583,7 +4198,7 @@
         errorLine2="        ^">
         <location
             file="src/main/java/com/situ/aichat/util/LocaleManager.kt"
-            line="59"
+            line="60"
             column="9"/>
     </issue>
 
@@ -4594,7 +4209,7 @@
         errorLine2="                ~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/util/LocaleManager.kt"
-            line="92"
+            line="109"
             column="17"/>
     </issue>
 
@@ -4627,7 +4242,7 @@
         errorLine2="        ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/tts/provider/MiniMaxVoiceTagsCapability.kt"
-            line="63"
+            line="72"
             column="9"/>
     </issue>
 
@@ -4886,34 +4501,12 @@
 
     <issue
         id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        prefs.edit().putLong(KEY_LAST_UNLOCK_REFRESH_AT, now).apply()"
-        errorLine2="        ~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/story/StoryAutoSerializeService.kt"
-            line="85"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        prefs.edit().putLong(KEY_LAST_CHECK_AT, now).apply()"
-        errorLine2="        ~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/situ/aichat/story/StoryAutoSerializeService.kt"
-            line="157"
-            column="9"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
         message="Use the KTX function `createBitmap` instead?"
         errorLine1="        val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)"
         errorLine2="                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/story/StoryShareCardRenderer.kt"
-            line="70"
+            line="75"
             column="22"/>
     </issue>
 
@@ -4924,7 +4517,7 @@
         errorLine2="        ~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/story/StoryShareCardRenderer.kt"
-            line="96"
+            line="101"
             column="9"/>
     </issue>
 
@@ -4935,7 +4528,7 @@
         errorLine2="            ~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/story/StoryShareCardRenderer.kt"
-            line="197"
+            line="218"
             column="13"/>
     </issue>
 
@@ -5045,7 +4638,7 @@
         errorLine2="                                                                                 ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/character/LiuliProfileMemoryCard.kt"
-            line="72"
+            line="71"
             column="82"/>
     </issue>
 
@@ -5056,7 +4649,7 @@
         errorLine2="                                                                           ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/character/LiuliProfileMemoryCard.kt"
-            line="73"
+            line="72"
             column="76"/>
     </issue>
 
@@ -5067,7 +4660,7 @@
         errorLine2="                                                                                             ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/liuli/character/LiuliProfileNearCards.kt"
-            line="72"
+            line="70"
             column="94"/>
     </issue>
 
@@ -5078,7 +4671,7 @@
         errorLine2="                                                                  ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/character/ProfileActivityCards.kt"
-            line="64"
+            line="62"
             column="67"/>
     </issue>
 
@@ -5089,7 +4682,7 @@
         errorLine2="                                                             ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/character/ProfileMemoryCard.kt"
-            line="70"
+            line="68"
             column="62"/>
     </issue>
 
@@ -5100,7 +4693,7 @@
         errorLine2="                                                       ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/situ/aichat/ui/character/ProfileMemoryCard.kt"
-            line="71"
+            line="69"
             column="56"/>
     </issue>
 

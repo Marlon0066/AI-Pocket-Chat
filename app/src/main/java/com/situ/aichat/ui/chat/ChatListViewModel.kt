@@ -76,12 +76,17 @@ class ChatListViewModel @Inject constructor(
             .map { list -> list.associateBy { it.uuid } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    private val _loaded = MutableStateFlow(false)
+    /** 首帧 Room 发射前为 false（防空态插画闪烁）；首次发射后恒为 true。 */
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
     /** 活跃行（已过滤无消息会话），未经搜索过滤；置顶优先序由 DAO 保证。 */
     private val activeRows: StateFlow<List<Row>> =
         combine(conversationRepo.observeActive(), charactersByUuid) { convs, byUuid ->
             convs.filter { it.lastMessageDate != null }
                 .map { Row(it, byUuid[it.characterUuid]) }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        }.onEach { _loaded.value = true }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -182,7 +187,7 @@ class ChatListViewModel @Inject constructor(
                     if (paths.isEmpty()) return@collectLatest
                     delay(PREHEAT_WALLPAPER_DELAY_MS)
                     withContext(Dispatchers.IO) {
-                        paths.forEach { loadChatWallpaper(it, needFrosted = needFrosted) }
+                        paths.asReversed().forEach { loadChatWallpaper(it, needFrosted = needFrosted) }
                     }
                 }
         }
@@ -190,6 +195,11 @@ class ChatListViewModel @Inject constructor(
 
     fun setQuery(value: String) {
         _query.value = value
+    }
+
+    /** 点击聊天行前同步写入首帧只读快照（卷一 §3.2），保证进页 Frame 0 直出标题/头像/壁纸/日程。 */
+    fun seedChatSnapshot(row: Row) {
+        ChatEntrySnapshotCache.seedFromListRow(row, scheduleStatus.value[row.conversation.characterUuid])
     }
 
     fun setPinned(conversationUuid: String, pinned: Boolean) {

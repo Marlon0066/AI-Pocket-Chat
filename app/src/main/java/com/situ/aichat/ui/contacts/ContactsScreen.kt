@@ -54,6 +54,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.CharacterEntity
+import com.situ.aichat.ui.character.CharacterProfileSnapshotCache
 import com.situ.aichat.ui.components.BundledEmptyArt
 import com.situ.aichat.ui.components.CharacterAvatar
 import com.situ.aichat.ui.components.LocalAppHaptics
@@ -87,6 +88,7 @@ fun ContactsScreen(
     viewModel: ContactsViewModel = hiltViewModel(),
 ) {
     val rows by viewModel.rows.collectAsStateWithLifecycle()
+    val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     // 见面兜底红点（14.1b）：有「简版」见面摘要的角色 uuid 集。
     val fallbackUuids by viewModel.fallbackCharacterUuids.collectAsStateWithLifecycle()
@@ -130,6 +132,7 @@ fun ContactsScreen(
             // rows 已是过滤后列表（VM combine observeAll+milestones+query）：空+空搜索=全空态(图标+CTA)；
             // 空+非空搜索=无结果态(超越 iOS 静默空列表)；否则照常列表。
             when {
+                rows.isEmpty() && !loaded -> Box(Modifier.fillMaxSize())
                 rows.isEmpty() && query.isBlank() -> EmptyContacts(onCreateCharacter)
                 rows.isEmpty() -> NoSearchResults(onClearSearch = { viewModel.setQuery("") })
                 else -> LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState(), contentPadding = PaddingValues(bottom = bottomContentPadding)) {
@@ -144,7 +147,10 @@ fun ContactsScreen(
                                     else viewModel.openChat(row.character, onOpenChat)
                                 },
                                 // 点头像进资料页（1:1 iOS ContactListView 头像→CharacterProfileView）。
-                                onOpenProfile = { onOpenProfile(row.character.uuid) },
+                                onOpenProfile = {
+                                    CharacterProfileSnapshotCache.put(row.character)
+                                    onOpenProfile(row.character.uuid)
+                                },
                                 hasFallback = row.character.uuid in fallbackUuids,
                                 onEdit = { onEditCharacter(row.character.uuid) },
                                 onDelete = { pendingDelete = row.character },
@@ -180,7 +186,11 @@ fun ContactsScreen(
         ContactActionSheet(
             character = target,
             onDismiss = { actionTarget = null },
-            onViewProfile = { actionTarget = null; onOpenProfile(target.uuid) },
+            onViewProfile = {
+                actionTarget = null
+                CharacterProfileSnapshotCache.put(target)
+                onOpenProfile(target.uuid)
+            },
             onEdit = { actionTarget = null; onEditCharacter(target.uuid) },
             onDelete = { actionTarget = null; pendingDelete = target },
         )

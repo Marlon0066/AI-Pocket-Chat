@@ -5,7 +5,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.situ.aichat.ui.liuli.designsystem.LocalGlassTier
 import dev.chrisbanes.haze.glass.GlassReducedMotionPolicy
 import dev.chrisbanes.haze.glass.hazeGlassContainer
 
@@ -35,7 +34,7 @@ fun Modifier.liuliGlassContainer(
     reduceMotion: Boolean = false,
 ): Modifier = composed {
     val host = LocalLiuliGlassHost.current
-    val engine = if (host == null) LiuliGlassEngine.TINT_ONLY else resolveGlassEngine(LocalGlassTier.current, Build.VERSION.SDK_INT)
+    val engine = if (host == null) LiuliGlassEngine.TINT_ONLY else resolveGlassEngine(Build.VERSION.SDK_INT)
     if (liuliContainerUsesHaze(hasHost = host != null, engine = engine, mergeDistance = mergeDistance, reduceMotion = reduceMotion)) {
         hazeGlassContainer(
             mergeDistance = mergeDistance,

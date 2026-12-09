@@ -43,7 +43,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.data.model.AppearanceMode
-import com.situ.aichat.data.model.GlassTier
 import com.situ.aichat.ui.components.SettingsSection
 import com.situ.aichat.ui.components.contentMaxWidth
 import com.situ.aichat.ui.designsystem.AppActionIcons
@@ -57,12 +56,11 @@ import com.situ.aichat.ui.designsystem.AppTheme
 import com.situ.aichat.ui.designsystem.AppTopBar
 import com.situ.aichat.ui.designsystem.LightAppColors
 import com.situ.aichat.ui.designsystem.LiuliLightAppColors
-import com.situ.aichat.ui.liuli.glass.hazeGlassSupported
 import com.situ.aichat.util.LocaleManager
 
 /**
  * 外观与语言设置页（暖陶·卷二 §4.6）：
- * 顶部实时效果橱窗 + 界面风格 + 琉璃玻璃质感 + 深浅模式胶囊分段 + 界面语言收拢（已退役暖陶底栏滑杆）。
+ * 顶部实时效果橱窗 + 界面风格 + 深浅模式胶囊分段 + 界面语言收拢（已退役暖陶底栏滑杆与玻璃质感档）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,7 +70,6 @@ fun AppearanceSettingsScreen(
 ) {
     val context = LocalContext.current
     val skin by viewModel.skin.collectAsStateWithLifecycle()
-    val glassTier by viewModel.glassTier.collectAsStateWithLifecycle()
     val mode by viewModel.mode.collectAsStateWithLifecycle()
     val currentTag = LocaleManager.currentTag(context)
     var showLangDialog by rememberSaveable { mutableStateOf(false) }
@@ -99,7 +96,6 @@ fun AppearanceSettingsScreen(
             AppearancePreviewStage(
                 skin = skin,
                 mode = mode,
-                glassTier = if (hazeGlassSupported) glassTier else GlassTier.FROSTED,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
 
@@ -119,30 +115,6 @@ fun AppearanceSettingsScreen(
                             modifier = Modifier.weight(1f),
                             leading = { SkinSwatch(option) },
                         )
-                    }
-                }
-            }
-
-            if (skin == AppSkin.LIULI && hazeGlassSupported) {
-                SettingsSection(
-                    title = stringResource(R.string.appearance_glass_section),
-                    footer = stringResource(R.string.appearance_glass_footer),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        GlassTier.entries.forEach { option ->
-                            OptionCard(
-                                label = stringResource(option.labelRes()),
-                                selected = option == glassTier,
-                                onSelect = { viewModel.setGlassTier(option) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
                     }
                 }
             }
@@ -278,12 +250,6 @@ private fun AppSkin.swatchColors(): Pair<Color, Color> = when (this) {
 internal fun AppSkin.labelRes(): Int = when (this) {
     AppSkin.CLAY -> R.string.appearance_palette_clay
     AppSkin.LIULI -> R.string.appearance_palette_liuli
-}
-
-internal fun GlassTier.labelRes(): Int = when (this) {
-    GlassTier.FROSTED -> R.string.appearance_glass_frosted
-    GlassTier.STANDARD -> R.string.appearance_glass_standard
-    GlassTier.SHEER -> R.string.appearance_glass_sheer
 }
 
 internal fun AppearanceMode.labelRes(): Int = when (this) {

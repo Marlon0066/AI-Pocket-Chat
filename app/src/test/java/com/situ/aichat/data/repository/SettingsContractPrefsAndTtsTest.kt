@@ -7,7 +7,6 @@ import com.situ.aichat.data.local.SettingsPreferences
 import com.situ.aichat.data.model.ApiFunction
 import com.situ.aichat.data.model.AppSkin
 import com.situ.aichat.data.model.AppearanceMode
-import com.situ.aichat.data.model.GlassTier
 import com.situ.aichat.security.ApiKeyStore
 import com.situ.aichat.tts.TtsConfiguration
 import com.situ.aichat.tts.TtsConfigurationRepository
@@ -56,20 +55,17 @@ class SettingsContractPrefsAndTtsTest {
         val prefs = SettingsPreferences(store)
         assertEquals(AppearanceMode.SYSTEM, prefs.appearanceMode.first())
         assertEquals(AppSkin.DEFAULT, prefs.appSkin.first())
-        assertEquals(GlassTier.SHEER, prefs.glassTier.first())
         assertEquals(0.90f, prefs.bottomNavOpacity.first(), 1e-4f)
         assertFalse(prefs.useDynamicColor.first())
         assertFalse(prefs.advancedModeEnabled.first())
 
         prefs.setAppearanceMode(AppearanceMode.DARK)
         prefs.setAppSkin(AppSkin.CLAY)
-        prefs.setGlassTier(GlassTier.STANDARD)
         prefs.setBottomNavOpacity(0.75f)
         prefs.setAdvancedModeEnabled(true)
 
         assertEquals(AppearanceMode.DARK, prefs.appearanceMode.first())
         assertEquals(AppSkin.CLAY, prefs.appSkin.first())
-        assertEquals(GlassTier.STANDARD, prefs.glassTier.first())
         assertEquals(0.75f, prefs.bottomNavOpacity.first(), 1e-4f)
         assertTrue(prefs.advancedModeEnabled.first())
     }

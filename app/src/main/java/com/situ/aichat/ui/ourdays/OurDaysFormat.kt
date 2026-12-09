@@ -1,11 +1,11 @@
 package com.situ.aichat.ui.ourdays
 
+import com.situ.aichat.util.DateFormatters
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
@@ -17,10 +17,10 @@ import java.util.Locale
 internal object OurDaysFormat {
 
     fun date(date: LocalDate, pattern: String, locale: Locale = Locale.getDefault()): String =
-        date.format(DateTimeFormatter.ofPattern(pattern, locale))
+        date.format(DateFormatters.cachedFormatter(pattern, locale))
 
     fun time(millis: Long, zone: ZoneId, pattern: String, locale: Locale = Locale.getDefault()): String =
-        Instant.ofEpochMilli(millis).atZone(zone).format(DateTimeFormatter.ofPattern(pattern, locale))
+        Instant.ofEpochMilli(millis).atZone(zone).format(DateFormatters.cachedFormatter(pattern, locale))
 
     fun weekdayNarrow(day: DayOfWeek, locale: Locale = Locale.getDefault()): String =
         day.getDisplayName(TextStyle.NARROW, locale)

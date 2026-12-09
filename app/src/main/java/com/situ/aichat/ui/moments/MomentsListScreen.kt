@@ -34,8 +34,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.situ.aichat.R
 import com.situ.aichat.data.local.entity.CharacterEntity
 import com.situ.aichat.data.local.entity.MomentPostWithRelations
+import com.situ.aichat.ui.chat.rememberRelativeTimeStrings
 import com.situ.aichat.ui.components.LocalAppHaptics
 import com.situ.aichat.ui.components.clickableScale
+import com.situ.aichat.util.DateFormatters
+import com.situ.aichat.util.rememberTimeTick
 import com.situ.aichat.ui.designsystem.AppButton
 import com.situ.aichat.ui.designsystem.AppButtonStyle
 import com.situ.aichat.ui.designsystem.AppDialog
@@ -68,6 +71,7 @@ fun MomentsListScreen(
     viewModel: MomentsViewModel = hiltViewModel(),
 ) {
     val feed by viewModel.feed.collectAsStateWithLifecycle()
+    val feedLoaded by viewModel.feedLoaded.collectAsStateWithLifecycle()
     val characters by viewModel.characters.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val unreadCount by viewModel.unreadNotificationCount.collectAsStateWithLifecycle()
@@ -85,6 +89,8 @@ fun MomentsListScreen(
 
     val userName = userProfile?.nickname.orEmpty()
     val userAvatarPath = userProfile?.avatarPath
+    val nowMillis = rememberTimeTick()
+    val relStrings = rememberRelativeTimeStrings()
 
     Scaffold(
         topBar = {
@@ -142,7 +148,9 @@ fun MomentsListScreen(
                 contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (feed.isEmpty()) {
+                if (feed.isEmpty() && !feedLoaded) {
+                    // 首帧 Room 尚未发射：保持与页底一致的空白，防空态插画闪烁
+                } else if (feed.isEmpty()) {
                     item {
                         Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
                             MomentsEmptyState { AppButton(onClick = onCompose, style = AppButtonStyle.Primary) { Text(stringResource(R.string.moment_empty_action)) } }
@@ -174,6 +182,8 @@ fun MomentsListScreen(
                             },
                             onRequestDelete = { deleteTarget = post.post.uuid },
                             onCharacterTap = onOpenCharacterMoments,
+                            nowMillis = nowMillis,
+                            relStrings = relStrings,
                             modifier = Modifier.animateItem().padding(horizontal = 20.dp), // v2 军规：屏 gutter 恒 20
                         )
                     }
@@ -208,6 +218,8 @@ private fun MomentFeedItem(
     onToggleLike: () -> Unit,
     onRequestDelete: () -> Unit,
     onCharacterTap: (String) -> Unit,
+    nowMillis: Long,
+    relStrings: DateFormatters.RelativeTimeStrings,
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -229,6 +241,8 @@ private fun MomentFeedItem(
             userAvatarPath = userAvatarPath,
             onToggleLike = onToggleLike,
             onCharacterTap = onCharacterTap,
+            nowMillis = nowMillis,
+            relStrings = relStrings,
         )
         AppMenu(expanded = menuExpanded, onDismiss = { menuExpanded = false }) {
             AppMenuItem(

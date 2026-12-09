@@ -33,15 +33,17 @@ object DirtyMessageDetector {
         val trimmed = content.trim()
         if (trimmed.isEmpty()) return null
 
-        if (matchesXMLMetadataRepeat(trimmed)) return Reason.XML_METADATA_REPEAT
+        if ('<' in trimmed && matchesXMLMetadataRepeat(trimmed)) return Reason.XML_METADATA_REPEAT
         if (matchesSystemRecordLabel(trimmed)) return Reason.SYSTEM_RECORD_LABEL
-        if (matchesMarkerTextRepeat(trimmed)) return Reason.MARKER_TEXT_REPEAT
-        if (matchesMemoryFormatRepeat(trimmed)) return Reason.MEMORY_FORMAT_REPEAT
-        if (matchesMeetingMemoryFormatRepeat(trimmed)) return Reason.MEETING_MEMORY_FORMAT_REPEAT
-        if (matchesScheduleListRepeat(trimmed)) return Reason.SCHEDULE_LIST_REPEAT
-        if (matchesPromiseLedgerRepeat(trimmed)) return Reason.PROMISE_LEDGER_REPEAT
-        if (matchesInSceneRecapRepeat(trimmed)) return Reason.IN_SCENE_RECAP_REPEAT
-        if (matchesWorldContextRepeat(trimmed)) return Reason.WORLD_CONTEXT_REPEAT
+        if ('【' in trimmed) {
+            if (matchesMarkerTextRepeat(trimmed)) return Reason.MARKER_TEXT_REPEAT
+            if (matchesMemoryFormatRepeat(trimmed)) return Reason.MEMORY_FORMAT_REPEAT
+            if (matchesMeetingMemoryFormatRepeat(trimmed)) return Reason.MEETING_MEMORY_FORMAT_REPEAT
+            if (matchesScheduleListRepeat(trimmed)) return Reason.SCHEDULE_LIST_REPEAT
+            if (matchesPromiseLedgerRepeat(trimmed)) return Reason.PROMISE_LEDGER_REPEAT
+            if (matchesInSceneRecapRepeat(trimmed)) return Reason.IN_SCENE_RECAP_REPEAT
+            if (matchesWorldContextRepeat(trimmed)) return Reason.WORLD_CONTEXT_REPEAT
+        }
         if (matchesRawInviteJSON(trimmed)) return Reason.RAW_JSON
         if (matchesMarkdownToolSchema(trimmed)) return Reason.MARKDOWN_TOOL_SCHEMA
         if (matchesLegacyNaturalLanguage(trimmed)) return Reason.LEGACY_NATURAL_LANGUAGE
@@ -53,37 +55,71 @@ object DirtyMessageDetector {
 
     // MARK: - 私有匹配
 
-    private fun matchesLegacyNaturalLanguage(s: String): Boolean {
-        val patterns = listOf(
-            "发出了一张线下见面邀请",
-            "线下见面邀请卡片",
-            "发起了线下见面邀请",
-            "向对方发起线下见面",
-            "线下见面结束卡片",
-            "结束见面确认卡片",
-        )
-        return patterns.any { s.contains(it) }
-    }
+    private val LEGACY_PATTERNS = listOf(
+        "发出了一张线下见面邀请",
+        "线下见面邀请卡片",
+        "发起了线下见面邀请",
+        "向对方发起线下见面",
+        "线下见面结束卡片",
+        "结束见面确认卡片",
+    )
+
+    private val MARKDOWN_FIELD_MARKERS = listOf(
+        "`activity`", "`location`", "`invitation`",
+        "`hidden_tension`", "`tension_hint`", "`final_mood`",
+    )
+
+    private val RAW_JSON_SIGNATURES = listOf(
+        "\"type\":\"offline_invite\"",
+        "\"type\": \"offline_invite\"",
+        "\"type\":\"offline_end\"",
+        "\"type\": \"offline_end\"",
+    )
+
+    private val SYSTEM_RECORD_MARKERS = listOf(
+        "线下见面邀约卡片",
+        "线下见面邀约",
+        "结束见面确认卡片",
+        "线下见面结束",
+        "线下见面 |",
+        "送出礼物",
+        "发出红包",
+        "提出了未来见面的约定",
+        "确认是否把约定",
+        "确认是否改期约定",
+        "确认是否取消",
+        "确认约定变更",
+    )
+
+    private val XML_METADATA_TAGS = listOf(
+        "<recent_offline_events",
+        "</recent_offline_events>",
+        "<current_state",
+        "</current_state>",
+        "<pending_invite",
+        "<in_offline_meeting",
+        "<event time=",
+        "<event kind=",
+        "<gift_history>",
+        "</gift_history>",
+        "<economic_state>",
+        "</economic_state>",
+        "<time_context>",
+        "</time_context>",
+    )
+
+    private fun matchesLegacyNaturalLanguage(s: String): Boolean =
+        LEGACY_PATTERNS.any { s.contains(it) }
 
     private fun matchesMarkdownToolSchema(s: String): Boolean {
         val hasToolName = s.contains("suggest_offline_meeting") || s.contains("end_offline_meeting")
         if (!hasToolName) return false
-        val fieldMarkers = listOf(
-            "`activity`", "`location`", "`invitation`",
-            "`hidden_tension`", "`tension_hint`", "`final_mood`",
-        )
-        return fieldMarkers.any { s.contains(it) }
+        return MARKDOWN_FIELD_MARKERS.any { s.contains(it) }
     }
 
     private fun matchesRawInviteJSON(s: String): Boolean {
         if (!s.startsWith("{")) return false
-        val signatures = listOf(
-            "\"type\":\"offline_invite\"",
-            "\"type\": \"offline_invite\"",
-            "\"type\":\"offline_end\"",
-            "\"type\": \"offline_end\"",
-        )
-        return signatures.any { s.contains(it) }
+        return RAW_JSON_SIGNATURES.any { s.contains(it) }
     }
 
     /**
@@ -94,21 +130,7 @@ object DirtyMessageDetector {
      */
     private fun matchesSystemRecordLabel(s: String): Boolean {
         if (!s.startsWith("[系统记录")) return false
-        val markers = listOf(
-            "线下见面邀约卡片",
-            "线下见面邀约",
-            "结束见面确认卡片",
-            "线下见面结束",
-            "线下见面 |",
-            "送出礼物",
-            "发出红包",
-            "提出了未来见面的约定",
-            "确认是否把约定",
-            "确认是否改期约定",
-            "确认是否取消",
-            "确认约定变更",
-        )
-        return markers.any { s.contains(it) }
+        return SYSTEM_RECORD_MARKERS.any { s.contains(it) }
     }
 
     private fun matchesMarkerTextRepeat(s: String): Boolean {
@@ -154,23 +176,6 @@ object DirtyMessageDetector {
 
     private val WORLD_CONTEXT_REPEAT_REGEX = Regex("【与[^】\n]{1,12}｜[^】\n]{1,16}】")
 
-    private fun matchesXMLMetadataRepeat(s: String): Boolean {
-        val tags = listOf(
-            "<recent_offline_events",
-            "</recent_offline_events>",
-            "<current_state",
-            "</current_state>",
-            "<pending_invite",
-            "<in_offline_meeting",
-            "<event time=",
-            "<event kind=",
-            "<gift_history>",
-            "</gift_history>",
-            "<economic_state>",
-            "</economic_state>",
-            "<time_context>",
-            "</time_context>",
-        )
-        return tags.any { s.contains(it) }
-    }
+    private fun matchesXMLMetadataRepeat(s: String): Boolean =
+        XML_METADATA_TAGS.any { s.contains(it) }
 }

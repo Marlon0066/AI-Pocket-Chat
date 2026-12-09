@@ -29,6 +29,10 @@ object GiftImageStore {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
+    /** 同步读已缓存的礼物图（命中返回·未命中或 DIY 返回 null·绝不触发 IO/解码）。 */
+    fun peek(giftItemId: String, targetPx: Int): Bitmap? =
+        if (giftItemId.startsWith("diy_")) null else cache.get("$giftItemId@$targetPx")
+
     /**
      * 加载礼物目录图，降采样到长边约 [targetPx] 像素。DIY / 缺失资源 → null（调用方兜底图标）。
      * @param targetPx 目标显示像素（由 dp×density 算出，等价 iOS points×displayScale）。
@@ -38,6 +42,7 @@ object GiftImageStore {
         val key = "$giftItemId@$targetPx"
         cache.get(key)?.let { return it }
         return withContext(Dispatchers.IO) {
+            cache.get(key)?.let { return@withContext it }
             val bytes = runCatching {
                 context.assets.open("$ASSET_DIR/$giftItemId.webp").use { it.readBytes() }
             }.getOrNull() ?: return@withContext null
@@ -47,6 +52,10 @@ object GiftImageStore {
             cache.put(key, scaled)
             scaled
         }
+    }
+
+    internal fun putForTest(giftItemId: String, targetPx: Int, bitmap: Bitmap) {
+        cache.put("$giftItemId@$targetPx", bitmap)
     }
 
     /** Shrink the gift-thumbnail cache under system memory pressure (P15.2 #21; evict 不 recycle). */

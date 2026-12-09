@@ -29,14 +29,15 @@ internal fun LiuliChatSheets(
     viewModel: ChatViewModel,
     characterName: String,
     avatarPath: String?,
-    coinBalance: Int,
-    customStickers: List<CustomStickerEntity>,
+    coinBalance: Int? = null,
+    customStickers: List<CustomStickerEntity>? = null,
     offlineRecoveryVisible: Boolean,
     onOpenStickerManagement: () -> Unit,
 ) {
     if (sheets.showPicker) {
+        val resolvedStickers = customStickers ?: viewModel.customStickers.collectAsStateWithLifecycle().value
         LiuliStickerPickerSheet(
-            customStickers = customStickers,
+            customStickers = resolvedStickers,
             onSelect = { viewModel.sendStickerMessage(it) },
             onManage = {
                 sheets.showPicker = false
@@ -46,19 +47,21 @@ internal fun LiuliChatSheets(
         )
     }
     if (sheets.showGiftSheet) {
+        val resolvedBalance = coinBalance ?: viewModel.coinBalance.collectAsStateWithLifecycle().value
         LiuliGiftSheet(
             characterName = characterName,
             avatarPath = avatarPath,
-            balance = coinBalance,
+            balance = resolvedBalance,
             onSendGift = { viewModel.sendGiftInChat(it) },
             onSendDiy = { title, content, uri, cost -> viewModel.sendDiyGift(title, content, uri, cost) },
             onDismiss = { sheets.showGiftSheet = false },
         )
     }
     if (sheets.showRedPacketSheet) {
+        val resolvedBalance = coinBalance ?: viewModel.coinBalance.collectAsStateWithLifecycle().value
         LiuliRedPacketComposerSheet(
             characterName = characterName,
-            balance = coinBalance,
+            balance = resolvedBalance,
             onSend = { amount, blessing, festivalId -> viewModel.sendRedPacketInChat(amount, blessing, festivalId) },
             onDismiss = { sheets.showRedPacketSheet = false },
         )

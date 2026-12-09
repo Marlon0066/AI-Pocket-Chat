@@ -34,10 +34,16 @@ object CalendarItemParser {
     /** 剥离标签用正则（含尾部可选空白），对齐 iOS stripRegex。 */
     private val stripRegex = Regex("""\[#[ER]\d+\]\s*""")
 
-    fun containsCalendarRefs(content: String): Boolean = quickCheckRegex.containsMatchIn(content)
+    fun containsCalendarRefs(content: String): Boolean {
+        if (content.indexOf("[#") < 0) return false
+        return quickCheckRegex.containsMatchIn(content)
+    }
 
     /** 从内容中剥离 `[#E1]`/`[#R1]` 标签（复制 & 无障碍用），对齐 iOS stripCalendarRefs（不 trim）。 */
-    fun stripCalendarRefs(content: String): String = stripRegex.replace(content, "")
+    fun stripCalendarRefs(content: String): String {
+        if (content.indexOf("[#") < 0) return content
+        return stripRegex.replace(content, "")
+    }
 
     /**
      * 解析为 text + calendarItem 混合段：含 `[#E1]`/`[#R1]` 的行 → Item，连续普通文本行合并为一个 Text。

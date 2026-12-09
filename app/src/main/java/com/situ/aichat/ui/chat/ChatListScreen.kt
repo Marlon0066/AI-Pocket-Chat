@@ -65,6 +65,7 @@ fun ChatListScreen(
     viewModel: ChatListViewModel = hiltViewModel(),
 ) {
     val rows by viewModel.visibleRows.collectAsStateWithLifecycle()
+    val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val searchTerm by viewModel.searchTerm.collectAsStateWithLifecycle()
     val scheduleStatus by viewModel.scheduleStatus.collectAsStateWithLifecycle()
@@ -76,8 +77,7 @@ fun ChatListScreen(
     val relStrings = rememberRelativeTimeStrings()
     val nowMillis = rememberTimeTick()
     val isSearching = searchTerm.isNotEmpty()
-    val pinned = rows.filter { it.conversation.isPinned }
-    val unpinned = rows.filterNot { it.conversation.isPinned }
+    val (pinned, unpinned) = remember(rows) { rows.partition { it.conversation.isPinned } }
 
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -99,7 +99,9 @@ fun ChatListScreen(
                     .padding(start = AppSpacing.screenGutter, end = AppSpacing.screenGutter, bottom = 8.dp),
             )
 
-            if (rows.isEmpty() && !isSearching) {
+            if (rows.isEmpty() && !isSearching && !loaded) {
+                Box(Modifier.fillMaxSize())
+            } else if (rows.isEmpty() && !isSearching) {
                 EmptyChatList(onStartConversation = { showPicker = true })
             } else {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomContentPadding)) {
@@ -114,7 +116,10 @@ fun ChatListScreen(
                                     scheduleStatus = scheduleStatus[row.conversation.characterUuid],
                                     nowMillis = nowMillis,
                                     relStrings = relStrings,
-                                    onOpen = { onOpenChat(row.conversation.uuid) },
+                                    onOpen = {
+                                        viewModel.seedChatSnapshot(row)
+                                        onOpenChat(row.conversation.uuid)
+                                    },
                                     onTogglePin = { viewModel.setPinned(row.conversation.uuid, !row.conversation.isPinned) },
                                     onRequestDelete = { pendingDelete = row },
                                     onQuickReply = { quickReplyTarget = row },
@@ -130,7 +135,10 @@ fun ChatListScreen(
                                 scheduleStatus = scheduleStatus[row.conversation.characterUuid],
                                 nowMillis = nowMillis,
                                 relStrings = relStrings,
-                                onOpen = { onOpenChat(row.conversation.uuid) },
+                                onOpen = {
+                                    viewModel.seedChatSnapshot(row)
+                                    onOpenChat(row.conversation.uuid)
+                                },
                                 onTogglePin = { viewModel.setPinned(row.conversation.uuid, !row.conversation.isPinned) },
                                 onRequestDelete = { pendingDelete = row },
                                 onQuickReply = { quickReplyTarget = row },
@@ -196,24 +204,34 @@ private fun SwipeableChatRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val pinned = row.conversation.isPinned
-    val pinAction = SwipeAction(
-        label = stringResource(if (pinned) R.string.chat_list_action_unpin else R.string.chat_list_action_pin),
-        icon = AppActionIcons.Pin,
-        containerColor = colors.tertiary,
-        contentColor = colors.onTertiary,
-        onClick = onTogglePin,
-    )
-    val deleteAction = SwipeAction(
-        label = stringResource(R.string.action_delete),
-        icon = AppActionIcons.Delete,
-        containerColor = colors.error,
-        contentColor = colors.onError,
-        onClick = onRequestDelete,
-    )
+    val pinLabel = stringResource(if (pinned) R.string.chat_list_action_unpin else R.string.chat_list_action_pin)
+    val deleteLabel = stringResource(R.string.action_delete)
+    val leadingActions = remember(pinLabel, colors.tertiary, colors.onTertiary, onTogglePin) {
+        listOf(
+            SwipeAction(
+                label = pinLabel,
+                icon = AppActionIcons.Pin,
+                containerColor = colors.tertiary,
+                contentColor = colors.onTertiary,
+                onClick = onTogglePin,
+            ),
+        )
+    }
+    val trailingActions = remember(deleteLabel, colors.error, colors.onError, onRequestDelete) {
+        listOf(
+            SwipeAction(
+                label = deleteLabel,
+                icon = AppActionIcons.Delete,
+                containerColor = colors.error,
+                contentColor = colors.onError,
+                onClick = onRequestDelete,
+            ),
+        )
+    }
     SwipeActionsRow(
         onRowClick = onOpen,
-        leadingActions = listOf(pinAction),
-        trailingActions = listOf(deleteAction),
+        leadingActions = leadingActions,
+        trailingActions = trailingActions,
         modifier = modifier,
         onRowLongClick = onQuickReply,
     ) {
@@ -406,12 +424,19 @@ fun ConversationDeleteDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     )
 }
 
-/** 从资源装配相对时间本地化串（聊天列表用）。 */
+/** 从资源装配相对时间本地化串（聊天列表用；按 4 个文案记忆避免热路径反复建对象）。 */
 @Composable
-fun rememberRelativeTimeStrings(): DateFormatters.RelativeTimeStrings =
-    DateFormatters.RelativeTimeStrings(
-        justNow = stringResource(R.string.relative_time_just_now),
-        minutesAgo = stringResource(R.string.relative_time_minutes_ago),
-        hoursAgo = stringResource(R.string.relative_time_hours_ago),
-        yesterday = stringResource(R.string.relative_time_yesterday),
-    )
+fun rememberRelativeTimeStrings(): DateFormatters.RelativeTimeStrings {
+    val justNow = stringResource(R.string.relative_time_just_now)
+    val minutesAgo = stringResource(R.string.relative_time_minutes_ago)
+    val hoursAgo = stringResource(R.string.relative_time_hours_ago)
+    val yesterday = stringResource(R.string.relative_time_yesterday)
+    return remember(justNow, minutesAgo, hoursAgo, yesterday) {
+        DateFormatters.RelativeTimeStrings(
+            justNow = justNow,
+            minutesAgo = minutesAgo,
+            hoursAgo = hoursAgo,
+            yesterday = yesterday,
+        )
+    }
+}
